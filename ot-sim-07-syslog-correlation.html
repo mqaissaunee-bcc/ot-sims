@@ -1,0 +1,1609 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OT-SIM 07 &middot; Syslog, NTP and the Order of Events | Teaching Operational Technologies</title>
+<meta name="description" content="A browser-only correlation bench for OT security courses. Nine events from six devices, six clocks, and an alarm that appears to happen before the write that caused it. Measure each offset against a synchronised reference and watch causality come back.">
+<style>
+/* ============================================================================
+   OT-SIM DESIGN TOKENS v1.0
+   Panel instrumentation palette. Light = cabinet door open under shop lights.
+   Dark  = same cabinet at 3 a.m. with only the transmitter LCD lit.
+   ========================================================================= */
+:root {
+  color-scheme: light dark;
+  --fs: 1;
+
+  --panel:      #E7EAEC;
+  --panel-deep: #D8DDE0;
+  --card:       #FCFDFD;
+  --ink:        #12191F;
+  --ink-2:      #46545F;
+  --ink-3:      #57636B;
+  --rule:       #C2C9CE;
+  --rule-soft:  #DDE2E5;
+
+  --loop:       #0E5C8A;   /* instrument blue — the signal itself */
+  --live:       #007FA3;   /* energized cyan — current in motion */
+  --amber:      #92590A;   /* caution / out of spec */
+  --fault:      #A3201A;   /* fault band */
+  --safe:       #1B6644;   /* in tolerance */
+  --violet:     #5B3E8E;   /* adversarial */
+
+  --loop-wash:  #E4EFF5;
+  --amber-wash: #F6EEDD;
+  --fault-wash: #F7E4E2;
+  --safe-wash:  #E2F0E9;
+  --violet-wash:#EDE7F5;
+
+  --shadow: 0 1px 2px rgba(18,25,31,.10), 0 6px 18px rgba(18,25,31,.06);
+  --radius: 3px;
+
+  --sans: "IBM Plex Sans", ui-sans-serif, system-ui, "Segoe UI", Helvetica, Arial, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", "Cascadia Mono", Consolas, "Liberation Mono", monospace;
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+
+  --step-0: clamp(.94rem, .90rem + .18vw, 1.02rem);
+  --step-1: clamp(1.06rem, 1.00rem + .30vw, 1.20rem);
+  --step-2: clamp(1.30rem, 1.15rem + .70vw, 1.70rem);
+  --step-3: clamp(1.70rem, 1.35rem + 1.6vw, 2.60rem);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --panel:      #0D1317;
+    --panel-deep: #080C0F;
+    --card:       #151E24;
+    --ink:        #E7EDF1;
+    --ink-2:      #A8B6C0;
+    --ink-3:      #7C8B96;
+    --rule:       #2B3941;
+    --rule-soft:  #202C33;
+
+    --loop:       #5FB6E0;
+    --live:       #2FD3F5;
+    --amber:      #E0A63C;
+    --fault:      #F0736A;
+    --safe:       #59C596;
+    --violet:     #B394E8;
+
+    --loop-wash:  #122C39;
+    --amber-wash: #33280F;
+    --fault-wash: #351A18;
+    --safe-wash:  #122E24;
+    --violet-wash:#241D38;
+
+    --shadow: 0 1px 2px rgba(0,0,0,.5), 0 8px 24px rgba(0,0,0,.35);
+  }
+}
+html[data-theme="dark"] {
+  --panel:#0D1317; --panel-deep:#080C0F; --card:#151E24;
+  --ink:#E7EDF1; --ink-2:#A8B6C0; --ink-3:#7C8B96;
+  --rule:#2B3941; --rule-soft:#202C33;
+  --loop:#5FB6E0; --live:#2FD3F5; --amber:#E0A63C; --fault:#F0736A; --safe:#59C596; --violet:#B394E8;
+  --loop-wash:#122C39; --amber-wash:#33280F; --fault-wash:#351A18; --safe-wash:#122E24; --violet-wash:#241D38;
+  --shadow: 0 1px 2px rgba(0,0,0,.5), 0 8px 24px rgba(0,0,0,.35);
+}
+html[data-theme="light"] {
+  --panel:#E7EAEC; --panel-deep:#D8DDE0; --card:#FCFDFD;
+  --ink:#12191F; --ink-2:#46545F; --ink-3:#57636B;
+  --rule:#C2C9CE; --rule-soft:#DDE2E5;
+  --loop:#0E5C8A; --live:#007FA3; --amber:#92590A; --fault:#A3201A; --safe:#1B6644; --violet:#5B3E8E;
+  --loop-wash:#E4EFF5; --amber-wash:#F6EEDD; --fault-wash:#F7E4E2; --safe-wash:#E2F0E9; --violet-wash:#EDE7F5;
+  --shadow: 0 1px 2px rgba(18,25,31,.10), 0 6px 18px rgba(18,25,31,.06);
+}
+
+*,*::before,*::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; font-size: calc(100% * var(--fs, 1)); }
+body {
+  margin: 0;
+  background: var(--panel);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: var(--step-0);
+  line-height: 1.55;
+}
+
+.skip-link {
+  position: absolute; left: -9999px; top: 0; z-index: 100;
+  background: var(--ink); color: var(--panel);
+  padding: .7rem 1rem; font-weight: 600;
+}
+.skip-link:focus { left: .5rem; top: .5rem; }
+
+:focus-visible {
+  outline: 2px solid var(--live);
+  outline-offset: 2px;
+}
+
+.wrap { max-width: 1180px; margin: 0 auto; padding: 0 clamp(.85rem, 3vw, 2rem); }
+
+/* ---- silkscreen legend: the uppercase micro-label stamped on real panels --- */
+.legend {
+  font-family: var(--mono);
+  font-size: .66rem;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  font-weight: 600;
+}
+
+/* --------------------------------- header -------------------------------- */
+.site-head {
+  border-bottom: 1px solid var(--rule);
+  background: var(--card);
+}
+.site-head .bar {
+  display: flex; align-items: center; gap: 1rem;
+  padding: .7rem 0; flex-wrap: wrap;
+}
+.brand {
+  display: flex; align-items: baseline; gap: .6rem;
+  /* at large text sizes the title has to be allowed to wrap, or it pushes the
+     whole header wider than the viewport */
+  flex-wrap: wrap; min-width: 0;
+}
+.brand .nm, .brand .sub { min-width: 0; overflow-wrap: anywhere; }
+.brand .sig {
+  font-family: var(--mono); font-weight: 700; font-size: .8rem;
+  letter-spacing: .1em;
+  color: var(--card); background: var(--loop);
+  padding: .2rem .45rem; border-radius: 2px;
+}
+.brand .nm { font-weight: 600; font-size: .9rem; }
+.brand .sub { color: var(--ink-3); font-size: .78rem; }
+.head-spacer { margin-left: auto; }
+
+button {
+  font: inherit; cursor: pointer;
+  color: var(--ink); background: var(--card);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  min-height: 44px; padding: .45rem .8rem;
+}
+button:hover { border-color: var(--loop); }
+button[aria-pressed="true"] { background: var(--loop); color: var(--card); border-color: var(--loop); }
+
+.btn-sm { min-height: 44px; padding: .35rem .7rem; font-size: .82rem; }
+
+/* ---------------------------------- hero --------------------------------- */
+.hero { padding: clamp(1.6rem,4vw,2.8rem) 0 1.2rem; }
+.hero h1 {
+  font-size: var(--step-3);
+  line-height: 1.02;
+  letter-spacing: -.025em;
+  font-weight: 700;
+  margin: .5rem 0 .6rem;
+  max-width: 22ch;
+}
+.hero h1 .thin { font-weight: 300; color: var(--ink-2); }
+.hero .lede {
+  font-family: var(--serif);
+  font-size: var(--step-1);
+  line-height: 1.5;
+  max-width: 62ch;
+  color: var(--ink-2);
+  margin: 0;
+}
+
+/* ============================ SIGNATURE: LOOP RAIL ======================== */
+.rail-block {
+  background: var(--card);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  margin: 1.4rem 0;
+  overflow: hidden;
+}
+.rail-head {
+  display: flex; align-items: center; gap: .8rem; flex-wrap: wrap;
+  padding: .6rem .9rem;
+  border-bottom: 1px solid var(--rule-soft);
+  background: var(--panel-deep);
+}
+.rail-head .spacer { margin-left: auto; }
+.rail-svg { display: block; width: 100%; height: auto; }
+
+/* --------------------------- readouts / gauges --------------------------- */
+.readout {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.big-num { font-size: clamp(1.8rem, 1.2rem + 2.4vw, 2.9rem); line-height: 1; letter-spacing: -.02em; }
+.unit { font-size: .55em; font-weight: 500; color: var(--ink-3); margin-left: .25em; }
+
+.grid { display: grid; gap: 1rem; }
+@media (min-width: 760px) {
+  .grid-3 { grid-template-columns: repeat(3, 1fr); }
+  .grid-2 { grid-template-columns: repeat(2, 1fr); }
+  .grid-25 { grid-template-columns: 1.1fr .9fr; }
+}
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  padding: .9rem;
+  /* grid and flex children default to min-width:auto, which lets wide
+     content push the whole page sideways instead of scrolling inside. */
+  min-width: 0;
+}
+.card > h3 {
+  margin: 0 0 .1rem;
+  font-size: .95rem; font-weight: 650;
+  display: flex; align-items: center; gap: .5rem;
+}
+.card .tagname {
+  font-family: var(--mono); font-size: .72rem; font-weight: 600;
+  letter-spacing: .06em;
+  color: var(--loop); background: var(--loop-wash);
+  border: 1px solid var(--loop); border-radius: 2px;
+  padding: .05rem .3rem;
+}
+.card .note { color: var(--ink-3); font-size: .78rem; margin: .15rem 0 .7rem; }
+
+/* quality pill */
+.pill {
+  display: inline-flex; align-items: center; gap: .35rem;
+  font-family: var(--mono); font-size: .68rem; font-weight: 700;
+  letter-spacing: .1em; text-transform: uppercase;
+  padding: .18rem .45rem; border-radius: 2px;
+  border: 1px solid currentColor;
+}
+.q-good { color: var(--safe);  background: var(--safe-wash); }
+.q-unc  { color: var(--amber); background: var(--amber-wash); }
+.q-bad  { color: var(--fault); background: var(--fault-wash); }
+.pill::before { content: "\25CF"; font-size: .8em; }
+
+/* ------------------------------- controls -------------------------------- */
+.ctl { margin: .55rem 0; }
+.ctl label { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
+.ctl .lbl { font-size: .82rem; font-weight: 550; }
+.ctl .val {
+  font-family: var(--mono); font-size: .82rem; font-weight: 600;
+  font-variant-numeric: tabular-nums; color: var(--ink-2);
+}
+input[type="range"] {
+  width: 100%; margin: .3rem 0 0; accent-color: var(--loop);
+  height: 26px;
+}
+input[type="number"], select {
+  font: inherit; font-family: var(--mono); font-size: .85rem;
+  color: var(--ink); background: var(--card);
+  border: 1px solid var(--rule); border-radius: var(--radius);
+  padding: .4rem .45rem; width: 100%; min-height: 44px;
+}
+.row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+
+fieldset { border: 0; padding: 0; margin: 0; }
+legend.legend { padding: 0; margin-bottom: .3rem; }
+
+/* segmented switch */
+.seg { display: flex; border: 1px solid var(--rule); border-radius: var(--radius); overflow: hidden; }
+.seg button {
+  flex: 1; border: 0; border-radius: 0; min-height: 44px;
+  font-family: var(--mono); font-size: .76rem; letter-spacing: .04em;
+  border-right: 1px solid var(--rule);
+}
+.seg button:last-child { border-right: 0; }
+
+/* ------------------------------ fault deck ------------------------------- */
+.deck { display: grid; gap: .55rem; }
+@media (min-width: 700px) { .deck-3 { grid-template-columns: repeat(3,1fr); align-items: start; } }
+.fbox { border: 1px solid var(--rule); border-radius: var(--radius); padding: .6rem; background: var(--card); }
+.fbox.mech { border-top: 3px solid var(--amber); }
+.fbox.conf { border-top: 3px solid var(--loop); }
+.fbox.advr { border-top: 3px solid var(--violet); }
+.fbox h4 { margin: .1rem 0 .1rem; font-size: .82rem; font-weight: 650; }
+.fbox p  { margin: 0 0 .5rem; font-size: .74rem; color: var(--ink-3); }
+.fbtn {
+  display: block; width: 100%; text-align: left;
+  margin-bottom: .3rem; font-size: .8rem; min-height: 44px;
+  padding: .35rem .5rem;
+}
+.fbtn[aria-pressed="true"] { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+
+/* ------------------------------ event log -------------------------------- */
+.logwrap { max-height: 230px; overflow: auto; border: 1px solid var(--rule); border-radius: var(--radius); }
+table.log { border-collapse: collapse; width: 100%; font-family: var(--mono); font-size: .72rem; }
+table.log th, table.log td { text-align: left; padding: .3rem .45rem; border-bottom: 1px solid var(--rule-soft); white-space: nowrap; }
+table.log th {
+  position: sticky; top: 0; background: var(--panel-deep);
+  font-size: .64rem; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3);
+}
+table.log td.msg { white-space: normal; font-family: var(--sans); font-size: .76rem; }
+.src { font-weight: 700; }
+.src-XMTR { color: var(--loop); }
+.src-PLC  { color: var(--violet); }
+.src-HMI  { color: var(--amber); }
+.src-SIM  { color: var(--ink-3); }
+.skewed { color: var(--fault); }
+
+/* ------------------------------ consequence ------------------------------ */
+.consq {
+  display: flex; align-items: center; gap: .6rem; flex-wrap: wrap;
+  padding: .5rem .7rem; border-radius: var(--radius);
+  border: 1px solid var(--rule); background: var(--card);
+  font-size: .82rem;
+}
+.consq.ok    { border-color: var(--safe);  background: var(--safe-wash); }
+.consq.alarm { border-color: var(--amber); background: var(--amber-wash); }
+.consq.trip  { border-color: var(--fault); background: var(--fault-wash); }
+.consq strong { font-family: var(--mono); letter-spacing: .06em; text-transform: uppercase; font-size: .74rem; }
+
+/* ------------------------------- sections -------------------------------- */
+section.band { padding: 1.6rem 0; border-top: 1px solid var(--rule); }
+section.band > .wrap > h2 {
+  font-size: var(--step-2); letter-spacing: -.02em; font-weight: 650;
+  margin: .2rem 0 .2rem; max-width: 30ch;
+}
+section.band .kicker { margin-bottom: .1rem; }
+section.band > .wrap > p.intro {
+  font-family: var(--serif); font-size: var(--step-1); color: var(--ink-2);
+  max-width: 64ch; margin: .3rem 0 1.1rem;
+}
+
+.prose { font-family: var(--serif); max-width: 68ch; }
+.prose p { margin: 0 0 .9rem; }
+.prose strong { font-family: var(--sans); font-weight: 650; }
+
+details.acc {
+  border: 1px solid var(--rule); border-radius: var(--radius);
+  background: var(--card); margin-bottom: .5rem;
+}
+details.acc > summary {
+  cursor: pointer; padding: .6rem .8rem; font-weight: 600; font-size: .88rem;
+  min-height: 44px; display: flex; align-items: center; gap: .5rem;
+}
+details.acc > summary::marker { color: var(--loop); }
+details.acc .body { padding: 0 .8rem .8rem; }
+details.acc .body p { margin: .2rem 0 .7rem; font-family: var(--serif); color: var(--ink-2); }
+
+ul.tight { margin: .2rem 0 .8rem; padding-left: 1.1rem; }
+ul.tight li { margin-bottom: .3rem; }
+
+.callout {
+  border-left: 3px solid var(--loop); background: var(--loop-wash);
+  padding: .6rem .8rem; border-radius: 0 var(--radius) var(--radius) 0;
+  margin: .8rem 0; font-size: .88rem;
+}
+.callout.warn { border-left-color: var(--amber); background: var(--amber-wash); }
+
+/* ------------------------------- exercise -------------------------------- */
+.exbar { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+.classify { display: grid; gap: .5rem; margin-top: .7rem; }
+@media (min-width:640px){ .classify { grid-template-columns: repeat(3,1fr); } }
+.verdict { margin-top: .7rem; padding: .6rem .8rem; border-radius: var(--radius); border: 1px solid var(--rule); font-size: .86rem; }
+.verdict.right { border-color: var(--safe); background: var(--safe-wash); }
+.verdict.wrong { border-color: var(--fault); background: var(--fault-wash); }
+.hidden { display: none !important; }
+
+footer.site-foot {
+  border-top: 1px solid var(--rule); background: var(--card);
+  padding: 1.2rem 0 2rem; color: var(--ink-3); font-size: .78rem;
+}
+footer.site-foot p { margin: .2rem 0; }
+
+
+/* ---- standalone framing -------------------------------------------------
+   Every bench in this series has to work three ways: inside the five day
+   arc, pulled out on its own by another college, and handed to a student
+   who has never seen any of the others. This block is the orientation for
+   the second and third cases and stays out of the way in the first. */
+.standalone {
+  border: 1px solid var(--rule); border-left: 3px solid var(--ink-3);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  background: var(--card); padding: .65rem .85rem; margin: 1.2rem 0 0;
+  max-width: 70ch;
+}
+.standalone .k {
+  font-family: var(--mono); font-size: .62rem; letter-spacing: .13em;
+  text-transform: uppercase; color: var(--ink-3); margin: 0 0 .3rem;
+}
+.standalone p.t { margin: 0; font-size: .88rem; line-height: 1.55; color: var(--ink-2); }
+.standalone .pos {
+  display: block; margin-top: .45rem;
+  font-family: var(--mono); font-size: .68rem; color: var(--ink-3);
+}
+
+/* ---- text size control ---------------------------------------------------
+   Scales the root font size, so every rem-based measurement in the sheet
+   follows. Diagram text lives in SVG user units and keeps its own scale,
+   which is right: the drawings already have scroll containers. */
+.fsize {
+  display: flex; border: 1px solid var(--rule);
+  border-radius: var(--radius); overflow: hidden;
+}
+.fsize button {
+  border: 0; border-right: 1px solid var(--rule); border-radius: 0;
+  min-width: 46px; min-height: 44px; padding: .3rem .4rem;
+  font-family: var(--mono); font-size: .76rem; font-variant-numeric: tabular-nums;
+}
+.fsize button:last-child { border-right: 0; }
+/* muted rather than faded, so the label keeps its contrast at the ends */
+.fsize button:disabled { color: var(--ink-3); background: var(--panel-deep); cursor: not-allowed; }
+
+/* ---- SVG styling in CSS rather than presentation attributes -------------- */
+#laneSvg .lanebg    { fill: var(--panel-deep); }
+#laneSvg .lanebg.alt { fill: var(--card); }
+#laneSvg .lanelbl   { font-family: var(--mono); fill: var(--ink); }
+#laneSvg .lanesub   { font-family: var(--mono); fill: var(--ink-3); }
+#laneSvg .lanerule  { stroke: var(--rule-soft); }
+#laneSvg .axis      { stroke: var(--rule); }
+#laneSvg .axis-txt  { font-family: var(--mono); fill: var(--ink-3); }
+#laneSvg .evdot     { fill: var(--loop); stroke: var(--card); }
+#laneSvg .evdot.bad { fill: var(--fault); }
+#laneSvg .evdot.ok  { fill: var(--safe); }
+#laneSvg .evlbl     { font-family: var(--mono); fill: var(--ink-2); }
+#laneSvg .link      { stroke: var(--rule); fill: none; }
+#laneSvg .link.broken { stroke: var(--fault); stroke-width: 2; }
+#laneSvg .synced    { fill: var(--safe); }
+#laneSvg .drifted   { fill: var(--amber); }
+
+.scrollx { overflow-x: auto; overscroll-behavior-x: contain; min-width: 0; }
+.scrollx > svg { display: block; }
+.scroll-hint { display: none; }
+@media (max-width: 699px) { .scroll-hint { display: inline; } #laneSvg { width: 1000px; max-width: none; } }
+
+/* ------------------------- module 07 specific ---------------------------- */
+table.src { border-collapse: collapse; width: 100%; font-family: var(--mono); font-size: .76rem; }
+table.src th, table.src td { padding: .35rem .4rem; border-bottom: 1px solid var(--rule-soft); text-align: left; vertical-align: middle; }
+table.src th { font-size: .6rem; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); border-bottom: 1px solid var(--rule); }
+table.src td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+table.src tr.ref { background: var(--safe-wash); }
+table.src tr.off td.num.err { color: var(--fault); font-weight: 700; }
+table.src tr.aligned td.num.err { color: var(--safe); font-weight: 700; }
+table.src td.sync { font-family: var(--sans); font-size: .72rem; color: var(--ink-2); }
+table.src button { min-height: 44px; min-width: 44px; padding: .2rem .55rem; font-size: .72rem; }
+table.src caption { text-align: left; padding: .3rem .4rem .35rem; font-family: var(--mono); font-size: .62rem; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); }
+
+table.ev { border-collapse: collapse; width: 100%; font-family: var(--mono); font-size: .74rem; }
+table.ev th, table.ev td { padding: .3rem .4rem; border-bottom: 1px solid var(--rule-soft); text-align: left; }
+table.ev th { font-size: .6rem; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); border-bottom: 1px solid var(--rule); position: sticky; top: 0; background: var(--panel-deep); }
+table.ev td.ts { white-space: nowrap; font-variant-numeric: tabular-nums; }
+table.ev td.msg { font-family: var(--sans); font-size: .78rem; }
+table.ev tr.violation { background: var(--fault-wash); }
+table.ev tr.violation td.ts { color: var(--fault); font-weight: 700; }
+table.ev td.seq { color: var(--ink-3); }
+table.ev td.seq.gap { color: var(--fault); font-weight: 700; }
+
+.linklist { display: grid; gap: .35rem; }
+.lk {
+  display: grid; grid-template-columns: 1fr auto; gap: .5rem; align-items: center;
+  border: 1px solid var(--rule); border-left-width: 4px; border-radius: var(--radius);
+  padding: .35rem .55rem; background: var(--card); font-size: .78rem;
+}
+.lk .st { font-family: var(--mono); font-size: .6rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; white-space: nowrap; }
+.lk.ok { border-left-color: var(--safe); }
+.lk.ok .st { color: var(--safe); }
+.lk.broken { border-left-color: var(--fault); background: var(--fault-wash); }
+.lk.broken .st { color: var(--fault); }
+
+.verdictbar {
+  display: grid; grid-template-columns: 1fr; gap: .6rem; margin-top: 1rem;
+}
+@media (min-width: 780px) { .verdictbar { grid-template-columns: 1.2fr 1fr 1fr; } }
+.vbig {
+  border: 1px solid var(--loop); border-left-width: 4px; border-radius: var(--radius);
+  background: var(--loop-wash); padding: .6rem .8rem;
+}
+.vbig.bad { border-color: var(--fault); background: var(--fault-wash); }
+.vbig.good { border-color: var(--safe); background: var(--safe-wash); }
+.vbig .k { font-family: var(--mono); font-size: .62rem; letter-spacing: .13em; text-transform: uppercase; color: var(--ink-3); }
+.vbig .v { font-family: var(--mono); font-weight: 700; font-size: clamp(1.5rem,1.1rem+1.6vw,2.2rem); line-height: 1.05; }
+.vbig .sub { font-size: .74rem; color: var(--ink-2); margin-top: .15rem; }
+.stat { border: 1px solid var(--rule); border-radius: var(--radius); padding: .5rem .6rem; background: var(--card); }
+.stat .k { font-family: var(--mono); font-size: .6rem; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3); }
+.stat .v { font-family: var(--mono); font-weight: 700; font-size: 1.2rem; font-variant-numeric: tabular-nums; }
+.stat .sub { font-size: .7rem; color: var(--ink-3); }
+
+.seg { display: flex; border: 1px solid var(--rule); border-radius: var(--radius); overflow: hidden; }
+.seg button { flex: 1; border: 0; border-radius: 0; min-height: 44px; font-family: var(--mono); font-size: .76rem; border-right: 1px solid var(--rule); }
+.seg button:last-child { border-right: 0; }
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to main content</a>
+
+<header class="site-head">
+  <div class="wrap bar">
+    <div class="brand">
+      <span class="sig">OT&#8209;SIM 07</span>
+      <span class="nm">Syslog, NTP and the Order of Events</span>
+      <span class="sub">Correlation &middot; six clocks</span>
+    </div>
+    <div class="head-spacer"></div>
+    <div class="fsize" role="group" aria-label="Text size">
+      <button id="fsDown" aria-label="Decrease text size">A&#8722;</button>
+      <button id="fsReset" aria-label="Reset text size to 100 per cent">100%</button>
+      <button id="fsUp" aria-label="Increase text size">A+</button>
+    </div>
+    <button id="themeBtn" class="btn-sm" aria-pressed="false">Dark</button>
+  </div>
+</header>
+
+<main id="main">
+
+  <div class="wrap hero">
+    <p class="legend">Clearwater Regional Water Reclamation &middot; Incident review, chlorine setpoint change</p>
+    <h1>The alarm happened first. <span class="thin">Then somebody changed the setpoint. That is what the evidence says, and it is impossible.</span></h1>
+    <p class="lede">Nine events from six devices, sorted by the timestamps those devices wrote. The order is
+      wrong, the story it tells is coherent, and nothing in the logs is a lie &mdash; each device recorded the
+      truth from its own clock. Measure the offsets against something synchronised and watch a completely
+      different incident appear.</p>
+
+    <div class="standalone">
+      <p class="k">Nothing before this one</p>
+      <p class="t">Nothing is assumed. The bench hands you nine log entries from six devices and asks you to say what happened and in what order. The order the timestamps give you is coherent, persuasive and backwards, because six devices means six clocks and only two of them are synchronised to anything. It teaches how to measure a clock offset against a known good reference, and why reconciling them in the wrong order produces a confidently wrong answer.</p>
+      <span class="pos">Bench 7 of nine in the OT-SIM series. Each one stands alone; together they run sensor, controller, forcing, process delay, safety system, historian, log correlation, hardwired protection, and a closing assessment.</span>
+    </div>
+  </div>
+
+  <!-- ==================== SIGNATURE: THE SWIMLANE TIMELINE ================== -->
+  <div class="wrap">
+    <div class="rail-block">
+      <div class="rail-head">
+        <span class="legend">Timeline by source</span>
+        <span class="pill q-bad" id="orderPill">Order broken</span>
+        <span class="legend scroll-hint">&middot; scroll sideways</span>
+        <span class="spacer"></span>
+        <div class="seg" role="group" aria-label="Timestamp view" style="max-width:300px">
+          <button id="viewRaw" aria-pressed="true">As timestamped</button>
+          <button id="viewCorr" aria-pressed="false">As corrected</button>
+        </div>
+      </div>
+      <div class="scrollx">
+      <svg id="laneSvg" class="rail-svg" viewBox="0 0 1000 330" role="img"
+           aria-labelledby="laneTitle laneDesc" preserveAspectRatio="xMidYMid meet">
+        <title id="laneTitle">Incident timeline, one lane per device</title>
+        <desc id="laneDesc">Six horizontal lanes, one for each device that logged part of the incident: a
+          firewall, an engineering workstation, a controller, a historian, an operator station and the security
+          collector. Each event is a dot placed at the time its own device recorded. Curved connectors join
+          events that caused one another, drawn in the fault colour wherever the effect appears earlier than
+          its cause. Switching to the corrected view subtracts each device's measured clock offset and the
+          connectors straighten out.</desc>
+        <g id="laneBg"></g>
+        <g id="laneLinks"></g>
+        <g id="laneEvents"></g>
+        <g id="laneAxis"></g>
+      </svg>
+      </div>
+    </div>
+
+    <div class="verdictbar">
+      <div class="vbig bad" id="vBig">
+        <div class="k">Causal links preserved</div>
+        <div class="v" id="vLinks">5 / 7</div>
+        <div class="sub" id="vSub">Two effects are timestamped earlier than their causes.</div>
+      </div>
+      <div class="stat"><div class="k">Widest disagreement</div><div class="v" id="vSpread">12:40</div><div class="sub">between any two clocks</div></div>
+      <div class="stat"><div class="k">Sources on NTP</div><div class="v" id="vNtp">2 / 6</div><div class="sub" id="vNtpSub">the rest are free-running or hand-set</div></div>
+    </div>
+  </div>
+
+  <!-- ============================== SOURCES ================================ -->
+  <div class="wrap" style="margin-top:1rem">
+    <div class="card">
+      <h3>Time sources</h3>
+      <p class="note">The correction column is what you subtract from a device's own timestamps. You work it
+        out by finding an event two sources both saw and differencing them, which is why the reference has to
+        be corrected before anything that leans on it.</p>
+      <div class="scrollx">
+      <table class="src">
+        <caption>Devices and clocks</caption>
+        <thead>
+          <tr>
+            <th scope="col">Device</th><th scope="col">Time source</th>
+            <th scope="col">True offset</th><th scope="col">Correction applied</th>
+            <th scope="col">Residual error</th><th scope="col">Reconcile against</th>
+          </tr>
+        </thead>
+        <tbody id="srcBody"></tbody>
+      </table>
+      </div>
+      <div class="exbar" style="margin-top:.7rem">
+        <button id="alignAll">Reconcile every clock, in order</button>
+        <button id="alignClear" class="btn-sm">Clear all corrections</button>
+        <button id="revealTruth" class="btn-sm" aria-pressed="false">Show true offsets</button>
+      </div>
+      <p class="note" style="margin-top:.5rem" id="alignNote">The true offset column is hidden by default. An
+        investigator does not have it &mdash; that is the whole difficulty.</p>
+    </div>
+  </div>
+
+  <!-- ============================ CAUSAL LINKS ============================= -->
+  <div class="wrap" style="margin-top:1rem">
+    <div class="grid grid-25">
+      <div class="card">
+        <h3>What caused what</h3>
+        <p class="note">Seven links the physics and the network guarantee. Any one of them appearing backwards
+          means a clock is wrong, not that the plant did something impossible.</p>
+        <div class="linklist" id="linkList"></div>
+      </div>
+
+      <div class="card">
+        <h3>The merged log</h3>
+        <p class="note">Nine entries from six devices, sorted the way a collector would present them. This is
+          the artifact an analyst is actually handed.</p>
+        <div class="logwrap" style="max-height:340px">
+          <table class="ev">
+            <thead>
+              <tr><th scope="col">Timestamp</th><th scope="col">Seq</th><th scope="col">Source</th><th scope="col">Event</th></tr>
+            </thead>
+            <tbody id="evBody"></tbody>
+          </table>
+        </div>
+        <p class="note" style="margin-top:.5rem" id="readNote">&nbsp;</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================ FAULT INJECTION =========================== -->
+  <section class="band" style="margin-top:1.4rem">
+    <div class="wrap">
+      <p class="legend kicker">Fault injection</p>
+      <h2>Every way a timestamp lies</h2>
+      <p class="intro">Only one of these is somebody trying to deceive you. The rest are a dead battery, a
+        setting nobody revisited and a collector doing exactly what its documentation says it does.</p>
+
+      <div class="deck deck-3">
+        <div class="fbox mech">
+          <p class="legend" style="color:var(--amber)">Mechanical</p>
+          <h4>Clocks that run on their own</h4>
+          <p>Hardware that keeps time badly, and hardware that stops being told the right time.</p>
+          <button class="fbtn" data-fault="rtcdrift" aria-pressed="false">Controller RTC battery low &mdash; drift worsens</button>
+          <button class="fbtn" data-fault="ntploss" aria-pressed="false">NTP server unreachable &mdash; historian free-runs</button>
+        </div>
+        <div class="fbox conf">
+          <p class="legend" style="color:var(--loop)">Configuration</p>
+          <h4>Settings from a decade ago</h4>
+          <p>Each of these was correct on the day it was entered.</p>
+          <button class="fbtn" data-fault="localtime" aria-pressed="false">Operator station logs local time, not UTC</button>
+          <button class="fbtn" data-fault="dstshift" aria-pressed="false">One device did not follow the DST change</button>
+          <button class="fbtn" data-fault="receipttime" aria-pressed="false">Collector stamps receipt time, not origin</button>
+        </div>
+        <div class="fbox advr">
+          <p class="legend" style="color:var(--violet)">Adversarial</p>
+          <h4>Against the record</h4>
+          <p>Modelled outcomes only. Nothing here emits traffic or demonstrates a technique.</p>
+          <button class="fbtn" data-fault="timeshift" aria-pressed="false">Controller clock set back before the write</button>
+          <button class="fbtn" data-fault="logtamper" aria-pressed="false">Firewall entries missing from the record</button>
+        </div>
+      </div>
+
+      <div style="margin-top:.8rem" class="exbar">
+        <button id="clearFaults">Clear all faults</button>
+        <span class="legend" id="activeFaultLbl">No fault active</span>
+      </div>
+
+      <div class="callout warn">
+        <strong>The one to dwell on.</strong> Leave everything alone and read the merged log top to bottom. It
+        says the low residual alarm fired, and then an engineer wrote a new setpoint to the controller. That is
+        a competent operator responding to a process problem, it is the obvious reading, and it is exactly
+        backwards. Now reconcile the clocks and read it again: a firewall session, a remote login, an
+        engineering tool, a setpoint write, and forty minutes later an alarm nobody connected to any of it.
+        Same nine entries, opposite conclusion, and the only thing that changed was arithmetic.
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== EXERCISE =============================== -->
+  <section class="band">
+    <div class="wrap">
+      <p class="legend kicker">Assessment</p>
+      <h2>Classify the fault</h2>
+      <p class="intro">The bench picks one and hides it. Reconcile what you can, look at which links stay
+        broken and which residual errors will not go to zero, then commit.</p>
+
+      <div class="card">
+        <div class="exbar">
+          <button id="exStart">Draw a hidden fault</button>
+          <span class="legend" id="exState">Not running</span>
+        </div>
+        <div id="exPanel" class="hidden">
+          <div class="classify">
+            <button class="exbtn" data-cat="mech">Mechanical</button>
+            <button class="exbtn" data-cat="conf">Configuration</button>
+            <button class="exbtn" data-cat="advr">Adversarial</button>
+          </div>
+          <div id="exVerdict" class="verdict hidden" role="status" aria-live="polite"></div>
+        </div>
+        <p class="note" style="margin-top:.7rem">Score: <span class="readout" id="exScore">0 / 0</span></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================ TEACHING NOTES ============================ -->
+  <section class="band">
+    <div class="wrap">
+      <p class="legend kicker">For the instructor</p>
+      <h2>Running this in ninety seconds or forty minutes</h2>
+
+      <details class="acc">
+        <summary>The ninety-second version</summary>
+        <div class="body">
+          <div class="prose">
+            <p>Project the merged log and ask the room to narrate the incident. They will say an alarm fired
+              and an engineer logged in and changed the setpoint to deal with it, because that is what the
+              timestamps say and it is a completely reasonable story. Write it on the board. Then press
+              reconcile and ask them to narrate it again. The engineer was already logged in through a firewall
+              rule, wrote the setpoint, and the alarm arrived forty minutes later as a consequence. Point at
+              the board. Nobody lied, nothing was tampered with, and the first story would have gone in a
+              report.</p>
+          </div>
+        </div>
+      </details>
+
+      <details class="acc">
+        <summary>Where this connects to the course</summary>
+        <div class="body">
+          <div class="prose">
+            <p>Every bench in this series has carried a clock skew toggle, and until now it was a curiosity you
+              could turn on to make the log look untidy. This is the module where it stops being cosmetic.
+              Correlation is the whole of incident response in a plant with six vendors and no single
+              authoritative clock, and the failure mode is not that you cannot build a timeline &mdash; it is
+              that you build one, it is wrong, and it is persuasive.</p>
+            <p>It pairs directly with OT-SIM 06. There the problem was evidence that no longer exists. Here the
+              evidence all exists and is individually accurate, and the defect is entirely in the relationship
+              between records. Those are the two ways an OT investigation fails, and neither of them is about
+              whether somebody had the right detection rule.</p>
+            <p>The practical follow-up is small and unusually actionable: ask students to find the time source
+              for three devices in a plant or a college lab and write down what each one is actually synced to.
+              A controller with a free-running real time clock is not a finding anybody will fund a project
+              over, right up until it is the reason an incident report says the wrong thing.</p>
+          </div>
+        </div>
+      </details>
+
+      <details class="acc">
+        <summary>Discussion questions</summary>
+        <div class="body">
+          <ul class="tight">
+            <li>Reconciling the collector requires the operator station to be reconciled first. Draw the
+              dependency graph for these six devices and identify what happens if the reference itself is wrong.</li>
+            <li>The missing firewall entries are detectable only because that device numbers its messages.
+              Which of your devices do, and what would you ask a vendor whose do not?</li>
+            <li>A controller clock set back before an action and a controller clock that has drifted produce
+              similar timestamps. Name the evidence that separates them and say how long it survives.</li>
+            <li>Collector receipt time is defensible: it is the one timestamp the collector can vouch for.
+              Argue for keeping both origin and receipt time, and say what that costs.</li>
+            <li>Write the one-sentence requirement you would put in a procurement document to prevent this
+              entire module, and then say honestly what fraction of an existing plant it would apply to.</li>
+          </ul>
+        </div>
+      </details>
+
+      <details class="acc">
+        <summary>Scope and safeguards</summary>
+        <div class="body">
+          <div class="prose">
+            <p>This page is a browser-only model with no network connection to any device, collector or log
+              source. The adversarial faults are <strong>simulated outcomes</strong> &mdash; entries are absent
+              from a modelled record, or a modelled clock is shown having been moved &mdash; so that students
+              can reason about detection and evidence integrity. Nothing here describes, demonstrates or
+              implies a method for altering a real record or a real clock.</p>
+            <p>The offsets are chosen to make the teaching point clearly in a single screen. Real drift is
+              usually smaller and slower, real timezone and DST errors are usually larger and cruder, and real
+              investigations involve far more than nine events. The direction of every effect is right; the
+              magnitudes are staged. Timestamps here are simplified to a single day and rendered without
+              timezone designators, which is itself the mistake the configuration faults are about &mdash; say
+              that out loud rather than letting it pass.</p>
+          </div>
+        </div>
+      </details>
+    </div>
+  </section>
+</main>
+
+<footer class="site-foot">
+  <div class="wrap">
+    <p><strong>OT-SIM 07 &middot; Syslog, NTP and the Order of Events</strong> &mdash; correlation across six clocks.</p>
+    <p>Built for <span class="program">Teaching Operational Technologies</span> &middot; Brookdale Community College &middot; <span class="year">2026</span></p>
+    <p>Simulation only. No live equipment, no network traffic, defensive scope.</p>
+  </div>
+</footer>
+
+<script>
+/* ============================================================================
+ * TEXT SIZE CONTROL — shared across every file in the suite
+ * Scales the root font size. Deliberately not persisted: the suite stores
+ * nothing in the browser, which is what lets it run on an air-gapped machine
+ * with no student data to look after. The cost is that the setting resets
+ * when you open a different bench.
+ * ========================================================================= */
+(function () {
+  'use strict';
+  var STEPS = [0.9, 1, 1.15, 1.3, 1.5];
+  var DEFAULT = 1;
+  var i = DEFAULT;
+
+  function apply() {
+    document.documentElement.style.setProperty('--fs', String(STEPS[i]));
+    var r = document.getElementById('fsReset');
+    var d = document.getElementById('fsDown');
+    var u = document.getElementById('fsUp');
+    if (r) { r.textContent = Math.round(STEPS[i] * 100) + '%'; }
+    if (d) { d.disabled = (i === 0); }
+    if (u) { u.disabled = (i === STEPS.length - 1); }
+  }
+
+  function wire() {
+    var d = document.getElementById('fsDown');
+    var u = document.getElementById('fsUp');
+    var r = document.getElementById('fsReset');
+    if (!d || !u || !r) { return; }
+    d.addEventListener('click', function () { if (i > 0) { i--; apply(); } });
+    u.addEventListener('click', function () { if (i < STEPS.length - 1) { i++; apply(); } });
+    r.addEventListener('click', function () { i = DEFAULT; apply(); });
+    apply();
+  }
+
+  window.OTSIM_TEXTSIZE = {
+    steps: STEPS,
+    level: function () { return i; },
+    set: function (n) { i = Math.max(0, Math.min(STEPS.length - 1, n)); apply(); }
+  };
+
+  if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', wire); }
+  else { wire(); }
+}());
+
+/* ============================================================================
+ * OT-SIM CORE v1.0
+ * Shared engine for the OT simulator series. Lift this block verbatim into
+ * every module; only the MODEL section below it changes.
+ *
+ *   Engine     fixed 10 ms timestep, decoupled from frame rate
+ *   TagTable   ISA-5.1 style tags with units, range, quality
+ *   Faults     one registry, three categories: mech | conf | advr
+ *   Clock      per-source skew so log correlation can be broken on purpose
+ *   Log        append-only event record, each entry stamped by its source
+ * ========================================================================= */
+var OTSim = (function () {
+  'use strict';
+
+  var DT = 0.01; /* seconds per fixed tick */
+
+  /* -------------------------------- Util -------------------------------- */
+  var Util = {
+    clamp: function (v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); },
+    lerp: function (a, b, t) { return a + (b - a) * t; },
+    invLerp: function (a, b, v) { return (b - a) === 0 ? 0 : (v - a) / (b - a); },
+    fix: function (v, n) {
+      if (!isFinite(v)) { return '\u2014'; }
+      return v.toFixed(n === undefined ? 2 : n);
+    },
+    /* first-order lag; tau in seconds */
+    lag: function (prev, target, tau, dt) {
+      if (tau <= 0) { return target; }
+      var a = dt / (tau + dt);
+      return prev + (target - prev) * a;
+    }
+  };
+
+  /* -------------------------------- Clock ------------------------------- */
+  function Clock() {
+    this.t = 0;                 /* simulated seconds since start */
+    this.skew = { SIM: 0, XMTR: 0, PLC: 0, HMI: 0 };
+    this.epoch = Date.UTC(2026, 8, 15, 2, 14, 0) / 1000; /* fixed wall epoch */
+  }
+  Clock.prototype.step = function (dt) { this.t += dt; };
+  Clock.prototype.stampFor = function (src) {
+    var s = this.epoch + this.t + (this.skew[src] || 0);
+    var d = new Date(s * 1000);
+    function p(n) { return (n < 10 ? '0' : '') + n; }
+    return p(d.getUTCHours()) + ':' + p(d.getUTCMinutes()) + ':' + p(d.getUTCSeconds());
+  };
+  Clock.prototype.setSkew = function (map) {
+    for (var k in map) { if (Object.prototype.hasOwnProperty.call(map, k)) { this.skew[k] = map[k]; } }
+  };
+
+  /* ------------------------------ TagTable ------------------------------ */
+  /* Quality follows the OPC convention students will meet again: GOOD,
+     UNCERTAIN, BAD. Quality is a property of the tag, not of the display. */
+  function TagTable() { this.tags = {}; }
+  TagTable.prototype.define = function (name, meta) {
+    this.tags[name] = {
+      name: name,
+      desc: meta.desc || '',
+      units: meta.units || '',
+      lo: meta.lo === undefined ? 0 : meta.lo,
+      hi: meta.hi === undefined ? 100 : meta.hi,
+      value: meta.value === undefined ? 0 : meta.value,
+      quality: 'GOOD'
+    };
+    return this.tags[name];
+  };
+  TagTable.prototype.set = function (name, value, quality) {
+    var t = this.tags[name];
+    if (!t) { return null; }
+    t.value = value;
+    if (quality) { t.quality = quality; }
+    return t;
+  };
+  TagTable.prototype.get = function (name) { return this.tags[name]; };
+
+  /* ------------------------------- Faults ------------------------------- */
+  /* Every module registers its faults here with the same three categories.
+     Category is what the assessment layer grades against, and it is the
+     single most transferable idea in the whole simulator series. */
+  var CATEGORY = { mech: 'Mechanical', conf: 'Configuration', advr: 'Adversarial' };
+
+  function Faults(log) {
+    this.defs = {};
+    this.active = {};
+    this.log = log;
+  }
+  Faults.prototype.define = function (id, def) {
+    def.id = id;
+    this.defs[id] = def;
+    return def;
+  };
+  Faults.prototype.isActive = function (id) { return !!this.active[id]; };
+  Faults.prototype.set = function (id, on) {
+    var d = this.defs[id];
+    if (!d) { return; }
+    if (on && !this.active[id]) {
+      this.active[id] = { since: 0 };
+      if (this.log) { this.log.add('SIM', d.tag || '\u2014', 'Fault injected: ' + d.label); }
+      if (d.onSet) { d.onSet(); }
+    } else if (!on && this.active[id]) {
+      delete this.active[id];
+      if (this.log) { this.log.add('SIM', d.tag || '\u2014', 'Fault cleared: ' + d.label); }
+      if (d.onClear) { d.onClear(); }
+    }
+  };
+  Faults.prototype.clearAll = function () {
+    var ids = Object.keys(this.active);
+    for (var i = 0; i < ids.length; i++) { this.set(ids[i], false); }
+  };
+  Faults.prototype.activeIds = function () { return Object.keys(this.active); };
+  Faults.prototype.tick = function (dt) {
+    for (var id in this.active) {
+      if (Object.prototype.hasOwnProperty.call(this.active, id)) { this.active[id].since += dt; }
+    }
+  };
+  Faults.prototype.age = function (id) { return this.active[id] ? this.active[id].since : 0; };
+
+  /* --------------------------------- Log -------------------------------- */
+  function Log(clock, limit) {
+    this.clock = clock;
+    this.limit = limit || 200;
+    this.rows = [];
+    this.listeners = [];
+  }
+  Log.prototype.add = function (src, tag, msg) {
+    this.rows.unshift({ ts: this.clock.stampFor(src), src: src, tag: tag, msg: msg });
+    if (this.rows.length > this.limit) { this.rows.pop(); }
+    for (var i = 0; i < this.listeners.length; i++) { this.listeners[i](this.rows); }
+  };
+  Log.prototype.clear = function () {
+    this.rows = [];
+    for (var i = 0; i < this.listeners.length; i++) { this.listeners[i](this.rows); }
+  };
+  Log.prototype.onChange = function (fn) { this.listeners.push(fn); };
+
+  /* -------------------------------- Engine ------------------------------ */
+  /* Fixed timestep with an accumulator. A slow laptop drops frames; it must
+     not change the physics. This is the same reason a PLC has a scan budget,
+     and it is worth saying so out loud when a student asks. */
+  function Engine(clock) {
+    this.clock = clock;
+    this.acc = 0;
+    this.last = 0;
+    this.running = false;
+    this.stepFns = [];
+    this.drawFns = [];
+    this.raf = null;
+  }
+  Engine.prototype.onStep = function (fn) { this.stepFns.push(fn); };
+  Engine.prototype.onDraw = function (fn) { this.drawFns.push(fn); };
+  Engine.prototype.tickOnce = function (dt) {
+    this.clock.step(dt);
+    for (var i = 0; i < this.stepFns.length; i++) { this.stepFns[i](dt); }
+  };
+  Engine.prototype.frame = function (now) {
+    if (!this.running) { return; }
+    if (!this.last) { this.last = now; }
+    var elapsed = (now - this.last) / 1000;
+    this.last = now;
+    if (elapsed > 0.25) { elapsed = 0.25; } /* never spiral after a tab switch */
+    this.acc += elapsed;
+    var guard = 0;
+    while (this.acc >= DT && guard < 200) { this.tickOnce(DT); this.acc -= DT; guard++; }
+    for (var i = 0; i < this.drawFns.length; i++) { this.drawFns[i](); }
+    var self = this;
+    this.raf = window.requestAnimationFrame(function (t) { self.frame(t); });
+  };
+  Engine.prototype.start = function () {
+    if (this.running) { return; }
+    this.running = true;
+    this.last = 0;
+    var self = this;
+    if (typeof window !== 'undefined' && window.requestAnimationFrame) {
+      this.raf = window.requestAnimationFrame(function (t) { self.frame(t); });
+    }
+  };
+  Engine.prototype.stop = function () {
+    this.running = false;
+    if (this.raf && window.cancelAnimationFrame) { window.cancelAnimationFrame(this.raf); }
+  };
+
+  return {
+    DT: DT, Util: Util, CATEGORY: CATEGORY,
+    Clock: Clock, TagTable: TagTable, Faults: Faults, Log: Log, Engine: Engine
+  };
+}());
+/* ========================== END OT-SIM CORE v1.0 ========================== */
+
+/* ============================================================================
+ * MODULE 07 MODEL — syslog correlation, clock offsets and causal order
+ * One incident, nine events, six devices that disagree about the time.
+ * ========================================================================= */
+(function () {
+  'use strict';
+
+  var U = OTSim.Util;
+  var clock = new OTSim.Clock();
+  var log = new OTSim.Log(clock, 40);
+  var faults = new OTSim.Faults(log);
+  var tags = new OTSim.TagTable();
+  var engine = new OTSim.Engine(clock);
+  var NS = 'http://www.w3.org/2000/svg';
+
+  /* ------------------------------- sources ------------------------------- */
+  /* base offsets in seconds; positive means the device's clock reads late */
+  var SRC = [
+    { id: 'FW-DMZ',    nm: 'DMZ firewall',       sync: 'NTP, stratum 2',        base: 0,    ref: null },
+    { id: 'ENG-WS-04', nm: 'Engineering station', sync: 'Windows domain time',   base: 3,    ref: 'FW-DMZ' },
+    { id: 'PLC-01',    nm: 'Controller',          sync: 'Free-running RTC',      base: 372,  ref: 'HIST-01' },
+    { id: 'HIST-01',   nm: 'Historian',           sync: 'NTP, stratum 3',        base: 0,    ref: null },
+    { id: 'HMI-01',    nm: 'Operator station',    sync: 'Set by hand, 2023',     base: -800, ref: 'HIST-01' },
+    { id: 'SIEM',      nm: 'Security collector',  sync: 'NTP, receipt stamped',  base: 2,    ref: 'HMI-01' }
+  ];
+  var SRCI = {};
+  for (var q = 0; q < SRC.length; q++) { SRCI[SRC[q].id] = SRC[q]; }
+
+  /* --------------------------------- events ------------------------------ */
+  /* t is the true time in seconds from the start of the incident */
+  var EV = [
+    { id: 'fw',        src: 'FW-DMZ',    t: 0,    seq: 88104,
+      m: 'Session permitted, DMZ jump host to control VLAN' },
+    { id: 'rdp',       src: 'ENG-WS-04', t: 8,    seq: null,
+      m: 'Interactive session established for account svc_eng' },
+    { id: 'ews',       src: 'ENG-WS-04', t: 41,   seq: null,
+      m: 'Engineering software opened project CLW_MAIN' },
+    { id: 'write',     src: 'PLC-01',    t: 95,   seq: null,
+      m: 'Write received on AIC-301 setpoint, 1.00 to 0.45 mg/L' },
+    { id: 'hist',      src: 'HIST-01',   t: 97,   seq: null,
+      m: 'Tag AIC-301 value change archived' },
+    { id: 'res',       src: 'HIST-01',   t: 520,  seq: null,
+      m: 'Tag AIT-301 crossed 0.80 mg/L falling' },
+    { id: 'histalarm', src: 'HIST-01',   t: 1178, seq: null,
+      m: 'Tag AIT-301 below the low alarm limit' },
+    { id: 'alarm',     src: 'HMI-01',    t: 1180, seq: null,
+      m: 'LOW RESIDUAL alarm raised on AIT-301' },
+    { id: 'siem',      src: 'SIEM',      t: 1195, seq: 41277,
+      m: 'Rule fired, process alarm during an active remote session' }
+  ];
+  var EVI = {};
+  for (q = 0; q < EV.length; q++) { EVI[EV[q].id] = EV[q]; }
+
+  /* links the physics and the network guarantee */
+  var LINKS = [
+    { a: 'fw', b: 'rdp',   why: 'the firewall permitted the session the login used' },
+    { a: 'rdp', b: 'ews',  why: 'the software opened inside that session' },
+    { a: 'ews', b: 'write', why: 'the write came from that engineering tool' },
+    { a: 'write', b: 'hist', why: 'the historian archived the value the controller took' },
+    { a: 'write', b: 'res', why: 'the residual fell because the setpoint fell' },
+    { a: 'res', b: 'alarm', why: 'the alarm fired on the falling residual' },
+    { a: 'alarm', b: 'siem', why: 'the correlation rule fired on that alarm' }
+  ];
+
+  /* pairs an investigator can difference to measure an offset */
+  var RECON = {
+    'ENG-WS-04': { ev: 'rdp',   ref: 'fw',        gap: 8 },
+    'PLC-01':    { ev: 'write', ref: 'hist',      gap: -2 },
+    'HMI-01':    { ev: 'alarm', ref: 'histalarm', gap: 2 },
+    'SIEM':      { ev: 'siem',  ref: 'alarm',     gap: 15 }
+  };
+  var ALIGN_ORDER = ['ENG-WS-04', 'PLC-01', 'HMI-01', 'SIEM'];
+
+  var S = {
+    applied: {}, view: 'raw', showTruth: false,
+    narrow: false,
+    exActive: false, exFault: null, exRight: 0, exTotal: 0
+  };
+  for (q = 0; q < SRC.length; q++) { S.applied[SRC[q].id] = 0; }
+
+  /* --------------------------- fault definitions ------------------------- */
+  var F = [
+    { id: 'rtcdrift',    cat: 'mech', label: 'Controller RTC battery low, drift worsens', tag: 'PLC-01' },
+    { id: 'ntploss',     cat: 'mech', label: 'NTP unreachable, historian free-runs', tag: 'HIST-01' },
+    { id: 'localtime',   cat: 'conf', label: 'Operator station logs local time', tag: 'HMI-01' },
+    { id: 'dstshift',    cat: 'conf', label: 'One device did not follow the DST change', tag: 'ENG-WS-04' },
+    { id: 'receipttime', cat: 'conf', label: 'Collector stamps receipt time, not origin', tag: 'SIEM' },
+    { id: 'timeshift',   cat: 'advr', label: 'Controller clock set back before the write', tag: 'PLC-01' },
+    { id: 'logtamper',   cat: 'advr', label: 'Firewall entries missing from the record', tag: 'FW-DMZ' }
+  ];
+  for (var i = 0; i < F.length; i++) {
+    (function (d) { faults.define(d.id, { cat: d.cat, label: d.label, tag: d.tag }); }(F[i]));
+  }
+  function catOf(id) { return faults.defs[id] ? faults.defs[id].cat : null; }
+
+  /* ------------------------------- the clocks ---------------------------- */
+  function trueOffset(srcId) {
+    var s = SRCI[srcId], o = s.base;
+    if (srcId === 'PLC-01' && faults.isActive('rtcdrift')) { o = 1387; }
+    if (srcId === 'PLC-01' && faults.isActive('timeshift')) { o = -900; }
+    if (srcId === 'HIST-01' && faults.isActive('ntploss')) { o = 214; }
+    if (srcId === 'HMI-01' && faults.isActive('localtime')) { o = s.base - 4 * 3600; }
+    if (srcId === 'ENG-WS-04' && faults.isActive('dstshift')) { o = s.base + 3600; }
+    if (srcId === 'SIEM' && faults.isActive('receipttime')) { o = s.base + 94; }
+    return o;
+  }
+  function isSynced(srcId) {
+    if (srcId === 'HIST-01' && faults.isActive('ntploss')) { return false; }
+    return Math.abs(SRCI[srcId].base) < 5 && !faults.isActive('localtime' /* never applies here */) ?
+      (srcId === 'FW-DMZ' || srcId === 'HIST-01' || srcId === 'SIEM') : false;
+  }
+  function reported(evId) { return EVI[evId].t + trueOffset(EVI[evId].src); }
+  function corrected(evId) { return reported(evId) - (S.applied[EVI[evId].src] || 0); }
+
+  function visibleEvents() {
+    var out = [];
+    for (var k = 0; k < EV.length; k++) {
+      if (faults.isActive('logtamper') && (EV[k].id === 'fw')) { continue; }
+      out.push(EV[k]);
+    }
+    return out;
+  }
+  function timeOf(evId) { return S.view === 'raw' ? reported(evId) : corrected(evId); }
+
+  function linkState(l) {
+    if (faults.isActive('logtamper') && (l.a === 'fw' || l.b === 'fw')) { return 'missing'; }
+    return timeOf(l.a) <= timeOf(l.b) ? 'ok' : 'broken';
+  }
+  function linksOk() {
+    var n = 0, tot = 0;
+    for (var k = 0; k < LINKS.length; k++) {
+      var st = linkState(LINKS[k]);
+      if (st === 'missing') { continue; }
+      tot++; if (st === 'ok') { n++; }
+    }
+    return [n, tot];
+  }
+
+  function spread() {
+    var mn = 1e9, mx = -1e9;
+    for (var k = 0; k < SRC.length; k++) {
+      var o = trueOffset(SRC[k].id) - (S.applied[SRC[k].id] || 0);
+      if (o < mn) { mn = o; } if (o > mx) { mx = o; }
+    }
+    return mx - mn;
+  }
+  function ntpCount() {
+    var n = 0;
+    for (var k = 0; k < SRC.length; k++) {
+      var s = SRC[k];
+      var ok = s.sync.indexOf('NTP') === 0 || s.sync.indexOf('NTP,') === 0;
+      if (s.id === 'HIST-01' && faults.isActive('ntploss')) { ok = false; }
+      if (s.id === 'SIEM' && faults.isActive('receipttime')) { ok = true; }
+      if (ok) { n++; }
+    }
+    return n;
+  }
+
+  /* ------------------------------ reconciling ---------------------------- */
+  function measureOffset(srcId) {
+    var r = RECON[srcId];
+    if (!r) { return 0; }
+    if (faults.isActive('logtamper') && r.ref === 'fw') { return null; }
+    return corrected(r.ev) - corrected(r.ref) - r.gap + (S.applied[srcId] || 0);
+  }
+  function alignOne(srcId) {
+    var m = measureOffset(srcId);
+    if (m === null) {
+      log.add('SIM', srcId, 'Cannot reconcile \u2014 the reference event is missing from the record');
+      return;
+    }
+    S.applied[srcId] = m;
+    S.view = 'corr';          /* a correction you cannot see is not a correction */
+    log.add('SIM', srcId, 'Correction of ' + fmtDur(m) + ' applied, measured against ' +
+      EVI[RECON[srcId].ref].src);
+  }
+  function alignAll() {
+    for (var k = 0; k < ALIGN_ORDER.length; k++) { alignOne(ALIGN_ORDER[k]); }
+  }
+  function clearAligns() {
+    for (var k = 0; k < SRC.length; k++) { S.applied[SRC[k].id] = 0; }
+    log.add('SIM', '\u2014', 'All clock corrections cleared');
+  }
+
+  /* -------------------------------- format ------------------------------- */
+  function fmtDur(s) {
+    var neg = s < 0, a = Math.abs(Math.round(s));
+    var h = Math.floor(a / 3600), m = Math.floor((a % 3600) / 60), ss = a % 60;
+    function p(n) { return (n < 10 ? '0' : '') + n; }
+    var out = h > 0 ? (h + ':' + p(m) + ':' + p(ss)) : (m + ':' + p(ss));
+    return (neg ? '\u2212' : '+') + out;
+  }
+  /* The incident starts at 02:14:37, early enough that a timezone error puts
+     part of the record on the previous day. Wrong-day is the crudest and most
+     common form of this failure and it deserves to be visible. */
+  var T0 = 2 * 3600 + 14 * 60 + 37;
+  function fmtStamp(s) {
+    var a = Math.round(T0 + s);
+    var d = 0;
+    while (a < 0) { a += 86400; d--; }
+    while (a >= 86400) { a -= 86400; d++; }
+    var h = Math.floor(a / 3600), m = Math.floor((a % 3600) / 60), ss = a % 60;
+    function p(n) { return (n < 10 ? '0' : '') + n; }
+    return p(h) + ':' + p(m) + ':' + p(ss) + (d === 0 ? '' : (d > 0 ? ' +1d' : ' \u22121d'));
+  }
+
+  /* -------------------------------- drawing ------------------------------ */
+  var el = {};
+  function $(id) { if (!el[id]) { el[id] = document.getElementById(id); } return el[id]; }
+  function mk(tag, attrs, cls) {
+    var n = document.createElementNS(NS, tag);
+    for (var k in attrs) { if (Object.prototype.hasOwnProperty.call(attrs, k)) { n.setAttribute(k, attrs[k]); } }
+    if (cls) { n.setAttribute('class', cls); }
+    return n;
+  }
+
+  var LX0 = 178, LX1 = 968, LTOP = 26, LROW = 40;
+  var tSpan = { lo: 0, hi: 1 };
+  function lx(t) { return LX0 + U.clamp((t - tSpan.lo) / (tSpan.hi - tSpan.lo), 0, 1) * (LX1 - LX0); }
+  function laneY(srcId) {
+    for (var k = 0; k < SRC.length; k++) { if (SRC[k].id === srcId) { return LTOP + k * LROW + LROW / 2; } }
+    return LTOP;
+  }
+
+  function drawLanes() {
+    var bg = $('laneBg'), lk = $('laneLinks'), ev = $('laneEvents'), ax = $('laneAxis');
+    while (bg.firstChild) { bg.removeChild(bg.firstChild); }
+    while (lk.firstChild) { lk.removeChild(lk.firstChild); }
+    while (ev.firstChild) { ev.removeChild(ev.firstChild); }
+    while (ax.firstChild) { ax.removeChild(ax.firstChild); }
+
+    var vis = visibleEvents(), k;
+    var mn = 1e9, mx = -1e9;
+    for (k = 0; k < vis.length; k++) {
+      var t = timeOf(vis[k].id);
+      if (t < mn) { mn = t; } if (t > mx) { mx = t; }
+    }
+    var pad = Math.max((mx - mn) * 0.08, 30);
+    tSpan.lo = mn - pad; tSpan.hi = mx + pad;
+
+    for (k = 0; k < SRC.length; k++) {
+      var y = LTOP + k * LROW;
+      bg.appendChild(mk('rect', { x: 0, y: y, width: 1000, height: LROW },
+        'lanebg' + (k % 2 ? ' alt' : '')));
+      bg.appendChild(mk('line', { x1: 0, y1: y, x2: 1000, y2: y }, 'lanerule'));
+      var lbl = mk('text', { x: 12, y: y + 18, 'font-size': 12, 'font-weight': 700 }, 'lanelbl');
+      lbl.textContent = SRC[k].id; bg.appendChild(lbl);
+      var sub = mk('text', { x: 12, y: y + 32, 'font-size': 9.5 }, 'lanesub');
+      sub.textContent = SRC[k].sync; bg.appendChild(sub);
+      var resid = trueOffset(SRC[k].id) - (S.applied[SRC[k].id] || 0);
+      bg.appendChild(mk('circle', { cx: 164, cy: y + 20, r: 5 },
+        Math.abs(resid) < 5 ? 'synced' : 'drifted'));
+    }
+
+    for (k = 0; k < LINKS.length; k++) {
+      var st = linkState(LINKS[k]);
+      if (st === 'missing') { continue; }
+      var xa = lx(timeOf(LINKS[k].a)), ya = laneY(EVI[LINKS[k].a].src);
+      var xb = lx(timeOf(LINKS[k].b)), yb = laneY(EVI[LINKS[k].b].src);
+      var mid = (ya + yb) / 2 + (st === 'broken' ? 14 : -8);
+      lk.appendChild(mk('path', {
+        d: 'M' + U.fix(xa, 1) + ' ' + ya + ' Q' + U.fix((xa + xb) / 2, 1) + ' ' + mid + ' ' +
+           U.fix(xb, 1) + ' ' + yb
+      }, 'link' + (st === 'broken' ? ' broken' : '')));
+    }
+
+    /* two events a few seconds apart in the same lane put their labels on top
+       of one another, so lift every crowded neighbour by a row */
+    var laneLast = {};
+    var ordered = vis.slice().sort(function (a, b) { return timeOf(a.id) - timeOf(b.id); });
+    var lift = {};
+    for (k = 0; k < ordered.length; k++) {
+      var oe = ordered[k], ox = lx(timeOf(oe.id));
+      var prev = laneLast[oe.src];
+      lift[oe.id] = (prev !== undefined && ox - prev.x < 34) ? (prev.lift ? 0 : 1) : 0;
+      laneLast[oe.src] = { x: ox, lift: lift[oe.id] };
+    }
+
+    for (k = 0; k < vis.length; k++) {
+      var e = vis[k];
+      var x = lx(timeOf(e.id)), yy = laneY(e.src);
+      var bad = false, good = false;
+      for (var j = 0; j < LINKS.length; j++) {
+        if (linkState(LINKS[j]) === 'broken' && (LINKS[j].a === e.id || LINKS[j].b === e.id)) { bad = true; }
+      }
+      if (!bad) { good = true; }
+      ev.appendChild(mk('circle', { cx: x, cy: yy, r: 6, 'stroke-width': 2 },
+        'evdot' + (bad ? ' bad' : (good ? ' ok' : ''))));
+      var lt = mk('text', { x: x, y: yy - 11 - (lift[e.id] ? 11 : 0), 'text-anchor': 'middle',
+        'font-size': 9.5 }, 'evlbl');
+      lt.textContent = e.id; ev.appendChild(lt);
+    }
+
+    var ay = LTOP + SRC.length * LROW + 10;
+    ax.appendChild(mk('line', { x1: LX0, y1: ay, x2: LX1, y2: ay }, 'axis'));
+    for (var s = 0; s <= 4; s++) {
+      var tt = tSpan.lo + (tSpan.hi - tSpan.lo) * s / 4;
+      var xx = lx(tt);
+      ax.appendChild(mk('line', { x1: xx, y1: ay, x2: xx, y2: ay + 6 }, 'axis'));
+      var tx = mk('text', { x: xx, y: ay + 20, 'text-anchor': 'middle', 'font-size': 11 }, 'axis-txt');
+      tx.textContent = fmtStamp(tt); ax.appendChild(tx);
+    }
+    var vw = mk('text', { x: 12, y: ay + 20, 'font-size': 10 }, 'axis-txt');
+    vw.textContent = S.view === 'raw' ? 'AS TIMESTAMPED' : 'AS CORRECTED'; ax.appendChild(vw);
+  }
+
+  /* ------------------------------ source table --------------------------- */
+  var srcNodes = null;
+  function buildSrcTable() {
+    var body = $('srcBody');
+    while (body.firstChild) { body.removeChild(body.firstChild); }
+    srcNodes = [];
+    for (var k = 0; k < SRC.length; k++) {
+      (function (s) {
+        var tr = document.createElement('tr');
+        var c1 = document.createElement('td'); c1.textContent = s.id; tr.appendChild(c1);
+        var c2 = document.createElement('td'); c2.className = 'sync'; c2.textContent = s.sync; tr.appendChild(c2);
+        var c3 = document.createElement('td'); c3.className = 'num'; tr.appendChild(c3);
+        var c4 = document.createElement('td'); c4.className = 'num'; tr.appendChild(c4);
+        var c5 = document.createElement('td'); c5.className = 'num err'; tr.appendChild(c5);
+        var c6 = document.createElement('td');
+        if (RECON[s.id]) {
+          var btn = document.createElement('button');
+          btn.className = 'btn-sm';
+          btn.textContent = EVI[RECON[s.id].ref].src;
+          btn.setAttribute('aria-label', 'Reconcile ' + s.id + ' against ' + EVI[RECON[s.id].ref].src);
+          btn.addEventListener('click', function () { alignOne(s.id); });
+          c6.appendChild(btn);
+        } else {
+          c6.textContent = 'reference';
+          c6.className = 'sync';
+        }
+        tr.appendChild(c6);
+        body.appendChild(tr);
+        srcNodes.push({ tr: tr, truth: c3, applied: c4, err: c5, id: s.id });
+      }(SRC[k]));
+    }
+  }
+  function updateSrcTable() {
+    for (var k = 0; k < srcNodes.length; k++) {
+      var n = srcNodes[k];
+      var to = trueOffset(n.id), ap = S.applied[n.id] || 0, err = to - ap;
+      n.truth.textContent = S.showTruth ? fmtDur(to) : '\u2014';
+      n.applied.textContent = ap === 0 ? '\u2014' : fmtDur(ap);
+      n.err.textContent = fmtDur(err);
+      var cls = Math.abs(err) < 5 ? 'aligned' : (RECON[n.id] ? 'off' : 'ref');
+      if (n.tr.className !== cls) { n.tr.className = cls; }
+    }
+  }
+
+  /* ------------------------------- link list ----------------------------- */
+  var linkNodes = null;
+  function buildLinks() {
+    var host = $('linkList');
+    while (host.firstChild) { host.removeChild(host.firstChild); }
+    linkNodes = [];
+    for (var k = 0; k < LINKS.length; k++) {
+      var l = LINKS[k];
+      var row = document.createElement('div'); row.className = 'lk ok';
+      var mid = document.createElement('div');
+      var nm = document.createElement('div');
+      nm.innerHTML = '<strong>' + l.a + '</strong> \u2192 <strong>' + l.b + '</strong>';
+      var sub = document.createElement('div'); sub.className = 'sub';
+      sub.style.fontSize = '.71rem'; sub.style.color = 'var(--ink-3)';
+      sub.textContent = l.why;
+      mid.appendChild(nm); mid.appendChild(sub);
+      var st = document.createElement('span'); st.className = 'st'; st.textContent = 'In order';
+      row.appendChild(mid); row.appendChild(st);
+      host.appendChild(row);
+      linkNodes.push({ row: row, st: st, link: l });
+    }
+  }
+  function updateLinks() {
+    for (var k = 0; k < linkNodes.length; k++) {
+      var st = linkState(linkNodes[k].link);
+      var cls = st === 'ok' ? 'lk ok' : 'lk broken';
+      var txt = st === 'ok' ? 'In order' : (st === 'missing' ? 'No record' : 'Backwards');
+      if (linkNodes[k].row.className !== cls) { linkNodes[k].row.className = cls; }
+      if (linkNodes[k].st.textContent !== txt) { linkNodes[k].st.textContent = txt; }
+    }
+  }
+
+  /* ------------------------------- event table --------------------------- */
+  function drawEvents() {
+    var body = $('evBody');
+    while (body.firstChild) { body.removeChild(body.firstChild); }
+    var vis = visibleEvents().slice();
+    vis.sort(function (a, b) { return timeOf(a.id) - timeOf(b.id); });
+    for (var k = 0; k < vis.length; k++) {
+      var e = vis[k];
+      var viol = false;
+      for (var j = 0; j < LINKS.length; j++) {
+        if (linkState(LINKS[j]) === 'broken' && (LINKS[j].a === e.id || LINKS[j].b === e.id)) { viol = true; }
+      }
+      var tr = document.createElement('tr');
+      if (viol) { tr.className = 'violation'; }
+      var c1 = document.createElement('td'); c1.className = 'ts'; c1.textContent = fmtStamp(timeOf(e.id));
+      var c2 = document.createElement('td'); c2.className = 'seq';
+      if (e.seq !== null) {
+        c2.textContent = String(e.seq);
+        if (faults.isActive('logtamper') && e.src === 'SIEM') { c2.className = 'seq'; }
+      } else { c2.textContent = '\u2014'; }
+      var c3 = document.createElement('td'); c3.textContent = e.src;
+      var c4 = document.createElement('td'); c4.className = 'msg'; c4.textContent = e.m;
+      tr.appendChild(c1); tr.appendChild(c2); tr.appendChild(c3); tr.appendChild(c4);
+      body.appendChild(tr);
+    }
+    if (faults.isActive('logtamper')) {
+      var tr2 = document.createElement('tr'); tr2.className = 'violation';
+      var g1 = document.createElement('td'); g1.className = 'ts'; g1.textContent = '\u2014';
+      var g2 = document.createElement('td'); g2.className = 'seq gap'; g2.textContent = '88104?';
+      var g3 = document.createElement('td'); g3.textContent = 'FW-DMZ';
+      var g4 = document.createElement('td'); g4.className = 'msg';
+      g4.textContent = 'Sequence numbers jump from 88103 to 88105. One message is not here.';
+      tr2.appendChild(g1); tr2.appendChild(g2); tr2.appendChild(g3); tr2.appendChild(g4);
+      body.insertBefore(tr2, body.firstChild);
+    }
+  }
+
+  /* -------------------------------- render ------------------------------- */
+  function draw() {
+    drawLanes();
+    updateSrcTable();
+    updateLinks();
+    drawEvents();
+
+    var lo = linksOk();
+    $('vLinks').textContent = lo[0] + ' / ' + lo[1];
+    var all = lo[0] === lo[1];
+    $('vBig').className = 'vbig ' + (all ? 'good' : 'bad');
+    var broken = [];
+    for (var k = 0; k < LINKS.length; k++) {
+      if (linkState(LINKS[k]) === 'broken') { broken.push(LINKS[k].a + '\u2192' + LINKS[k].b); }
+    }
+    $('vSub').textContent = all
+      ? 'Every effect is now timestamped after its cause. The timeline can be trusted.'
+      : (broken.length + ' effect' + (broken.length === 1 ? ' is' : 's are') +
+         ' timestamped before their cause: ' + broken.join(', ') + '.');
+    $('vSpread').textContent = fmtDur(spread()).replace('+', '');
+    $('vNtp').textContent = ntpCount() + ' / ' + SRC.length;
+
+    var op = $('orderPill');
+    op.className = 'pill ' + (all ? 'q-good' : 'q-bad');
+    op.textContent = all ? 'Order recovered' : 'Order broken';
+
+    $('viewRaw').setAttribute('aria-pressed', S.view === 'raw' ? 'true' : 'false');
+    $('viewCorr').setAttribute('aria-pressed', S.view === 'corr' ? 'true' : 'false');
+    $('revealTruth').setAttribute('aria-pressed', S.showTruth ? 'true' : 'false');
+
+    /* Point at the row that is actually impossible, not at the first three. */
+    var firstBroken = null;
+    for (k = 0; k < LINKS.length; k++) {
+      if (linkState(LINKS[k]) === 'broken') { firstBroken = LINKS[k]; break; }
+    }
+    if (all) {
+      $('readNote').textContent = 'Sorted this way the record is consistent with every causal link.';
+    } else if (firstBroken) {
+      var gapS = Math.round(timeOf(firstBroken.a) - timeOf(firstBroken.b));
+      $('readNote').textContent = 'Sorted this way, ' + firstBroken.b + ' appears ' + fmtDur(-gapS)
+        .replace('\u2212', '') + ' before ' + firstBroken.a + ', and ' + firstBroken.why +
+        '. That cannot have happened.';
+    } else {
+      $('readNote').textContent = 'Part of the record is missing, so the order cannot be checked.';
+    }
+  }
+
+  log.onChange(function () { /* the merged table is the log here */ });
+
+  /* -------------------------------- wiring ------------------------------- */
+  function refreshFaultButtons() {
+    var btns = document.querySelectorAll('.fbtn');
+    for (var b = 0; b < btns.length; b++) {
+      var id = btns[b].getAttribute('data-fault');
+      btns[b].setAttribute('aria-pressed', faults.isActive(id) ? 'true' : 'false');
+    }
+    var ids = faults.activeIds();
+    var lbl = $('activeFaultLbl');
+    if (S.exActive) { lbl.textContent = 'Exercise running \u2014 fault hidden'; }
+    else if (!ids.length) { lbl.textContent = 'No fault active'; }
+    else {
+      var names = [];
+      for (var q2 = 0; q2 < ids.length; q2++) { names.push(faults.defs[ids[q2]].label); }
+      lbl.textContent = 'Active: ' + names.join('; ');
+    }
+  }
+  function applyViewport() { S.narrow = (typeof window !== 'undefined' && window.innerWidth < 700); }
+
+  function init() {
+    var tb = $('themeBtn');
+    tb.addEventListener('click', function () {
+      var on = tb.getAttribute('aria-pressed') === 'true';
+      document.documentElement.setAttribute('data-theme', on ? 'light' : 'dark');
+      tb.setAttribute('aria-pressed', on ? 'false' : 'true');
+      tb.textContent = on ? 'Dark' : 'Light';
+    });
+
+    $('viewRaw').addEventListener('click', function () { S.view = 'raw'; });
+    $('viewCorr').addEventListener('click', function () { S.view = 'corr'; });
+    $('alignAll').addEventListener('click', function () { alignAll(); S.view = 'corr'; });
+    $('alignClear').addEventListener('click', function () { clearAligns(); });
+    $('revealTruth').addEventListener('click', function () { S.showTruth = !S.showTruth; });
+
+    var fb = document.querySelectorAll('.fbtn');
+    for (var b = 0; b < fb.length; b++) {
+      fb[b].addEventListener('click', function () {
+        var id = this.getAttribute('data-fault');
+        faults.set(id, !faults.isActive(id));
+        refreshFaultButtons();
+      });
+    }
+    $('clearFaults').addEventListener('click', function () {
+      faults.clearAll(); S.exActive = false; S.exFault = null;
+      $('exState').textContent = 'Not running'; $('exPanel').className = 'hidden';
+      refreshFaultButtons();
+    });
+
+    $('exStart').addEventListener('click', function () {
+      faults.clearAll(); clearAligns(); S.view = 'raw'; S.showTruth = false;
+      var pick = F[Math.floor(Math.random() * F.length)];
+      S.exFault = pick.id; S.exActive = true;
+      faults.set(pick.id, true);
+      $('exPanel').className = '';
+      $('exVerdict').className = 'verdict hidden';
+      $('exState').textContent = 'A fault is active. Reconcile what you can.';
+      refreshFaultButtons();
+    });
+    var eb = document.querySelectorAll('.exbtn');
+    for (var e = 0; e < eb.length; e++) {
+      eb[e].addEventListener('click', function () {
+        if (!S.exActive) { return; }
+        var guess = this.getAttribute('data-cat');
+        var truth = catOf(S.exFault);
+        var okk = guess === truth;
+        S.exTotal++; if (okk) { S.exRight++; }
+        var v = $('exVerdict');
+        v.className = 'verdict ' + (okk ? 'right' : 'wrong');
+        v.textContent = (okk ? 'Correct. ' : 'Not quite. ') + 'The injected fault was ' +
+          faults.defs[S.exFault].label.toLowerCase() + ' \u2014 ' + OTSim.CATEGORY[truth].toLowerCase() + '.';
+        $('exScore').textContent = S.exRight + ' / ' + S.exTotal;
+        S.exActive = false;
+        $('exState').textContent = 'Answered. Draw another.';
+        refreshFaultButtons();
+      });
+    }
+
+    applyViewport();
+    window.addEventListener('resize', applyViewport);
+    buildSrcTable(); buildLinks();
+    refreshFaultButtons();
+
+    engine.onDraw(draw);
+    draw();
+    engine.start();
+  }
+
+  window.OTSIM_M07 = {
+    state: S, faults: faults, tags: tags, engine: engine, log: log,
+    SRC: SRC, EV: EV, LINKS: LINKS, RECON: RECON,
+    trueOffset: trueOffset, reported: reported, corrected: corrected, timeOf: timeOf,
+    linkState: linkState, linksOk: linksOk, alignOne: alignOne, alignAll: alignAll,
+    clearAligns: clearAligns, measureOffset: measureOffset, spread: spread,
+    draw: draw, step: function () { draw(); }
+  };
+
+  if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', init); }
+  else { init(); }
+}());
+</script>
+</body>
+</html>

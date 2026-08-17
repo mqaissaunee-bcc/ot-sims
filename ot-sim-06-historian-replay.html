@@ -1,0 +1,1861 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OT-SIM 06 &middot; The Historian and What It Threw Away | Teaching Operational Technologies</title>
+<meta name="description" content="A browser-only historian bench for OT security courses. Scrub back through ten days of plant data, discover that the excursion you are looking for was compressed out of existence in 2011, and learn why retention and deadband are incident response decisions made years in advance.">
+<style>
+/* ============================================================================
+   OT-SIM DESIGN TOKENS v1.0
+   Panel instrumentation palette. Light = cabinet door open under shop lights.
+   Dark  = same cabinet at 3 a.m. with only the transmitter LCD lit.
+   ========================================================================= */
+:root {
+  color-scheme: light dark;
+  --fs: 1;
+
+  --panel:      #E7EAEC;
+  --panel-deep: #D8DDE0;
+  --card:       #FCFDFD;
+  --ink:        #12191F;
+  --ink-2:      #46545F;
+  --ink-3:      #57636B;
+  --rule:       #C2C9CE;
+  --rule-soft:  #DDE2E5;
+
+  --loop:       #0E5C8A;   /* instrument blue — the signal itself */
+  --live:       #007FA3;   /* energized cyan — current in motion */
+  --amber:      #92590A;   /* caution / out of spec */
+  --fault:      #A3201A;   /* fault band */
+  --safe:       #1B6644;   /* in tolerance */
+  --violet:     #5B3E8E;   /* adversarial */
+
+  --loop-wash:  #E4EFF5;
+  --amber-wash: #F6EEDD;
+  --fault-wash: #F7E4E2;
+  --safe-wash:  #E2F0E9;
+  --violet-wash:#EDE7F5;
+
+  --shadow: 0 1px 2px rgba(18,25,31,.10), 0 6px 18px rgba(18,25,31,.06);
+  --radius: 3px;
+
+  --sans: "IBM Plex Sans", ui-sans-serif, system-ui, "Segoe UI", Helvetica, Arial, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", "Cascadia Mono", Consolas, "Liberation Mono", monospace;
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+
+  --step-0: clamp(.94rem, .90rem + .18vw, 1.02rem);
+  --step-1: clamp(1.06rem, 1.00rem + .30vw, 1.20rem);
+  --step-2: clamp(1.30rem, 1.15rem + .70vw, 1.70rem);
+  --step-3: clamp(1.70rem, 1.35rem + 1.6vw, 2.60rem);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --panel:      #0D1317;
+    --panel-deep: #080C0F;
+    --card:       #151E24;
+    --ink:        #E7EDF1;
+    --ink-2:      #A8B6C0;
+    --ink-3:      #7C8B96;
+    --rule:       #2B3941;
+    --rule-soft:  #202C33;
+
+    --loop:       #5FB6E0;
+    --live:       #2FD3F5;
+    --amber:      #E0A63C;
+    --fault:      #F0736A;
+    --safe:       #59C596;
+    --violet:     #B394E8;
+
+    --loop-wash:  #122C39;
+    --amber-wash: #33280F;
+    --fault-wash: #351A18;
+    --safe-wash:  #122E24;
+    --violet-wash:#241D38;
+
+    --shadow: 0 1px 2px rgba(0,0,0,.5), 0 8px 24px rgba(0,0,0,.35);
+  }
+}
+html[data-theme="dark"] {
+  --panel:#0D1317; --panel-deep:#080C0F; --card:#151E24;
+  --ink:#E7EDF1; --ink-2:#A8B6C0; --ink-3:#7C8B96;
+  --rule:#2B3941; --rule-soft:#202C33;
+  --loop:#5FB6E0; --live:#2FD3F5; --amber:#E0A63C; --fault:#F0736A; --safe:#59C596; --violet:#B394E8;
+  --loop-wash:#122C39; --amber-wash:#33280F; --fault-wash:#351A18; --safe-wash:#122E24; --violet-wash:#241D38;
+  --shadow: 0 1px 2px rgba(0,0,0,.5), 0 8px 24px rgba(0,0,0,.35);
+}
+html[data-theme="light"] {
+  --panel:#E7EAEC; --panel-deep:#D8DDE0; --card:#FCFDFD;
+  --ink:#12191F; --ink-2:#46545F; --ink-3:#57636B;
+  --rule:#C2C9CE; --rule-soft:#DDE2E5;
+  --loop:#0E5C8A; --live:#007FA3; --amber:#92590A; --fault:#A3201A; --safe:#1B6644; --violet:#5B3E8E;
+  --loop-wash:#E4EFF5; --amber-wash:#F6EEDD; --fault-wash:#F7E4E2; --safe-wash:#E2F0E9; --violet-wash:#EDE7F5;
+  --shadow: 0 1px 2px rgba(18,25,31,.10), 0 6px 18px rgba(18,25,31,.06);
+}
+
+*,*::before,*::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; font-size: calc(100% * var(--fs, 1)); }
+body {
+  margin: 0;
+  background: var(--panel);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: var(--step-0);
+  line-height: 1.55;
+}
+
+.skip-link {
+  position: absolute; left: -9999px; top: 0; z-index: 100;
+  background: var(--ink); color: var(--panel);
+  padding: .7rem 1rem; font-weight: 600;
+}
+.skip-link:focus { left: .5rem; top: .5rem; }
+
+:focus-visible {
+  outline: 2px solid var(--live);
+  outline-offset: 2px;
+}
+
+.wrap { max-width: 1180px; margin: 0 auto; padding: 0 clamp(.85rem, 3vw, 2rem); }
+
+/* ---- silkscreen legend: the uppercase micro-label stamped on real panels --- */
+.legend {
+  font-family: var(--mono);
+  font-size: .66rem;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  font-weight: 600;
+}
+
+/* --------------------------------- header -------------------------------- */
+.site-head {
+  border-bottom: 1px solid var(--rule);
+  background: var(--card);
+}
+.site-head .bar {
+  display: flex; align-items: center; gap: 1rem;
+  padding: .7rem 0; flex-wrap: wrap;
+}
+.brand {
+  display: flex; align-items: baseline; gap: .6rem;
+  /* at large text sizes the title has to be allowed to wrap, or it pushes the
+     whole header wider than the viewport */
+  flex-wrap: wrap; min-width: 0;
+}
+.brand .nm, .brand .sub { min-width: 0; overflow-wrap: anywhere; }
+.brand .sig {
+  font-family: var(--mono); font-weight: 700; font-size: .8rem;
+  letter-spacing: .1em;
+  color: var(--card); background: var(--loop);
+  padding: .2rem .45rem; border-radius: 2px;
+}
+.brand .nm { font-weight: 600; font-size: .9rem; }
+.brand .sub { color: var(--ink-3); font-size: .78rem; }
+.head-spacer { margin-left: auto; }
+
+button {
+  font: inherit; cursor: pointer;
+  color: var(--ink); background: var(--card);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  min-height: 44px; padding: .45rem .8rem;
+}
+button:hover { border-color: var(--loop); }
+button[aria-pressed="true"] { background: var(--loop); color: var(--card); border-color: var(--loop); }
+
+.btn-sm { min-height: 44px; padding: .35rem .7rem; font-size: .82rem; }
+
+/* ---------------------------------- hero --------------------------------- */
+.hero { padding: clamp(1.6rem,4vw,2.8rem) 0 1.2rem; }
+.hero h1 {
+  font-size: var(--step-3);
+  line-height: 1.02;
+  letter-spacing: -.025em;
+  font-weight: 700;
+  margin: .5rem 0 .6rem;
+  max-width: 22ch;
+}
+.hero h1 .thin { font-weight: 300; color: var(--ink-2); }
+.hero .lede {
+  font-family: var(--serif);
+  font-size: var(--step-1);
+  line-height: 1.5;
+  max-width: 62ch;
+  color: var(--ink-2);
+  margin: 0;
+}
+
+/* ============================ SIGNATURE: LOOP RAIL ======================== */
+.rail-block {
+  background: var(--card);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  margin: 1.4rem 0;
+  overflow: hidden;
+}
+.rail-head {
+  display: flex; align-items: center; gap: .8rem; flex-wrap: wrap;
+  padding: .6rem .9rem;
+  border-bottom: 1px solid var(--rule-soft);
+  background: var(--panel-deep);
+}
+.rail-head .spacer { margin-left: auto; }
+.rail-svg { display: block; width: 100%; height: auto; }
+
+/* --------------------------- readouts / gauges --------------------------- */
+.readout {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.big-num { font-size: clamp(1.8rem, 1.2rem + 2.4vw, 2.9rem); line-height: 1; letter-spacing: -.02em; }
+.unit { font-size: .55em; font-weight: 500; color: var(--ink-3); margin-left: .25em; }
+
+.grid { display: grid; gap: 1rem; }
+@media (min-width: 760px) {
+  .grid-3 { grid-template-columns: repeat(3, 1fr); }
+  .grid-2 { grid-template-columns: repeat(2, 1fr); }
+  .grid-25 { grid-template-columns: 1.1fr .9fr; }
+}
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  padding: .9rem;
+  /* grid and flex children default to min-width:auto, which lets wide
+     content push the whole page sideways instead of scrolling inside. */
+  min-width: 0;
+}
+.card > h3 {
+  margin: 0 0 .1rem;
+  font-size: .95rem; font-weight: 650;
+  display: flex; align-items: center; gap: .5rem;
+}
+.card .tagname {
+  font-family: var(--mono); font-size: .72rem; font-weight: 600;
+  letter-spacing: .06em;
+  color: var(--loop); background: var(--loop-wash);
+  border: 1px solid var(--loop); border-radius: 2px;
+  padding: .05rem .3rem;
+}
+.card .note { color: var(--ink-3); font-size: .78rem; margin: .15rem 0 .7rem; }
+
+/* quality pill */
+.pill {
+  display: inline-flex; align-items: center; gap: .35rem;
+  font-family: var(--mono); font-size: .68rem; font-weight: 700;
+  letter-spacing: .1em; text-transform: uppercase;
+  padding: .18rem .45rem; border-radius: 2px;
+  border: 1px solid currentColor;
+}
+.q-good { color: var(--safe);  background: var(--safe-wash); }
+.q-unc  { color: var(--amber); background: var(--amber-wash); }
+.q-bad  { color: var(--fault); background: var(--fault-wash); }
+.pill::before { content: "\25CF"; font-size: .8em; }
+
+/* ------------------------------- controls -------------------------------- */
+.ctl { margin: .55rem 0; }
+.ctl label { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
+.ctl .lbl { font-size: .82rem; font-weight: 550; }
+.ctl .val {
+  font-family: var(--mono); font-size: .82rem; font-weight: 600;
+  font-variant-numeric: tabular-nums; color: var(--ink-2);
+}
+input[type="range"] {
+  width: 100%; margin: .3rem 0 0; accent-color: var(--loop);
+  height: 26px;
+}
+input[type="number"], select {
+  font: inherit; font-family: var(--mono); font-size: .85rem;
+  color: var(--ink); background: var(--card);
+  border: 1px solid var(--rule); border-radius: var(--radius);
+  padding: .4rem .45rem; width: 100%; min-height: 44px;
+}
+.row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+
+fieldset { border: 0; padding: 0; margin: 0; }
+legend.legend { padding: 0; margin-bottom: .3rem; }
+
+/* segmented switch */
+.seg { display: flex; border: 1px solid var(--rule); border-radius: var(--radius); overflow: hidden; }
+.seg button {
+  flex: 1; border: 0; border-radius: 0; min-height: 44px;
+  font-family: var(--mono); font-size: .76rem; letter-spacing: .04em;
+  border-right: 1px solid var(--rule);
+}
+.seg button:last-child { border-right: 0; }
+
+/* ------------------------------ fault deck ------------------------------- */
+.deck { display: grid; gap: .55rem; }
+@media (min-width: 700px) { .deck-3 { grid-template-columns: repeat(3,1fr); align-items: start; } }
+.fbox { border: 1px solid var(--rule); border-radius: var(--radius); padding: .6rem; background: var(--card); }
+.fbox.mech { border-top: 3px solid var(--amber); }
+.fbox.conf { border-top: 3px solid var(--loop); }
+.fbox.advr { border-top: 3px solid var(--violet); }
+.fbox h4 { margin: .1rem 0 .1rem; font-size: .82rem; font-weight: 650; }
+.fbox p  { margin: 0 0 .5rem; font-size: .74rem; color: var(--ink-3); }
+.fbtn {
+  display: block; width: 100%; text-align: left;
+  margin-bottom: .3rem; font-size: .8rem; min-height: 44px;
+  padding: .35rem .5rem;
+}
+.fbtn[aria-pressed="true"] { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+
+/* ------------------------------ event log -------------------------------- */
+.logwrap { max-height: 230px; overflow: auto; border: 1px solid var(--rule); border-radius: var(--radius); }
+table.log { border-collapse: collapse; width: 100%; font-family: var(--mono); font-size: .72rem; }
+table.log th, table.log td { text-align: left; padding: .3rem .45rem; border-bottom: 1px solid var(--rule-soft); white-space: nowrap; }
+table.log th {
+  position: sticky; top: 0; background: var(--panel-deep);
+  font-size: .64rem; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3);
+}
+table.log td.msg { white-space: normal; font-family: var(--sans); font-size: .76rem; }
+.src { font-weight: 700; }
+.src-XMTR { color: var(--loop); }
+.src-PLC  { color: var(--violet); }
+.src-HMI  { color: var(--amber); }
+.src-SIM  { color: var(--ink-3); }
+.skewed { color: var(--fault); }
+
+/* ------------------------------ consequence ------------------------------ */
+.consq {
+  display: flex; align-items: center; gap: .6rem; flex-wrap: wrap;
+  padding: .5rem .7rem; border-radius: var(--radius);
+  border: 1px solid var(--rule); background: var(--card);
+  font-size: .82rem;
+}
+.consq.ok    { border-color: var(--safe);  background: var(--safe-wash); }
+.consq.alarm { border-color: var(--amber); background: var(--amber-wash); }
+.consq.trip  { border-color: var(--fault); background: var(--fault-wash); }
+.consq strong { font-family: var(--mono); letter-spacing: .06em; text-transform: uppercase; font-size: .74rem; }
+
+/* ------------------------------- sections -------------------------------- */
+section.band { padding: 1.6rem 0; border-top: 1px solid var(--rule); }
+section.band > .wrap > h2 {
+  font-size: var(--step-2); letter-spacing: -.02em; font-weight: 650;
+  margin: .2rem 0 .2rem; max-width: 30ch;
+}
+section.band .kicker { margin-bottom: .1rem; }
+section.band > .wrap > p.intro {
+  font-family: var(--serif); font-size: var(--step-1); color: var(--ink-2);
+  max-width: 64ch; margin: .3rem 0 1.1rem;
+}
+
+.prose { font-family: var(--serif); max-width: 68ch; }
+.prose p { margin: 0 0 .9rem; }
+.prose strong { font-family: var(--sans); font-weight: 650; }
+
+details.acc {
+  border: 1px solid var(--rule); border-radius: var(--radius);
+  background: var(--card); margin-bottom: .5rem;
+}
+details.acc > summary {
+  cursor: pointer; padding: .6rem .8rem; font-weight: 600; font-size: .88rem;
+  min-height: 44px; display: flex; align-items: center; gap: .5rem;
+}
+details.acc > summary::marker { color: var(--loop); }
+details.acc .body { padding: 0 .8rem .8rem; }
+details.acc .body p { margin: .2rem 0 .7rem; font-family: var(--serif); color: var(--ink-2); }
+
+ul.tight { margin: .2rem 0 .8rem; padding-left: 1.1rem; }
+ul.tight li { margin-bottom: .3rem; }
+
+.callout {
+  border-left: 3px solid var(--loop); background: var(--loop-wash);
+  padding: .6rem .8rem; border-radius: 0 var(--radius) var(--radius) 0;
+  margin: .8rem 0; font-size: .88rem;
+}
+.callout.warn { border-left-color: var(--amber); background: var(--amber-wash); }
+
+/* ------------------------------- exercise -------------------------------- */
+.exbar { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+.classify { display: grid; gap: .5rem; margin-top: .7rem; }
+@media (min-width:640px){ .classify { grid-template-columns: repeat(3,1fr); } }
+.verdict { margin-top: .7rem; padding: .6rem .8rem; border-radius: var(--radius); border: 1px solid var(--rule); font-size: .86rem; }
+.verdict.right { border-color: var(--safe); background: var(--safe-wash); }
+.verdict.wrong { border-color: var(--fault); background: var(--fault-wash); }
+.hidden { display: none !important; }
+
+footer.site-foot {
+  border-top: 1px solid var(--rule); background: var(--card);
+  padding: 1.2rem 0 2rem; color: var(--ink-3); font-size: .78rem;
+}
+footer.site-foot p { margin: .2rem 0; }
+
+
+/* ---- standalone framing -------------------------------------------------
+   Every bench in this series has to work three ways: inside the five day
+   arc, pulled out on its own by another college, and handed to a student
+   who has never seen any of the others. This block is the orientation for
+   the second and third cases and stays out of the way in the first. */
+.standalone {
+  border: 1px solid var(--rule); border-left: 3px solid var(--ink-3);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  background: var(--card); padding: .65rem .85rem; margin: 1.2rem 0 0;
+  max-width: 70ch;
+}
+.standalone .k {
+  font-family: var(--mono); font-size: .62rem; letter-spacing: .13em;
+  text-transform: uppercase; color: var(--ink-3); margin: 0 0 .3rem;
+}
+.standalone p.t { margin: 0; font-size: .88rem; line-height: 1.55; color: var(--ink-2); }
+.standalone .pos {
+  display: block; margin-top: .45rem;
+  font-family: var(--mono); font-size: .68rem; color: var(--ink-3);
+}
+
+/* ---- text size control ---------------------------------------------------
+   Scales the root font size, so every rem-based measurement in the sheet
+   follows. Diagram text lives in SVG user units and keeps its own scale,
+   which is right: the drawings already have scroll containers. */
+.fsize {
+  display: flex; border: 1px solid var(--rule);
+  border-radius: var(--radius); overflow: hidden;
+}
+.fsize button {
+  border: 0; border-right: 1px solid var(--rule); border-radius: 0;
+  min-width: 46px; min-height: 44px; padding: .3rem .4rem;
+  font-family: var(--mono); font-size: .76rem; font-variant-numeric: tabular-nums;
+}
+.fsize button:last-child { border-right: 0; }
+/* muted rather than faded, so the label keeps its contrast at the ends */
+.fsize button:disabled { color: var(--ink-3); background: var(--panel-deep); cursor: not-allowed; }
+
+/* ---- SVG styling in CSS rather than presentation attributes -------------- */
+#ovSvg .ovtrace   { stroke: var(--ink-3); fill: none; }
+#ovSvg .ovwin     { fill: var(--loop); fill-opacity: .16; stroke: var(--loop); }
+#ovSvg .tier-raw    { fill: var(--safe);  fill-opacity: .30; }
+#ovSvg .tier-rollup { fill: var(--amber); fill-opacity: .30; }
+#ovSvg .tier-gone   { fill: var(--fault); fill-opacity: .22; }
+#ovSvg .evmark    { stroke: var(--violet); }
+#ovSvg .evmark.lost { stroke: var(--fault); stroke-dasharray: 3 3; }
+#ovSvg .axis      { stroke: var(--rule); }
+#ovSvg .axis-txt  { font-family: var(--mono); fill: var(--ink-3); }
+#ovSvg .tierlbl   { font-family: var(--mono); fill: var(--ink-2); }
+
+.chartsvg .grid     { stroke: var(--rule-soft); }
+.chartsvg .axis     { stroke: var(--rule); }
+.chartsvg .axis-txt { font-family: var(--mono); fill: var(--ink-3); }
+.chartsvg .ghost    { stroke: var(--ink-3); fill: none; stroke-opacity: .45; }
+.chartsvg .arch     { stroke: var(--loop); fill: none; }
+.chartsvg .arch2    { stroke: var(--violet); fill: none; }
+.chartsvg .dot      { fill: var(--loop); }
+.chartsvg .dot2     { fill: var(--violet); }
+.chartsvg .gap      { fill: var(--fault); fill-opacity: .14; }
+.chartsvg .cur      { stroke: var(--ink); }
+.chartsvg .cur.b    { stroke: var(--amber); }
+.chartsvg .curlbl   { font-family: var(--mono); fill: var(--ink); }
+.chartsvg .curlbl.b { fill: var(--amber); }
+.chartsvg .evband   { fill: var(--violet); fill-opacity: .10; }
+
+.scrollx { overflow-x: auto; overscroll-behavior-x: contain; min-width: 0; }
+.scrollx > svg { display: block; }
+.scroll-hint { display: none; }
+@media (max-width: 699px) {
+  .scroll-hint { display: inline; }
+  #ovSvg, .chartsvg { width: 900px; max-width: none; }
+}
+
+/* ------------------------- module 06 specific ---------------------------- */
+.deck-btns { display: flex; gap: .4rem; flex-wrap: wrap; }
+.deck-btns button { min-height: 44px; font-size: .8rem; }
+
+.statgrid { display: grid; grid-template-columns: repeat(2,1fr); gap: .5rem; }
+@media (min-width: 900px) { .statgrid { grid-template-columns: repeat(4,1fr); } }
+.stat { border: 1px solid var(--rule); border-radius: var(--radius); padding: .45rem .55rem; background: var(--card); }
+.stat .k { font-family: var(--mono); font-size: .6rem; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3); }
+.stat .v { font-family: var(--mono); font-weight: 700; font-size: 1.2rem; font-variant-numeric: tabular-nums; }
+.stat .sub { font-size: .68rem; color: var(--ink-3); }
+.stat.bad { border-color: var(--fault); background: var(--fault-wash); }
+.stat.bad .v { color: var(--fault); }
+.stat.good .v { color: var(--safe); }
+
+.evlist { display: grid; gap: .4rem; }
+.ev {
+  display: grid; grid-template-columns: 1fr auto; gap: .5rem; align-items: center;
+  border: 1px solid var(--rule); border-left-width: 4px; border-radius: var(--radius);
+  padding: .45rem .6rem; background: var(--card);
+}
+.ev .nm { font-size: .82rem; font-weight: 600; }
+.ev .sub { font-size: .71rem; color: var(--ink-3); }
+.ev .st { font-family: var(--mono); font-size: .62rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; white-space: nowrap; }
+.ev.kept { border-left-color: var(--safe); }
+.ev.kept .st { color: var(--safe); }
+.ev.thin { border-left-color: var(--amber); background: var(--amber-wash); }
+.ev.thin .st { color: var(--amber); }
+.ev.lost { border-left-color: var(--fault); background: var(--fault-wash); }
+.ev.lost .st { color: var(--fault); }
+.ev button { min-height: 44px; min-width: 44px; padding: .2rem .55rem; font-size: .74rem; }
+
+.curbox { display: grid; grid-template-columns: repeat(3,1fr); gap: .5rem; margin-top: .5rem; }
+.cur1 { border: 1px solid var(--rule); border-radius: var(--radius); padding: .4rem .5rem; font-family: var(--mono); }
+.cur1.a { border-left: 3px solid var(--ink); }
+.cur1.b { border-left: 3px solid var(--amber); }
+.cur1 .k { font-size: .58rem; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); }
+.cur1 .v { font-size: .95rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.seg { display: flex; border: 1px solid var(--rule); border-radius: var(--radius); overflow: hidden; }
+.seg button { flex: 1; border: 0; border-radius: 0; min-height: 44px; font-family: var(--mono); font-size: .74rem; border-right: 1px solid var(--rule); }
+.seg button:last-child { border-right: 0; }
+
+.keyline { display: flex; gap: 1rem; flex-wrap: wrap; padding: .2rem .9rem .7rem; }
+.keyline span { font-family: var(--mono); font-size: .7rem; color: var(--ink-2); display: flex; align-items: center; gap: .3rem; }
+.swatch { width: 16px; height: 0; border-top-width: 3px; border-top-style: solid; display: inline-block; }
+.sw-ghost { border-top-color: var(--ink-3); opacity: .55; }
+.sw-arch { border-top-color: var(--loop); }
+.sw-arch2 { border-top-color: var(--violet); }
+
+.notice {
+  border-left: 3px solid var(--amber); background: var(--amber-wash);
+  padding: .5rem .7rem; border-radius: 0 var(--radius) var(--radius) 0;
+  font-size: .8rem; margin-top: .6rem;
+}
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to main content</a>
+
+<header class="site-head">
+  <div class="wrap bar">
+    <div class="brand">
+      <span class="sig">OT&#8209;SIM 06</span>
+      <span class="nm">The Historian and What It Threw Away</span>
+      <span class="sub">Observability &middot; after the fact</span>
+    </div>
+    <div class="head-spacer"></div>
+    <div class="fsize" role="group" aria-label="Text size">
+      <button id="fsDown" aria-label="Decrease text size">A&#8722;</button>
+      <button id="fsReset" aria-label="Reset text size to 100 per cent">100%</button>
+      <button id="fsUp" aria-label="Increase text size">A+</button>
+    </div>
+    <button id="themeBtn" class="btn-sm" aria-pressed="false">Dark</button>
+  </div>
+</header>
+
+<main id="main">
+
+  <div class="wrap hero">
+    <p class="legend">Clearwater Regional Water Reclamation &middot; Ten days of plant history</p>
+    <h1>The investigation starts on Thursday. <span class="thin">The decision that decides whether it can succeed was made in 2011.</span></h1>
+    <p class="lede">A historian does not record what happened. It records what somebody once configured it to keep,
+      using a deadband chosen to save disk on hardware that has since been replaced twice. Scrub back through
+      ten days below and find the excursion. Then look for the small one that came four days earlier, and find
+      out whether it is there at all.</p>
+
+    <div class="standalone">
+      <p class="k">What you need first</p>
+      <p class="t">You need only be able to read a trend line. The bench holds ten days of plant history and asks you to scrub back and find an excursion that an operator clearly remembers and the record does not show. It argues that a historian does not store what happened but what somebody once configured it to keep, that the setting was chosen to save disk on hardware since replaced twice, and that retention and deadband are incident response decisions made years in advance.</p>
+      <span class="pos">Bench 6 of nine in the OT-SIM series. Each one stands alone; together they run sensor, controller, forcing, process delay, safety system, historian, log correlation, hardwired protection, and a closing assessment.</span>
+    </div>
+  </div>
+
+  <!-- ==================== SIGNATURE: THE REPLAY DECK ======================== -->
+  <div class="wrap">
+    <div class="rail-block">
+      <div class="rail-head">
+        <span class="legend">Replay deck &mdash; ten days, AIT-301 as the plant ran it</span>
+        <span class="legend scroll-hint">&middot; scroll sideways</span>
+        <span class="spacer"></span>
+        <span class="pill q-good" id="tierPill">Raw data</span>
+      </div>
+      <div class="scrollx">
+      <svg id="ovSvg" class="rail-svg" viewBox="0 0 900 150" role="img"
+           aria-labelledby="ovTitle ovDesc" preserveAspectRatio="xMidYMid meet">
+        <title id="ovTitle">Ten day overview with retention tiers</title>
+        <desc id="ovDesc">An overview trace of the chlorine residual across ten days. Beneath it a strip shows
+          which retention tier each part of the record falls into: recent data held at full resolution, older
+          data reduced to periodic averages, and anything past the retention limit discarded. Vertical markers
+          show the three seeded events, drawn solid where the archive still holds them and dashed where the
+          archive has lost them. A shaded rectangle shows the window currently displayed on the detail chart
+          below.</desc>
+        <rect id="ovWin" class="ovwin" x="0" y="8" width="100" height="86" rx="2"/>
+        <polyline id="ovTrace" class="ovtrace" points="" stroke-width="1.5"/>
+        <g id="ovTiers"></g>
+        <g id="ovEvents"></g>
+        <g id="ovAxis"></g>
+      </svg>
+      </div>
+      <div style="padding:.2rem .9rem .8rem">
+        <div class="ctl">
+          <label for="winCenter"><span class="lbl">Scrub</span><span class="val" id="winCenterVal">4.2 days ago</span></label>
+          <input type="range" id="winCenter" min="0" max="1000" step="1" value="580">
+        </div>
+        <div class="ctl">
+          <label for="winWidth"><span class="lbl">Window</span><span class="val" id="winWidthVal">6 hours</span></label>
+          <input type="range" id="winWidth" min="0" max="1000" step="1" value="420">
+        </div>
+        <div class="deck-btns">
+          <button id="jumpMain" class="btn-sm">Jump to the excursion</button>
+          <button id="jumpPre" class="btn-sm">Jump to the precursor</button>
+          <button id="jumpDecoy" class="btn-sm">Jump to the flow surge</button>
+          <button id="jumpAll" class="btn-sm">Whole record</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =============================== CHARTS ================================ -->
+  <div class="wrap" style="margin-top:1rem">
+    <div class="rail-block">
+      <div class="rail-head">
+        <span class="legend">AIT-301 free chlorine and AIC-301 setpoint</span>
+        <span class="spacer"></span>
+        <span class="legend" id="winLbl">&mdash;</span>
+      </div>
+      <div class="scrollx">
+      <svg id="c1" class="rail-svg chartsvg" viewBox="0 0 900 250" role="img"
+           aria-labelledby="c1Title c1Desc" preserveAspectRatio="xMidYMid meet">
+        <title id="c1Title">Detail trend of residual and setpoint</title>
+        <desc id="c1Desc">A trend of free chlorine residual and controller setpoint over the selected window.
+          A faint line shows what the process actually did. A solid line with dots shows only the samples the
+          historian kept, joined the way an analyst would see them, so any excursion that compression discarded
+          appears as a straight line across the gap. Two vertical cursors mark measured points.</desc>
+        <g id="c1bg"></g>
+        <polyline id="c1ghost" class="ghost" points="" stroke-width="1.5"/>
+        <polyline id="c1ghost2" class="ghost" points="" stroke-width="1.5"/>
+        <polyline id="c1arch2" class="arch2" points="" stroke-width="2"/>
+        <polyline id="c1arch" class="arch" points="" stroke-width="2.5"/>
+        <g id="c1dots"></g>
+        <g id="c1cur"></g>
+        <g id="c1axis"></g>
+      </svg>
+      </div>
+      <div class="keyline">
+        <span><i class="swatch sw-ghost"></i>What the plant did</span>
+        <span><i class="swatch sw-arch"></i>What the historian kept &mdash; AIT-301</span>
+        <span><i class="swatch sw-arch2"></i>Kept &mdash; AIC-301 setpoint</span>
+      </div>
+    </div>
+
+    <div class="rail-block" style="margin-top:.8rem">
+      <div class="rail-head">
+        <span class="legend">Companion tag</span>
+        <span class="spacer"></span>
+        <div class="seg" role="group" aria-label="Companion tag" style="max-width:280px">
+          <button id="tagFlow" aria-pressed="true">FIT-201</button>
+          <button id="tagStroke" aria-pressed="false">P-301</button>
+        </div>
+      </div>
+      <div class="scrollx">
+      <svg id="c2" class="rail-svg chartsvg" viewBox="0 0 900 170" role="img"
+           aria-labelledby="c2Title c2Desc" preserveAspectRatio="xMidYMid meet">
+        <title id="c2Title">Detail trend of the companion tag</title>
+        <desc id="c2Desc">The same window for a second tag, either plant flow or dosing pump stroke, drawn the
+          same way with the true process behind and the archived samples in front.</desc>
+        <g id="c2bg"></g>
+        <polyline id="c2ghost" class="ghost" points="" stroke-width="1.5"/>
+        <polyline id="c2arch" class="arch" points="" stroke-width="2.5"/>
+        <g id="c2dots"></g>
+        <g id="c2cur"></g>
+        <g id="c2axis"></g>
+      </svg>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================== CURSORS ================================ -->
+  <div class="wrap" style="margin-top:1rem">
+    <div class="grid grid-25">
+      <div class="card">
+        <h3>Cursors</h3>
+        <p class="note">Two marks and a difference. This is most of what an investigation actually does with a
+          trend.</p>
+        <div class="ctl">
+          <label for="curA"><span class="lbl">Cursor A</span><span class="val" id="curAVal">&mdash;</span></label>
+          <input type="range" id="curA" min="0" max="1000" step="1" value="330">
+        </div>
+        <div class="ctl">
+          <label for="curB"><span class="lbl">Cursor B</span><span class="val" id="curBVal">&mdash;</span></label>
+          <input type="range" id="curB" min="0" max="1000" step="1" value="670">
+        </div>
+        <div class="curbox">
+          <div class="cur1 a"><div class="k">A reads</div><div class="v" id="cAv">&mdash;</div></div>
+          <div class="cur1 b"><div class="k">B reads</div><div class="v" id="cBv">&mdash;</div></div>
+          <div class="cur1"><div class="k">B &minus; A</div><div class="v" id="cD">&mdash;</div></div>
+        </div>
+        <p class="note" style="margin-top:.5rem" id="curNote">&nbsp;</p>
+      </div>
+
+      <div class="card">
+        <h3>Collection <span class="tagname">AIT-301</span></h3>
+        <p class="note">A deadband stores a sample only when the value has moved further than this from the
+          last one stored. It is the single most consequential number in the whole system and it is almost
+          always set once, by someone worried about disk.</p>
+        <div class="ctl">
+          <label for="deadband"><span class="lbl">Deadband</span><span class="val" id="dbVal">0.05 mg/L</span></label>
+          <input type="range" id="deadband" min="0.01" max="0.4" step="0.01" value="0.05">
+        </div>
+        <div class="ctl">
+          <label for="rawDays"><span class="lbl">Full resolution kept for</span><span class="val" id="rawVal">7 days</span></label>
+          <input type="range" id="rawDays" min="1" max="10" step="1" value="7">
+        </div>
+        <div class="ctl">
+          <label for="rollup"><span class="lbl">Older data averaged into</span><span class="val" id="rollupVal">10 min</span></label>
+          <input type="range" id="rollup" min="1" max="30" step="1" value="10">
+        </div>
+        <div class="notice">
+          Changing these re-archives the record from the original process data, which is a thought experiment.
+          In a real plant the samples a deadband discarded were never written down, and nothing recovers them.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================== STATS ================================== -->
+  <div class="wrap" style="margin-top:1rem">
+    <div class="statgrid">
+      <div class="stat"><div class="k">Samples taken</div><div class="v" id="sTrue">28,800</div><div class="sub">every 30 s for 10 days</div></div>
+      <div class="stat"><div class="k">Samples stored</div><div class="v" id="sKept">0</div><div class="sub" id="sKeptSub">after deadband and rollup</div></div>
+      <div class="stat"><div class="k">Compression</div><div class="v" id="sRatio">0&times;</div><div class="sub">stored vs taken</div></div>
+      <div class="stat"><div class="k">Events preserved</div><div class="v" id="sEvents">0 / 3</div><div class="sub">see below</div></div>
+    </div>
+
+    <div class="card" style="margin-top:1rem">
+      <h3>What survived archiving</h3>
+      <p class="note">The bench knows what really happened, so it can score its own record. A real historian
+        cannot do this, which is the problem.</p>
+      <div class="evlist" id="evList"></div>
+    </div>
+  </div>
+
+  <!-- ============================ FAULT INJECTION =========================== -->
+  <section class="band" style="margin-top:1.4rem">
+    <div class="wrap">
+      <p class="legend kicker">Fault injection</p>
+      <h2>Three ways to lose the past</h2>
+      <p class="intro">Two of these leave a hole you can see. Two leave a flat line that looks exactly like a
+        quiet plant. Telling those apart, months later, from a trend somebody exported to a spreadsheet, is
+        most of what OT incident response is.</p>
+
+      <div class="deck deck-3">
+        <div class="fbox mech">
+          <p class="legend" style="color:var(--amber)">Mechanical</p>
+          <h4>The collector</h4>
+          <p>The thing between the plant and the archive stops doing its job.</p>
+          <button class="fbtn" data-fault="collectorgap" aria-pressed="false">Collector offline for six hours</button>
+          <button class="fbtn" data-fault="tagstale" aria-pressed="false">Tag frozen &mdash; last value repeated</button>
+        </div>
+        <div class="fbox conf">
+          <p class="legend" style="color:var(--loop)">Configuration</p>
+          <h4>Decisions about disk</h4>
+          <p>Every one of these was a reasonable engineering call at the time.</p>
+          <button class="fbtn" data-fault="widedeadband" aria-pressed="false">Deadband widened to 0.25 mg/L</button>
+          <button class="fbtn" data-fault="shortretention" aria-pressed="false">Full resolution kept only 2 days</button>
+          <button class="fbtn" data-fault="coarserollup" aria-pressed="false">Older data averaged into 30 min</button>
+        </div>
+        <div class="fbox advr">
+          <p class="legend" style="color:var(--violet)">Adversarial</p>
+          <h4>The record itself</h4>
+          <p>Modelled outcomes only. Nothing here emits traffic or demonstrates a technique.</p>
+          <button class="fbtn" data-fault="logdelete" aria-pressed="false">Controller log entries removed</button>
+          <button class="fbtn" data-fault="backfill" aria-pressed="false">Archived window overwritten with baseline</button>
+        </div>
+      </div>
+
+      <div style="margin-top:.8rem" class="exbar">
+        <button id="clearFaults">Clear all faults</button>
+        <span class="legend" id="activeFaultLbl">No fault active</span>
+      </div>
+
+      <div class="callout warn">
+        <strong>The one to dwell on.</strong> Leave every setting alone and jump to the precursor. There is
+        nothing there &mdash; a flat line at setpoint, four days before the event everyone is investigating.
+        Now pull the deadband down to 0.02 and the retention out to ten days, and the same two minutes show a
+        dip and a matching setpoint step. Nobody attacked the historian. Somebody sized it, correctly, for
+        process engineering, and it was never re-examined when the question changed from <em>how is the plant
+        running</em> to <em>what happened here</em>.
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== EVENT LOG ============================== -->
+  <section class="band">
+    <div class="wrap">
+      <p class="legend kicker">Correlation</p>
+      <h2>Two records, two clocks, one timeline to build</h2>
+      <p class="intro">The historian timestamps a sample when the collector wrote it. The controller timestamps
+        an event from its own clock. Turn the skew on and try to say which came first.</p>
+
+      <div class="exbar" style="margin-bottom:.7rem">
+        <button id="skewBtn" aria-pressed="false">Introduce clock skew</button>
+        <button id="clearLog" class="btn-sm">Clear log</button>
+        <span class="legend" id="skewLbl">All sources synchronised to NTP</span>
+      </div>
+
+      <div class="logwrap">
+        <table class="log">
+          <caption class="legend" style="text-align:left;padding:.35rem .45rem">Controller and operator events</caption>
+          <thead>
+            <tr><th scope="col">Timestamp</th><th scope="col">Source</th><th scope="col">Tag</th><th scope="col">Event</th></tr>
+          </thead>
+          <tbody id="logBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== EXERCISE =============================== -->
+  <section class="band">
+    <div class="wrap">
+      <p class="legend kicker">Assessment</p>
+      <h2>Classify the fault</h2>
+      <p class="intro">The bench picks one and hides it. Scrub the record, compare the archive against the
+        events list, and commit to a column.</p>
+
+      <div class="card">
+        <div class="exbar">
+          <button id="exStart">Draw a hidden fault</button>
+          <span class="legend" id="exState">Not running</span>
+        </div>
+        <div id="exPanel" class="hidden">
+          <div class="classify">
+            <button class="exbtn" data-cat="mech">Mechanical</button>
+            <button class="exbtn" data-cat="conf">Configuration</button>
+            <button class="exbtn" data-cat="advr">Adversarial</button>
+          </div>
+          <div id="exVerdict" class="verdict hidden" role="status" aria-live="polite"></div>
+        </div>
+        <p class="note" style="margin-top:.7rem">Score: <span class="readout" id="exScore">0 / 0</span></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================ TEACHING NOTES ============================ -->
+  <section class="band">
+    <div class="wrap">
+      <p class="legend kicker">For the instructor</p>
+      <h2>Running this in ninety seconds or forty minutes</h2>
+
+      <details class="acc">
+        <summary>The ninety-second version</summary>
+        <div class="body">
+          <div class="prose">
+            <p>Jump to the excursion. It is enormous, obvious, and everyone in the room can see it. Congratulate
+              them, then jump to the precursor and ask what they see. Nothing. Flat. Now drag the deadband from
+              0.05 down to 0.02 and the retention from seven days to ten, and watch a two minute dip and a
+              matching setpoint step appear out of nowhere. The data was always there in the plant. It was
+              never in the archive, because in 2011 somebody had to fit a year of history on a disk.</p>
+          </div>
+        </div>
+      </details>
+
+      <details class="acc">
+        <summary>Where this connects to the course</summary>
+        <div class="body">
+          <div class="prose">
+            <p>Lesson 11 covers monitoring, detection and OT incident response, and this is the part of that
+              lesson students consistently underestimate. Detection is not only about whether a rule would have
+              fired. It is about whether, three weeks later, the evidence that the rule missed still exists in
+              a form anybody can reason about.</p>
+            <p>It also pairs directly with OT-SIM 04. There the argument was that detection has to sit upstream
+              of the outcome, because the outcome arrives after the blind window. Here is the other half: even
+              the upstream evidence has to survive a compression policy that was never written with an
+              investigator in mind. A setpoint tag with a wide deadband and a short retention is a detection
+              control that silently does not exist.</p>
+            <p>The practical assignment writes itself. Ask students to find out, for one system at their
+              employer or their college lab, what the deadband and retention are on the three tags that would
+              matter most in an incident. Most of them will not be able to find out, and that answer is the
+              finding.</p>
+          </div>
+        </div>
+      </details>
+
+      <details class="acc">
+        <summary>Discussion questions</summary>
+        <div class="body">
+          <ul class="tight">
+            <li>A frozen tag and a genuinely steady process produce the same flat line. Name the evidence that
+              separates them and say where it would have to be stored.</li>
+            <li>Tightening the deadband on every tag is not an option. Write the criteria you would use to
+              choose which tags get forensic-grade collection, and justify them to whoever owns the disk.</li>
+            <li>The overwritten window looks clean. What property of the archived samples in that region would
+              a reviewer notice, and would your historian expose it?</li>
+            <li>The controller event log and the historian disagree about the order of events. Describe how you
+              would establish which is right, and what you would change so the question never arises again.</li>
+            <li>Retention is usually justified by regulatory reporting. Argue for a longer window on security
+              grounds to somebody who has already met the regulatory requirement.</li>
+          </ul>
+        </div>
+      </details>
+
+      <details class="acc">
+        <summary>Scope and safeguards</summary>
+        <div class="body">
+          <div class="prose">
+            <p>This page is a browser-only model with no network connection to any device or historian. The
+              adversarial faults are <strong>simulated outcomes</strong> &mdash; entries are absent from a
+              modelled log, or archived values are shown replaced &mdash; so that students can reason about
+              detection and evidence integrity. Nothing here describes, demonstrates or implies a method for
+              altering a real record.</p>
+            <p>The collection model is a simplified deadband with a heartbeat, plus averaging into fixed
+              buckets past a retention boundary. Real historians use swinging-door or similar interpolative
+              compression, per-tag exception and compression settings, and rollup schemes considerably more
+              varied than this. The direction of every effect shown here is right; the exact numbers are a
+              teaching abstraction. And the re-archive control is explicitly a thought experiment: data a
+              deadband discarded was never written, and no setting recovers it after the fact.</p>
+          </div>
+        </div>
+      </details>
+    </div>
+  </section>
+</main>
+
+<footer class="site-foot">
+  <div class="wrap">
+    <p><strong>OT-SIM 06 &middot; The Historian and What It Threw Away</strong> &mdash; observability after the fact.</p>
+    <p>Built for <span class="program">Teaching Operational Technologies</span> &middot; Brookdale Community College &middot; <span class="year">2026</span></p>
+    <p>Simulation only. No live equipment, no network traffic, defensive scope.</p>
+  </div>
+</footer>
+
+<script>
+/* ============================================================================
+ * TEXT SIZE CONTROL — shared across every file in the suite
+ * Scales the root font size. Deliberately not persisted: the suite stores
+ * nothing in the browser, which is what lets it run on an air-gapped machine
+ * with no student data to look after. The cost is that the setting resets
+ * when you open a different bench.
+ * ========================================================================= */
+(function () {
+  'use strict';
+  var STEPS = [0.9, 1, 1.15, 1.3, 1.5];
+  var DEFAULT = 1;
+  var i = DEFAULT;
+
+  function apply() {
+    document.documentElement.style.setProperty('--fs', String(STEPS[i]));
+    var r = document.getElementById('fsReset');
+    var d = document.getElementById('fsDown');
+    var u = document.getElementById('fsUp');
+    if (r) { r.textContent = Math.round(STEPS[i] * 100) + '%'; }
+    if (d) { d.disabled = (i === 0); }
+    if (u) { u.disabled = (i === STEPS.length - 1); }
+  }
+
+  function wire() {
+    var d = document.getElementById('fsDown');
+    var u = document.getElementById('fsUp');
+    var r = document.getElementById('fsReset');
+    if (!d || !u || !r) { return; }
+    d.addEventListener('click', function () { if (i > 0) { i--; apply(); } });
+    u.addEventListener('click', function () { if (i < STEPS.length - 1) { i++; apply(); } });
+    r.addEventListener('click', function () { i = DEFAULT; apply(); });
+    apply();
+  }
+
+  window.OTSIM_TEXTSIZE = {
+    steps: STEPS,
+    level: function () { return i; },
+    set: function (n) { i = Math.max(0, Math.min(STEPS.length - 1, n)); apply(); }
+  };
+
+  if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', wire); }
+  else { wire(); }
+}());
+
+/* ============================================================================
+ * OT-SIM CORE v1.0
+ * Shared engine for the OT simulator series. Lift this block verbatim into
+ * every module; only the MODEL section below it changes.
+ *
+ *   Engine     fixed 10 ms timestep, decoupled from frame rate
+ *   TagTable   ISA-5.1 style tags with units, range, quality
+ *   Faults     one registry, three categories: mech | conf | advr
+ *   Clock      per-source skew so log correlation can be broken on purpose
+ *   Log        append-only event record, each entry stamped by its source
+ * ========================================================================= */
+var OTSim = (function () {
+  'use strict';
+
+  var DT = 0.01; /* seconds per fixed tick */
+
+  /* -------------------------------- Util -------------------------------- */
+  var Util = {
+    clamp: function (v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); },
+    lerp: function (a, b, t) { return a + (b - a) * t; },
+    invLerp: function (a, b, v) { return (b - a) === 0 ? 0 : (v - a) / (b - a); },
+    fix: function (v, n) {
+      if (!isFinite(v)) { return '\u2014'; }
+      return v.toFixed(n === undefined ? 2 : n);
+    },
+    /* first-order lag; tau in seconds */
+    lag: function (prev, target, tau, dt) {
+      if (tau <= 0) { return target; }
+      var a = dt / (tau + dt);
+      return prev + (target - prev) * a;
+    }
+  };
+
+  /* -------------------------------- Clock ------------------------------- */
+  function Clock() {
+    this.t = 0;                 /* simulated seconds since start */
+    this.skew = { SIM: 0, XMTR: 0, PLC: 0, HMI: 0 };
+    this.epoch = Date.UTC(2026, 8, 15, 2, 14, 0) / 1000; /* fixed wall epoch */
+  }
+  Clock.prototype.step = function (dt) { this.t += dt; };
+  Clock.prototype.stampFor = function (src) {
+    var s = this.epoch + this.t + (this.skew[src] || 0);
+    var d = new Date(s * 1000);
+    function p(n) { return (n < 10 ? '0' : '') + n; }
+    return p(d.getUTCHours()) + ':' + p(d.getUTCMinutes()) + ':' + p(d.getUTCSeconds());
+  };
+  Clock.prototype.setSkew = function (map) {
+    for (var k in map) { if (Object.prototype.hasOwnProperty.call(map, k)) { this.skew[k] = map[k]; } }
+  };
+
+  /* ------------------------------ TagTable ------------------------------ */
+  /* Quality follows the OPC convention students will meet again: GOOD,
+     UNCERTAIN, BAD. Quality is a property of the tag, not of the display. */
+  function TagTable() { this.tags = {}; }
+  TagTable.prototype.define = function (name, meta) {
+    this.tags[name] = {
+      name: name,
+      desc: meta.desc || '',
+      units: meta.units || '',
+      lo: meta.lo === undefined ? 0 : meta.lo,
+      hi: meta.hi === undefined ? 100 : meta.hi,
+      value: meta.value === undefined ? 0 : meta.value,
+      quality: 'GOOD'
+    };
+    return this.tags[name];
+  };
+  TagTable.prototype.set = function (name, value, quality) {
+    var t = this.tags[name];
+    if (!t) { return null; }
+    t.value = value;
+    if (quality) { t.quality = quality; }
+    return t;
+  };
+  TagTable.prototype.get = function (name) { return this.tags[name]; };
+
+  /* ------------------------------- Faults ------------------------------- */
+  /* Every module registers its faults here with the same three categories.
+     Category is what the assessment layer grades against, and it is the
+     single most transferable idea in the whole simulator series. */
+  var CATEGORY = { mech: 'Mechanical', conf: 'Configuration', advr: 'Adversarial' };
+
+  function Faults(log) {
+    this.defs = {};
+    this.active = {};
+    this.log = log;
+  }
+  Faults.prototype.define = function (id, def) {
+    def.id = id;
+    this.defs[id] = def;
+    return def;
+  };
+  Faults.prototype.isActive = function (id) { return !!this.active[id]; };
+  Faults.prototype.set = function (id, on) {
+    var d = this.defs[id];
+    if (!d) { return; }
+    if (on && !this.active[id]) {
+      this.active[id] = { since: 0 };
+      if (this.log) { this.log.add('SIM', d.tag || '\u2014', 'Fault injected: ' + d.label); }
+      if (d.onSet) { d.onSet(); }
+    } else if (!on && this.active[id]) {
+      delete this.active[id];
+      if (this.log) { this.log.add('SIM', d.tag || '\u2014', 'Fault cleared: ' + d.label); }
+      if (d.onClear) { d.onClear(); }
+    }
+  };
+  Faults.prototype.clearAll = function () {
+    var ids = Object.keys(this.active);
+    for (var i = 0; i < ids.length; i++) { this.set(ids[i], false); }
+  };
+  Faults.prototype.activeIds = function () { return Object.keys(this.active); };
+  Faults.prototype.tick = function (dt) {
+    for (var id in this.active) {
+      if (Object.prototype.hasOwnProperty.call(this.active, id)) { this.active[id].since += dt; }
+    }
+  };
+  Faults.prototype.age = function (id) { return this.active[id] ? this.active[id].since : 0; };
+
+  /* --------------------------------- Log -------------------------------- */
+  function Log(clock, limit) {
+    this.clock = clock;
+    this.limit = limit || 200;
+    this.rows = [];
+    this.listeners = [];
+  }
+  Log.prototype.add = function (src, tag, msg) {
+    this.rows.unshift({ ts: this.clock.stampFor(src), src: src, tag: tag, msg: msg });
+    if (this.rows.length > this.limit) { this.rows.pop(); }
+    for (var i = 0; i < this.listeners.length; i++) { this.listeners[i](this.rows); }
+  };
+  Log.prototype.clear = function () {
+    this.rows = [];
+    for (var i = 0; i < this.listeners.length; i++) { this.listeners[i](this.rows); }
+  };
+  Log.prototype.onChange = function (fn) { this.listeners.push(fn); };
+
+  /* -------------------------------- Engine ------------------------------ */
+  /* Fixed timestep with an accumulator. A slow laptop drops frames; it must
+     not change the physics. This is the same reason a PLC has a scan budget,
+     and it is worth saying so out loud when a student asks. */
+  function Engine(clock) {
+    this.clock = clock;
+    this.acc = 0;
+    this.last = 0;
+    this.running = false;
+    this.stepFns = [];
+    this.drawFns = [];
+    this.raf = null;
+  }
+  Engine.prototype.onStep = function (fn) { this.stepFns.push(fn); };
+  Engine.prototype.onDraw = function (fn) { this.drawFns.push(fn); };
+  Engine.prototype.tickOnce = function (dt) {
+    this.clock.step(dt);
+    for (var i = 0; i < this.stepFns.length; i++) { this.stepFns[i](dt); }
+  };
+  Engine.prototype.frame = function (now) {
+    if (!this.running) { return; }
+    if (!this.last) { this.last = now; }
+    var elapsed = (now - this.last) / 1000;
+    this.last = now;
+    if (elapsed > 0.25) { elapsed = 0.25; } /* never spiral after a tab switch */
+    this.acc += elapsed;
+    var guard = 0;
+    while (this.acc >= DT && guard < 200) { this.tickOnce(DT); this.acc -= DT; guard++; }
+    for (var i = 0; i < this.drawFns.length; i++) { this.drawFns[i](); }
+    var self = this;
+    this.raf = window.requestAnimationFrame(function (t) { self.frame(t); });
+  };
+  Engine.prototype.start = function () {
+    if (this.running) { return; }
+    this.running = true;
+    this.last = 0;
+    var self = this;
+    if (typeof window !== 'undefined' && window.requestAnimationFrame) {
+      this.raf = window.requestAnimationFrame(function (t) { self.frame(t); });
+    }
+  };
+  Engine.prototype.stop = function () {
+    this.running = false;
+    if (this.raf && window.cancelAnimationFrame) { window.cancelAnimationFrame(this.raf); }
+  };
+
+  return {
+    DT: DT, Util: Util, CATEGORY: CATEGORY,
+    Clock: Clock, TagTable: TagTable, Faults: Faults, Log: Log, Engine: Engine
+  };
+}());
+/* ========================== END OT-SIM CORE v1.0 ========================== */
+
+/* ============================================================================
+ * MODULE 06 MODEL — historian collection, compression, retention and replay
+ * Ten days of Clearwater process data, archived and scored against the truth.
+ * ========================================================================= */
+(function () {
+  'use strict';
+
+  var U = OTSim.Util;
+  var clock = new OTSim.Clock();
+  var log = new OTSim.Log(clock, 60);
+  var faults = new OTSim.Faults(log);
+  var tags = new OTSim.TagTable();
+  var engine = new OTSim.Engine(clock);
+  var NS = 'http://www.w3.org/2000/svg';
+
+  /* ------------------------------- constants ----------------------------- */
+  var DT_S = 30;                       /* base sample interval, seconds */
+  var DAYS = 10;
+  var N = DAYS * 24 * 3600 / DT_S;     /* 28800 samples */
+  var HEARTBEAT_S = 1800;              /* force a sample every 30 minutes */
+  var DAY = 86400;
+
+  /* t is seconds BEFORE now; index 0 is oldest, N-1 is newest */
+  function tOf(i) { return (i - (N - 1)) * DT_S; }        /* negative seconds from now */
+  function iOf(t) { return U.clamp(Math.round(t / DT_S + (N - 1)), 0, N - 1); }
+
+  /* seeded events, in seconds before now */
+  /* Deliberately off the hour. With events on exact day boundaries the 30 min
+     heartbeat lands inside a short excursion by coincidence and preserves it,
+     which makes the deadband lesson behave differently for no visible reason. */
+  var EVENTS = [
+    { id: 'pre',   nm: 'Precursor setpoint step',
+      sub: 'Two minutes, 8.5 days ago. Small enough to be nothing.',
+      at: -8.5 * DAY + 437, dur: 120, depth: 0.13, sp: 0.87 },
+    { id: 'main',  nm: 'The excursion under investigation',
+      sub: 'Ninety minutes, 4.2 days ago. Setpoint stepped to 0.45.',
+      at: -4.2 * DAY - 1123, dur: 5400, depth: 0.58, sp: 0.45 },
+    { id: 'decoy', nm: 'Residual dip from a flow surge',
+      sub: 'Twenty five minutes, 1.5 days ago. Process, not setpoint.',
+      at: -1.5 * DAY + 661, dur: 1500, depth: 0.28, sp: null }
+  ];
+
+  var TAGS = [
+    { id: 'AIT-301', nm: 'Free chlorine residual', unit: 'mg/L', lo: 0, hi: 1.4, db: 0.05 },
+    { id: 'AIC-301', nm: 'Residual setpoint', unit: 'mg/L', lo: 0, hi: 1.4, db: 0.02 },
+    { id: 'FIT-201', nm: 'Plant flow', unit: 'MGD', lo: 0, hi: 10, db: 0.15 },
+    { id: 'P-301', nm: 'Dosing pump stroke', unit: '%', lo: 0, hi: 100, db: 1.0 }
+  ];
+  for (var z = 0; z < TAGS.length; z++) {
+    tags.define(TAGS[z].id, { desc: TAGS[z].nm, units: TAGS[z].unit, lo: TAGS[z].lo, hi: TAGS[z].hi });
+  }
+
+  var S = {
+    winCenter: -4.2 * DAY, winWidth: 6 * 3600,
+    curA: -4.2 * DAY - 3600, curB: -4.2 * DAY + 3600,
+    deadband: 0.05, rawDays: 7, rollupMin: 10,
+    companion: 'FIT-201',
+    narrow: false,
+    exActive: false, exFault: null, exRight: 0, exTotal: 0
+  };
+
+  /* --------------------------- fault definitions ------------------------- */
+  var F = [
+    { id: 'collectorgap',   cat: 'mech', label: 'Collector offline for six hours', tag: 'HIST' },
+    { id: 'tagstale',       cat: 'mech', label: 'Tag frozen, last value repeated', tag: 'AIT-301' },
+    { id: 'widedeadband',   cat: 'conf', label: 'Deadband widened to 0.25 mg/L', tag: 'AIT-301' },
+    { id: 'shortretention', cat: 'conf', label: 'Full resolution kept only 2 days', tag: 'HIST' },
+    { id: 'coarserollup',   cat: 'conf', label: 'Older data averaged into 30 min', tag: 'HIST' },
+    { id: 'logdelete',      cat: 'advr', label: 'Controller log entries removed', tag: 'AIC-301' },
+    { id: 'backfill',       cat: 'advr', label: 'Archived window overwritten with baseline', tag: 'AIT-301' }
+  ];
+  var dirty = true;
+  for (var i = 0; i < F.length; i++) {
+    (function (d) {
+      faults.define(d.id, {
+        cat: d.cat, label: d.label, tag: d.tag,
+        onSet: function () { dirty = true; rebuildLog(); },
+        onClear: function () { dirty = true; rebuildLog(); }
+      });
+    }(F[i]));
+  }
+  function catOf(id) { return faults.defs[id] ? faults.defs[id].cat : null; }
+
+  function effDeadband() { return faults.isActive('widedeadband') ? 0.25 : S.deadband; }
+  function effRawDays() { return faults.isActive('shortretention') ? 2 : S.rawDays; }
+  function effRollup() { return faults.isActive('coarserollup') ? 30 : S.rollupMin; }
+
+  /* --------------------------- the true process -------------------------- */
+  var TRUE = {};
+  function rnd(seed) { var x = Math.sin(seed) * 43758.5453; return x - Math.floor(x); }
+
+  function buildTruth() {
+    var k, i, t;
+    for (k = 0; k < TAGS.length; k++) { TRUE[TAGS[k].id] = new Float32Array(N); }
+    for (i = 0; i < N; i++) {
+      t = tOf(i);
+      var day = (t % DAY + DAY) / DAY;
+      var flow = 4.0 + 1.2 * Math.sin(day * 2 * Math.PI) + 0.10 * (rnd(i * 0.37) - 0.5);
+      var sp = 1.0;
+      var res = 1.0 + 0.05 * Math.sin(day * 2 * Math.PI + 1.1) + 0.022 * (rnd(i * 1.13) - 0.5);
+
+      for (var e = 0; e < EVENTS.length; e++) {
+        var ev = EVENTS[e];
+        var d = t - ev.at;
+        if (d >= 0 && d <= ev.dur) {
+          /* a short ramp in and out so the shape is realistic rather than square */
+          var edge = Math.min(ev.dur * 0.2, 120);
+          var w = U.clamp(Math.min(d, ev.dur - d) / Math.max(edge, 1), 0, 1);
+          res -= ev.depth * w;
+          if (ev.sp !== null) { sp = 1.0 + (ev.sp - 1.0) * w; }
+          if (ev.id === 'decoy') { flow += 4.2 * w; }
+        }
+      }
+      TRUE['AIT-301'][i] = res;
+      TRUE['AIC-301'][i] = sp;
+      TRUE['FIT-201'][i] = flow;
+      TRUE['P-301'][i] = U.clamp(52 + (sp - 1.0) * 40 + (flow - 4) * 3.5, 0, 100);
+    }
+  }
+
+  /* ------------------------------ the archive ---------------------------- */
+  /* Deadband with a heartbeat, then averaging into buckets past the raw
+     retention boundary. Simplified against a real historian, but every effect
+     it shows moves in the right direction. */
+  var ARCH = {};
+  var STATS = { kept: 0, evScore: [] };
+
+  function deadbandFor(tag) {
+    if (tag === 'AIT-301') { return effDeadband(); }
+    for (var k = 0; k < TAGS.length; k++) { if (TAGS[k].id === tag) { return TAGS[k].db; } }
+    return 0.05;
+  }
+
+  function buildArchive() {
+    var rawEdge = -effRawDays() * DAY;      /* newer than this is full resolution */
+    var bucket = effRollup() * 60;
+    var gapStart = -6.6 * DAY, gapEnd = -6.0 * DAY;
+    var staleStart = -3.0 * DAY, staleEnd = -2.4 * DAY;
+    var bfStart = EVENTS[1].at - 900, bfEnd = EVENTS[1].at + EVENTS[1].dur + 900;
+
+    STATS.kept = 0;
+    for (var k = 0; k < TAGS.length; k++) {
+      var id = TAGS[k].id, src = TRUE[id], db = deadbandFor(id);
+      var pts = [];
+      var lastV = null, lastT = null;
+      var bAcc = 0, bCnt = 0, bEdge = null;
+
+      for (var i = 0; i < N; i++) {
+        var t = tOf(i);
+        var v = src[i];
+
+        if (faults.isActive('collectorgap') && t > gapStart && t < gapEnd) { continue; }
+        if (faults.isActive('tagstale') && id === 'AIT-301' && t > staleStart && t < staleEnd) {
+          v = src[iOf(staleStart)];
+        }
+        if (faults.isActive('backfill') && id === 'AIT-301' && t > bfStart && t < bfEnd) { v = 1.0; }
+        if (faults.isActive('backfill') && id === 'AIC-301' && t > bfStart && t < bfEnd) { v = 1.0; }
+
+        if (t < rawEdge) {
+          /* rolled up: average into fixed buckets */
+          var edge = Math.ceil(t / bucket) * bucket;
+          if (bEdge === null) { bEdge = edge; }
+          if (edge !== bEdge) {
+            if (bCnt) { pts.push({ t: bEdge, v: bAcc / bCnt, roll: true }); }
+            bEdge = edge; bAcc = 0; bCnt = 0;
+          }
+          bAcc += v; bCnt++;
+        } else {
+          if (bCnt) { pts.push({ t: bEdge, v: bAcc / bCnt, roll: true }); bAcc = 0; bCnt = 0; bEdge = null; }
+          if (lastV === null || Math.abs(v - lastV) > db || (t - lastT) >= HEARTBEAT_S) {
+            pts.push({ t: t, v: v, roll: false });
+            lastV = v; lastT = t;
+          }
+        }
+      }
+      if (bCnt) { pts.push({ t: bEdge, v: bAcc / bCnt, roll: true }); }
+      ARCH[id] = pts;
+      STATS.kept += pts.length;
+    }
+    scoreEvents();
+    dirty = false;
+  }
+
+  /* how much of each seeded excursion survived into the archive */
+  function archValueAt(id, t) {
+    var pts = ARCH[id];
+    if (!pts.length) { return null; }
+    var lo = 0, hi = pts.length - 1;
+    if (t <= pts[0].t) { return pts[0].v; }
+    if (t >= pts[hi].t) { return pts[hi].v; }
+    while (hi - lo > 1) {
+      var mid = (lo + hi) >> 1;
+      if (pts[mid].t <= t) { lo = mid; } else { hi = mid; }
+    }
+    var span = pts[hi].t - pts[lo].t;
+    if (span <= 0) { return pts[lo].v; }
+    return pts[lo].v + (pts[hi].v - pts[lo].v) * (t - pts[lo].t) / span;
+  }
+
+  /* Depth is measured against each series' own value just before the event.
+     A fixed baseline lets the diurnal swing leak into the score and makes a
+     lost excursion look partly preserved. */
+  function scoreEvents() {
+    STATS.evScore = [];
+    for (var e = 0; e < EVENTS.length; e++) {
+      var ev = EVENTS[e];
+      /* Both depths are measured from the same reference: the median of the
+         real process over the two hours before the event. Taking the archive's
+         own pre-event value instead would be unfair to it, because deadband
+         reconstruction ramps toward the trough from the last stored sample and
+         so depresses its own baseline. */
+      var pre = [], t;
+      for (t = ev.at - 7200; t <= ev.at - 1800; t += DT_S) { pre.push(TRUE['AIT-301'][iOf(t)]); }
+      pre.sort(function (a, b) { return a - b; });
+      var base = pre.length ? pre[Math.floor(pre.length / 2)] : 1;
+      var trueMin = 9, archMin = 9;
+      for (t = ev.at; t <= ev.at + ev.dur; t += DT_S) {
+        var tv = TRUE['AIT-301'][iOf(t)];
+        if (tv < trueMin) { trueMin = tv; }
+        var av = archValueAt('AIT-301', t);
+        if (av !== null && av < archMin) { archMin = av; }
+      }
+      var trueAmp = Math.max(0, base - trueMin);
+      var archAmp = Math.max(0, base - archMin);
+      var frac = trueAmp > 0.005 ? U.clamp(archAmp / trueAmp, 0, 1) : 0;
+      var state = frac >= 0.6 ? 'kept' : (frac >= 0.3 ? 'thin' : 'lost');
+      STATS.evScore.push({ id: ev.id, frac: frac, state: state, trueAmp: trueAmp, archAmp: archAmp });
+    }
+  }
+  function preservedCount() {
+    var n = 0;
+    for (var i = 0; i < STATS.evScore.length; i++) { if (STATS.evScore[i].state === 'kept') { n++; } }
+    return n;
+  }
+
+  /* ------------------------------- the log ------------------------------- */
+  function stamp(t) {
+    var d = new Date((clock.epoch + t) * 1000);
+    function p(n) { return (n < 10 ? '0' : '') + n; }
+    return p(d.getUTCDate()) + ' ' + p(d.getUTCHours()) + ':' + p(d.getUTCMinutes()) + ':' + p(d.getUTCSeconds());
+  }
+  function rebuildLog() {
+    log.clear();
+    var entries = [];
+    if (!faults.isActive('logdelete')) {
+      entries.push({ t: EVENTS[0].at, src: 'HMI', tag: 'AIC-301', m: 'Setpoint changed 1.00 \u2192 0.87 mg/L' });
+      entries.push({ t: EVENTS[0].at + EVENTS[0].dur, src: 'HMI', tag: 'AIC-301', m: 'Setpoint changed 0.87 \u2192 1.00 mg/L' });
+      entries.push({ t: EVENTS[1].at, src: 'HMI', tag: 'AIC-301', m: 'Setpoint changed 1.00 \u2192 0.45 mg/L' });
+      entries.push({ t: EVENTS[1].at + EVENTS[1].dur, src: 'HMI', tag: 'AIC-301', m: 'Setpoint changed 0.45 \u2192 1.00 mg/L' });
+    }
+    entries.push({ t: EVENTS[1].at + 5700, src: 'HMI', tag: 'AIT-301', m: 'LOW RESIDUAL alarm raised' });
+    entries.push({ t: EVENTS[1].at + 7200, src: 'HMI', tag: 'AIT-301', m: 'LOW RESIDUAL alarm cleared' });
+    entries.push({ t: EVENTS[2].at, src: 'PLC', tag: 'FIT-201', m: 'Flow above 8 MGD, surge from the intake' });
+    entries.push({ t: -0.4 * DAY, src: 'HMI', tag: 'AIT-301', m: 'Operator reported an excursion earlier in the week' });
+    if (faults.isActive('collectorgap')) {
+      entries.push({ t: -6.6 * DAY, src: 'SIM', tag: 'HIST', m: 'Historian collector lost connection' });
+      entries.push({ t: -6.0 * DAY, src: 'SIM', tag: 'HIST', m: 'Historian collector reconnected' });
+    }
+    entries.sort(function (a, b) { return a.t - b.t; });
+    for (var i = 0; i < entries.length; i++) {
+      var e = entries[i];
+      log.rows.unshift({ ts: stamp(e.t + (clock.skew[e.src] || 0)), src: e.src, tag: e.tag, msg: e.m });
+    }
+    for (var q = 0; q < log.listeners.length; q++) { log.listeners[q](log.rows); }
+  }
+
+  /* -------------------------------- drawing ------------------------------ */
+  var el = {};
+  function $(id) { if (!el[id]) { el[id] = document.getElementById(id); } return el[id]; }
+  function mk(tag, attrs, cls) {
+    var n = document.createElementNS(NS, tag);
+    for (var k in attrs) { if (Object.prototype.hasOwnProperty.call(attrs, k)) { n.setAttribute(k, attrs[k]); } }
+    if (cls) { n.setAttribute('class', cls); }
+    return n;
+  }
+  function fmtAgo(t) {
+    var a = -t;
+    if (a < 3600) { return U.fix(a / 60, 0) + ' min ago'; }
+    if (a < 2 * DAY) { return U.fix(a / 3600, 1) + ' h ago'; }
+    return U.fix(a / DAY, 1) + ' days ago';
+  }
+  function fmtClock(t) {
+    var d = new Date((clock.epoch + t) * 1000);
+    function p(n) { return (n < 10 ? '0' : '') + n; }
+    return p(d.getUTCDate()) + ' ' + p(d.getUTCHours()) + ':' + p(d.getUTCMinutes());
+  }
+  function fmtSpan(s) {
+    if (s < 3600) { return U.fix(s / 60, 0) + ' min'; }
+    if (s < 2 * DAY) { return U.fix(s / 3600, 1) + ' hours'; }
+    return U.fix(s / DAY, 1) + ' days';
+  }
+
+  /* ------------------------------- overview ------------------------------ */
+  var OVX0 = 40, OVX1 = 880;
+  function ovx(t) { return OVX0 + (1 + t / (DAYS * DAY)) * (OVX1 - OVX0); }
+  var ovBuilt = false;
+  function drawOverview() {
+    if (!ovBuilt) {
+      var pts = [], step = Math.floor(N / 560);
+      for (var i = 0; i < N; i += step) {
+        pts.push(U.fix(ovx(tOf(i)), 1) + ',' + U.fix(94 - U.clamp(TRUE['AIT-301'][i] / 1.4, 0, 1) * 80, 1));
+      }
+      $('ovTrace').setAttribute('points', pts.join(' '));
+      var ax = $('ovAxis');
+      for (var d = 0; d <= DAYS; d += 2) {
+        var x = ovx(-d * DAY);
+        ax.appendChild(mk('line', { x1: x, y1: 118, x2: x, y2: 124 }, 'axis'));
+        var t = mk('text', { x: x, y: 138, 'text-anchor': 'middle', 'font-size': 11 }, 'axis-txt');
+        t.textContent = d === 0 ? 'now' : ('-' + d + 'd'); ax.appendChild(t);
+      }
+      ovBuilt = true;
+    }
+
+    var tg = $('ovTiers');
+    while (tg.firstChild) { tg.removeChild(tg.firstChild); }
+    var rawEdge = -effRawDays() * DAY;
+    tg.appendChild(mk('rect', { x: ovx(rawEdge), y: 100, width: ovx(0) - ovx(rawEdge), height: 14 }, 'tier-raw'));
+    tg.appendChild(mk('rect', { x: ovx(-DAYS * DAY), y: 100, width: ovx(rawEdge) - ovx(-DAYS * DAY), height: 14 }, 'tier-rollup'));
+    var l1 = mk('text', { x: ovx(rawEdge / 2), y: 111, 'text-anchor': 'middle', 'font-size': 10 }, 'tierlbl');
+    l1.textContent = 'FULL RESOLUTION'; tg.appendChild(l1);
+    if (ovx(rawEdge) - ovx(-DAYS * DAY) > 120) {
+      var l2 = mk('text', { x: (ovx(-DAYS * DAY) + ovx(rawEdge)) / 2, y: 111, 'text-anchor': 'middle',
+        'font-size': 10 }, 'tierlbl');
+      l2.textContent = effRollup() + ' MIN AVERAGES'; tg.appendChild(l2);
+    }
+
+    var eg = $('ovEvents');
+    while (eg.firstChild) { eg.removeChild(eg.firstChild); }
+    for (var e = 0; e < EVENTS.length; e++) {
+      var st = STATS.evScore[e] ? STATS.evScore[e].state : 'kept';
+      var x2 = ovx(EVENTS[e].at);
+      eg.appendChild(mk('line', { x1: x2, y1: 8, x2: x2, y2: 94, 'stroke-width': 2 },
+        'evmark' + (st === 'lost' ? ' lost' : '')));
+    }
+
+    var wx0 = ovx(S.winCenter - S.winWidth / 2), wx1 = ovx(S.winCenter + S.winWidth / 2);
+    $('ovWin').setAttribute('x', Math.min(wx0, wx1));
+    $('ovWin').setAttribute('width', Math.max(3, Math.abs(wx1 - wx0)));
+  }
+
+  /* -------------------------------- charts ------------------------------- */
+  var CX0 = 56, CX1 = 872;
+  function winT0() { return S.winCenter - S.winWidth / 2; }
+  function winT1() { return S.winCenter + S.winWidth / 2; }
+  function cx(t) { return CX0 + U.clamp((t - winT0()) / S.winWidth, 0, 1) * (CX1 - CX0); }
+
+  /* A trend client scales to what is on screen. Holding a fixed 0 to 1.4 axis
+     renders a 0.13 mg/L excursion as a wobble nine per cent tall, which is
+     exactly the excursion this module exists to make visible. */
+  function autoScale(id, id2, floorSpan, hardLo, hardHi) {
+    var mn = 1e9, mx = -1e9, i;
+    var i0 = iOf(winT0()), i1 = iOf(winT1());
+    var stride = Math.max(1, Math.floor((i1 - i0) / 400));
+    for (i = i0; i <= i1; i += stride) {
+      var v = TRUE[id][i];
+      if (v < mn) { mn = v; } if (v > mx) { mx = v; }
+      if (id2) { var w = TRUE[id2][i]; if (w < mn) { mn = w; } if (w > mx) { mx = w; } }
+    }
+    var srcs = id2 ? [id, id2] : [id];
+    for (var k = 0; k < srcs.length; k++) {
+      var pts = ARCH[srcs[k]];
+      for (i = 0; i < pts.length; i++) {
+        if (pts[i].t < winT0() || pts[i].t > winT1()) { continue; }
+        if (pts[i].v < mn) { mn = pts[i].v; } if (pts[i].v > mx) { mx = pts[i].v; }
+      }
+    }
+    if (mn > mx) { mn = hardLo; mx = hardHi; }
+    var span = Math.max(mx - mn, floorSpan);
+    var mid = (mn + mx) / 2;
+    var lo = mid - span * 0.62, hi = mid + span * 0.62;
+    lo = Math.max(lo, hardLo); hi = Math.min(hi, hardHi);
+    if (hi - lo < floorSpan * 0.5) { hi = lo + floorSpan; }
+    return [lo, hi];
+  }
+
+  function drawChart(prefix, id, id2, lo, hi, unit, h) {
+    var y0 = h - 44, y1 = 20;
+    function cy(v) { return y0 - U.clamp((v - lo) / (hi - lo), 0, 1) * (y0 - y1); }
+    var bg = $(prefix + 'bg'), ax = $(prefix + 'axis'), dots = $(prefix + 'dots'), cg = $(prefix + 'cur');
+    while (bg.firstChild) { bg.removeChild(bg.firstChild); }
+    while (ax.firstChild) { ax.removeChild(ax.firstChild); }
+    while (dots.firstChild) { dots.removeChild(dots.firstChild); }
+    while (cg.firstChild) { cg.removeChild(cg.firstChild); }
+
+    /* event shading and collector gap */
+    for (var e = 0; e < EVENTS.length; e++) {
+      var a = Math.max(EVENTS[e].at, winT0()), b = Math.min(EVENTS[e].at + EVENTS[e].dur, winT1());
+      if (b > a) { bg.appendChild(mk('rect', { x: cx(a), y: y1, width: Math.max(1, cx(b) - cx(a)), height: y0 - y1 }, 'evband')); }
+    }
+    if (faults.isActive('collectorgap')) {
+      var ga = Math.max(-6.6 * DAY, winT0()), gb = Math.min(-6.0 * DAY, winT1());
+      if (gb > ga) { bg.appendChild(mk('rect', { x: cx(ga), y: y1, width: Math.max(1, cx(gb) - cx(ga)), height: y0 - y1 }, 'gap')); }
+    }
+
+    var steps = 4;
+    for (var s = 0; s <= steps; s++) {
+      var v = lo + (hi - lo) * s / steps;
+      bg.appendChild(mk('line', { x1: CX0, y1: cy(v), x2: CX1, y2: cy(v) }, 'grid'));
+      var t2 = mk('text', { x: CX0 - 8, y: cy(v) + 4, 'text-anchor': 'end', 'font-size': 11 }, 'axis-txt');
+      t2.textContent = (hi - lo) > 20 ? U.fix(v, 0) : U.fix(v, 2); ax.appendChild(t2);
+      void 0;
+    }
+    ax.appendChild(mk('line', { x1: CX0, y1: y0, x2: CX1, y2: y0 }, 'axis'));
+    var la = mk('text', { x: CX0, y: y0 + 22, 'font-size': 11 }, 'axis-txt');
+    la.textContent = fmtClock(winT0()); ax.appendChild(la);
+    var lm = mk('text', { x: (CX0 + CX1) / 2, y: y0 + 22, 'text-anchor': 'middle', 'font-size': 11 }, 'axis-txt');
+    lm.textContent = fmtClock(S.winCenter) + '  \u00b7  ' + fmtAgo(S.winCenter); ax.appendChild(lm);
+    var lb = mk('text', { x: CX1, y: y0 + 22, 'text-anchor': 'end', 'font-size': 11 }, 'axis-txt');
+    lb.textContent = fmtClock(winT1()); ax.appendChild(lb);
+    var lu = mk('text', { x: 14, y: (y0 + y1) / 2, 'font-size': 11, 'text-anchor': 'middle',
+      transform: 'rotate(-90 14 ' + ((y0 + y1) / 2) + ')' }, 'axis-txt');
+    lu.textContent = unit; ax.appendChild(lu);
+
+    /* ghost = the truth, at the resolution the plant actually ran */
+    function ghostPts(tag) {
+      var i0 = iOf(winT0()), i1 = iOf(winT1());
+      var stride = Math.max(1, Math.floor((i1 - i0) / 820));
+      var p = [];
+      for (var i = i0; i <= i1; i += stride) { p.push(U.fix(cx(tOf(i)), 1) + ',' + U.fix(cy(TRUE[tag][i]), 1)); }
+      return p.join(' ');
+    }
+    $(prefix + 'ghost').setAttribute('points', ghostPts(id));
+    if (id2 && $(prefix + 'ghost2')) { $(prefix + 'ghost2').setAttribute('points', ghostPts(id2)); }
+
+    /* archive = only the samples that were kept, joined the way a trend joins them */
+    function archPts(tag, cls, dotCls) {
+      var pts = ARCH[tag], p = [], shown = 0;
+      for (var i = 0; i < pts.length; i++) {
+        if (pts[i].t < winT0() - 60 || pts[i].t > winT1() + 60) { continue; }
+        p.push(U.fix(cx(pts[i].t), 1) + ',' + U.fix(cy(pts[i].v), 1));
+        shown++;
+        if (shown < 300) {
+          dots.appendChild(mk('circle', { cx: cx(pts[i].t), cy: cy(pts[i].v), r: pts[i].roll ? 2 : 2.6 }, dotCls));
+        }
+      }
+      return p.join(' ');
+    }
+    $(prefix + 'arch').setAttribute('points', archPts(id, 'arch', 'dot'));
+    if (id2 && $(prefix + 'arch2')) { $(prefix + 'arch2').setAttribute('points', archPts(id2, 'arch2', 'dot2')); }
+
+    /* cursors */
+    var curs = [{ t: S.curA, c: '', l: 'A' }, { t: S.curB, c: ' b', l: 'B' }];
+    for (var q = 0; q < curs.length; q++) {
+      if (curs[q].t < winT0() || curs[q].t > winT1()) { continue; }
+      var x = cx(curs[q].t);
+      cg.appendChild(mk('line', { x1: x, y1: y1, x2: x, y2: y0, 'stroke-width': 1.5 }, 'cur' + curs[q].c));
+      var lt = mk('text', { x: x + 4, y: y1 + 12, 'font-size': 11, 'font-weight': 700 }, 'curlbl' + curs[q].c);
+      lt.textContent = curs[q].l; cg.appendChild(lt);
+    }
+  }
+
+  /* ------------------------------- panels -------------------------------- */
+  var evNodes = null;
+  function buildEvents() {
+    var host = $('evList');
+    while (host.firstChild) { host.removeChild(host.firstChild); }
+    evNodes = [];
+    for (var e = 0; e < EVENTS.length; e++) {
+      (function (ev) {
+        var row = document.createElement('div'); row.className = 'ev kept';
+        var mid = document.createElement('div');
+        var nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = ev.nm;
+        var sub = document.createElement('div'); sub.className = 'sub'; sub.textContent = ev.sub;
+        var det = document.createElement('div'); det.className = 'sub';
+        mid.appendChild(nm); mid.appendChild(sub); mid.appendChild(det);
+        var right = document.createElement('div');
+        var st = document.createElement('div'); st.className = 'st'; st.textContent = 'Kept';
+        var btn = document.createElement('button'); btn.className = 'btn-sm'; btn.textContent = 'Go to';
+        btn.setAttribute('aria-label', 'Jump the replay window to ' + ev.nm);
+        btn.addEventListener('click', function () { jumpTo(ev); });
+        right.appendChild(st); right.appendChild(btn);
+        row.appendChild(mid); row.appendChild(right);
+        host.appendChild(row);
+        evNodes.push({ row: row, st: st, det: det });
+      }(EVENTS[e]));
+    }
+  }
+  var EV_TXT = { kept: 'Kept', thin: 'Degraded', lost: 'Lost' };
+  function updateEvents() {
+    for (var e = 0; e < evNodes.length; e++) {
+      var sc = STATS.evScore[e];
+      var cls = 'ev ' + sc.state;
+      if (evNodes[e].row.className !== cls) { evNodes[e].row.className = cls; }
+      if (evNodes[e].st.textContent !== EV_TXT[sc.state]) { evNodes[e].st.textContent = EV_TXT[sc.state]; }
+      evNodes[e].det.textContent = 'True dip ' + U.fix(sc.trueAmp) + ' mg/L, archive shows ' +
+        U.fix(sc.archAmp) + ' mg/L \u2014 ' + U.fix(sc.frac * 100, 0) + '% of the excursion.';
+    }
+  }
+
+  function jumpTo(ev) {
+    S.winCenter = ev.at + ev.dur / 2;
+    S.winWidth = U.clamp(ev.dur * 8, 1800, DAYS * DAY);
+    S.curA = ev.at - ev.dur * 0.3;
+    S.curB = ev.at + ev.dur * 1.3;
+    syncSliders();
+    log.add('SIM', 'HIST', 'Replay window moved to ' + fmtAgo(ev.at));
+  }
+
+  function syncSliders() {
+    $('winCenter').value = String(Math.round((1 + S.winCenter / (DAYS * DAY)) * 1000));
+    $('winWidth').value = String(Math.round(1000 * Math.log(S.winWidth / 600) / Math.log(DAYS * DAY / 600)));
+    $('curA').value = String(Math.round(U.clamp((S.curA - winT0()) / S.winWidth, 0, 1) * 1000));
+    $('curB').value = String(Math.round(U.clamp((S.curB - winT0()) / S.winWidth, 0, 1) * 1000));
+  }
+
+  /* -------------------------------- render ------------------------------- */
+  function draw() {
+    if (dirty) { buildArchive(); }
+    drawOverview();
+    var r1 = autoScale('AIT-301', 'AIC-301', 0.22, 0, 1.6);
+    drawChart('c1', 'AIT-301', 'AIC-301', r1[0], r1[1], 'mg/L', 250);
+    var comp = S.companion;
+    var r2 = comp === 'FIT-201' ? autoScale(comp, null, 1.2, 0, 12) : autoScale(comp, null, 8, 0, 100);
+    drawChart('c2', comp, null, r2[0], r2[1], comp === 'FIT-201' ? 'MGD' : '%', 170);
+    updateEvents();
+
+    $('winCenterVal').textContent = fmtAgo(S.winCenter);
+    $('winWidthVal').textContent = fmtSpan(S.winWidth);
+    $('winLbl').textContent = fmtAgo(S.winCenter) + ' \u00b7 ' + fmtSpan(S.winWidth) + ' wide';
+    $('dbVal').textContent = U.fix(effDeadband()) + ' mg/L';
+    $('rawVal').textContent = effRawDays() + ' days';
+    $('rollupVal').textContent = effRollup() + ' min';
+    $('curAVal').textContent = fmtAgo(S.curA);
+    $('curBVal').textContent = fmtAgo(S.curB);
+
+    var av = archValueAt('AIT-301', S.curA), bv = archValueAt('AIT-301', S.curB);
+    $('cAv').textContent = av === null ? '\u2014' : U.fix(av);
+    $('cBv').textContent = bv === null ? '\u2014' : U.fix(bv);
+    $('cD').textContent = (av === null || bv === null) ? '\u2014'
+      : ((bv - av >= 0 ? '+' : '') + U.fix(bv - av));
+    $('curNote').textContent = 'Separated by ' + fmtSpan(Math.abs(S.curB - S.curA)) +
+      '. Values read from the archive, not from the plant.';
+
+    var tier = S.winCenter >= -effRawDays() * DAY ? 'raw'
+      : (S.winCenter >= -DAYS * DAY ? 'rollup' : 'gone');
+    var tp = $('tierPill');
+    tp.className = 'pill ' + (tier === 'raw' ? 'q-good' : (tier === 'rollup' ? 'q-unc' : 'q-bad'));
+    tp.textContent = tier === 'raw' ? 'Raw data' : (tier === 'rollup' ? effRollup() + ' min averages' : 'Discarded');
+
+    var trueTotal = N * TAGS.length;
+    $('sTrue').textContent = trueTotal.toLocaleString();
+    $('sKept').textContent = STATS.kept.toLocaleString();
+    $('sRatio').textContent = U.fix(trueTotal / Math.max(STATS.kept, 1), 1) + '\u00d7';
+    var pc = preservedCount();
+    $('sEvents').textContent = pc + ' / ' + EVENTS.length;
+    $('sEvents').parentNode.className = 'stat ' + (pc === EVENTS.length ? 'good' : 'bad');
+    $('sKeptSub').textContent = U.fix(STATS.kept / trueTotal * 100, 1) + '% of what was measured';
+
+    $('tagFlow').setAttribute('aria-pressed', comp === 'FIT-201' ? 'true' : 'false');
+    $('tagStroke').setAttribute('aria-pressed', comp === 'P-301' ? 'true' : 'false');
+  }
+
+  log.onChange(function (rows) {
+    var body = $('logBody');
+    if (!body) { return; }
+    while (body.firstChild) { body.removeChild(body.firstChild); }
+    var n = Math.min(rows.length, 60);
+    for (var r = 0; r < n; r++) {
+      var row = rows[r];
+      var tr = document.createElement('tr');
+      var td1 = document.createElement('td'); td1.textContent = row.ts;
+      if (clock.skew[row.src]) { td1.className = 'skewed'; }
+      var td2 = document.createElement('td'); td2.className = 'src src-' + row.src; td2.textContent = row.src;
+      var td3 = document.createElement('td'); td3.textContent = row.tag;
+      var td4 = document.createElement('td'); td4.className = 'msg'; td4.textContent = row.msg;
+      tr.appendChild(td1); tr.appendChild(td2); tr.appendChild(td3); tr.appendChild(td4);
+      body.appendChild(tr);
+    }
+  });
+
+  /* -------------------------------- wiring ------------------------------- */
+  function refreshFaultButtons() {
+    var btns = document.querySelectorAll('.fbtn');
+    for (var b = 0; b < btns.length; b++) {
+      var id = btns[b].getAttribute('data-fault');
+      btns[b].setAttribute('aria-pressed', faults.isActive(id) ? 'true' : 'false');
+    }
+    var ids = faults.activeIds();
+    var lbl = $('activeFaultLbl');
+    if (S.exActive) { lbl.textContent = 'Exercise running \u2014 fault hidden'; }
+    else if (!ids.length) { lbl.textContent = 'No fault active'; }
+    else {
+      var names = [];
+      for (var q = 0; q < ids.length; q++) { names.push(faults.defs[ids[q]].label); }
+      lbl.textContent = 'Active: ' + names.join('; ');
+    }
+  }
+
+  function applyViewport() { S.narrow = (typeof window !== 'undefined' && window.innerWidth < 700); }
+
+  function init() {
+    var tb = $('themeBtn');
+    tb.addEventListener('click', function () {
+      var on = tb.getAttribute('aria-pressed') === 'true';
+      document.documentElement.setAttribute('data-theme', on ? 'light' : 'dark');
+      tb.setAttribute('aria-pressed', on ? 'false' : 'true');
+      tb.textContent = on ? 'Dark' : 'Light';
+    });
+
+    $('winCenter').addEventListener('input', function () {
+      S.winCenter = (parseFloat(this.value) / 1000 - 1) * DAYS * DAY;
+    });
+    $('winWidth').addEventListener('input', function () {
+      var f = parseFloat(this.value) / 1000;
+      S.winWidth = 600 * Math.pow(DAYS * DAY / 600, f);
+    });
+    $('curA').addEventListener('input', function () {
+      S.curA = winT0() + (parseFloat(this.value) / 1000) * S.winWidth;
+    });
+    $('curB').addEventListener('input', function () {
+      S.curB = winT0() + (parseFloat(this.value) / 1000) * S.winWidth;
+    });
+
+    $('deadband').addEventListener('input', function () { S.deadband = parseFloat(this.value); dirty = true; });
+    $('rawDays').addEventListener('input', function () { S.rawDays = parseFloat(this.value); dirty = true; });
+    $('rollup').addEventListener('input', function () { S.rollupMin = parseFloat(this.value); dirty = true; });
+
+    $('jumpMain').addEventListener('click', function () { jumpTo(EVENTS[1]); });
+    $('jumpPre').addEventListener('click', function () { jumpTo(EVENTS[0]); });
+    $('jumpDecoy').addEventListener('click', function () { jumpTo(EVENTS[2]); });
+    $('jumpAll').addEventListener('click', function () {
+      S.winCenter = -DAYS * DAY / 2; S.winWidth = DAYS * DAY;
+      S.curA = -7 * DAY; S.curB = -2 * DAY; syncSliders();
+    });
+
+    $('tagFlow').addEventListener('click', function () { S.companion = 'FIT-201'; });
+    $('tagStroke').addEventListener('click', function () { S.companion = 'P-301'; });
+
+    var fb = document.querySelectorAll('.fbtn');
+    for (var b = 0; b < fb.length; b++) {
+      fb[b].addEventListener('click', function () {
+        var id = this.getAttribute('data-fault');
+        faults.set(id, !faults.isActive(id));
+        refreshFaultButtons();
+      });
+    }
+    $('clearFaults').addEventListener('click', function () {
+      faults.clearAll(); S.exActive = false; S.exFault = null;
+      $('exState').textContent = 'Not running'; $('exPanel').className = 'hidden';
+      dirty = true; refreshFaultButtons();
+    });
+
+    $('skewBtn').addEventListener('click', function () {
+      var on = this.getAttribute('aria-pressed') === 'true';
+      if (on) {
+        clock.setSkew({ HMI: 0, PLC: 0, SIM: 0 });
+        $('skewLbl').textContent = 'All sources synchronised to NTP';
+      } else {
+        clock.setSkew({ HMI: -742, PLC: 361, SIM: 0 });
+        $('skewLbl').textContent = 'HMI \u221212 min \u00b7 PLC +6 min \u00b7 historian on NTP';
+      }
+      this.setAttribute('aria-pressed', on ? 'false' : 'true');
+      rebuildLog();
+    });
+    $('clearLog').addEventListener('click', function () { log.clear(); });
+
+    $('exStart').addEventListener('click', function () {
+      faults.clearAll();
+      var pick = F[Math.floor(Math.random() * F.length)];
+      S.exFault = pick.id; S.exActive = true;
+      faults.set(pick.id, true);
+      dirty = true;
+      $('exPanel').className = '';
+      $('exVerdict').className = 'verdict hidden';
+      $('exState').textContent = 'A fault is active. Scrub the record.';
+      refreshFaultButtons();
+    });
+    var eb = document.querySelectorAll('.exbtn');
+    for (var e = 0; e < eb.length; e++) {
+      eb[e].addEventListener('click', function () {
+        if (!S.exActive) { return; }
+        var guess = this.getAttribute('data-cat');
+        var truth = catOf(S.exFault);
+        var okk = guess === truth;
+        S.exTotal++; if (okk) { S.exRight++; }
+        var v = $('exVerdict');
+        v.className = 'verdict ' + (okk ? 'right' : 'wrong');
+        v.textContent = (okk ? 'Correct. ' : 'Not quite. ') + 'The injected fault was ' +
+          faults.defs[S.exFault].label.toLowerCase() + ' \u2014 ' + OTSim.CATEGORY[truth].toLowerCase() + '.';
+        $('exScore').textContent = S.exRight + ' / ' + S.exTotal;
+        S.exActive = false;
+        $('exState').textContent = 'Answered. Draw another.';
+        refreshFaultButtons();
+      });
+    }
+
+    applyViewport();
+    window.addEventListener('resize', applyViewport);
+    buildTruth();
+    buildArchive();
+    buildEvents();
+    rebuildLog();
+    jumpTo(EVENTS[1]);
+    refreshFaultButtons();
+
+    engine.onDraw(draw);
+    draw();
+    engine.start();
+  }
+
+  window.OTSIM_M06 = {
+    state: S, faults: faults, tags: tags, engine: engine, log: log,
+    TRUE: TRUE, ARCH: ARCH, STATS: STATS, EVENTS: EVENTS,
+    archValueAt: archValueAt, preservedCount: preservedCount,
+    rebuild: function () { dirty = true; buildArchive(); draw(); },
+    draw: draw,
+    step: function () { draw(); }
+  };
+
+  if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', init); }
+  else { init(); }
+}());
+</script>
+</body>
+</html>

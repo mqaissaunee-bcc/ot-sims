@@ -1,0 +1,1817 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OT-SIM 02 &middot; The Scan Cycle and the I/O Image | Teaching Operational Technologies</title>
+<meta name="description" content="A browser-only PLC bench for OT security courses. Step the scan phase by phase, watch the input image table freeze the field for the rest of the cycle, miss a pushbutton that was shorter than one scan, and see why a write into the output image never touches the logic that produced it.">
+<style>
+/* ============================================================================
+   OT-SIM DESIGN TOKENS v1.0
+   Panel instrumentation palette. Light = cabinet door open under shop lights.
+   Dark  = same cabinet at 3 a.m. with only the transmitter LCD lit.
+   ========================================================================= */
+:root {
+  color-scheme: light dark;
+  --fs: 1;
+
+  --panel:      #E7EAEC;
+  --panel-deep: #D8DDE0;
+  --card:       #FCFDFD;
+  --ink:        #12191F;
+  --ink-2:      #46545F;
+  --ink-3:      #57636B;
+  --rule:       #C2C9CE;
+  --rule-soft:  #DDE2E5;
+
+  --loop:       #0E5C8A;   /* instrument blue — the signal itself */
+  --live:       #007FA3;   /* energized cyan — current in motion */
+  --amber:      #92590A;   /* caution / out of spec */
+  --fault:      #A3201A;   /* fault band */
+  --safe:       #1B6644;   /* in tolerance */
+  --violet:     #5B3E8E;   /* adversarial */
+
+  --loop-wash:  #E4EFF5;
+  --amber-wash: #F6EEDD;
+  --fault-wash: #F7E4E2;
+  --safe-wash:  #E2F0E9;
+  --violet-wash:#EDE7F5;
+
+  --shadow: 0 1px 2px rgba(18,25,31,.10), 0 6px 18px rgba(18,25,31,.06);
+  --radius: 3px;
+
+  --sans: "IBM Plex Sans", ui-sans-serif, system-ui, "Segoe UI", Helvetica, Arial, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", "Cascadia Mono", Consolas, "Liberation Mono", monospace;
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+
+  --step-0: clamp(.94rem, .90rem + .18vw, 1.02rem);
+  --step-1: clamp(1.06rem, 1.00rem + .30vw, 1.20rem);
+  --step-2: clamp(1.30rem, 1.15rem + .70vw, 1.70rem);
+  --step-3: clamp(1.70rem, 1.35rem + 1.6vw, 2.60rem);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --panel:      #0D1317;
+    --panel-deep: #080C0F;
+    --card:       #151E24;
+    --ink:        #E7EDF1;
+    --ink-2:      #A8B6C0;
+    --ink-3:      #7C8B96;
+    --rule:       #2B3941;
+    --rule-soft:  #202C33;
+
+    --loop:       #5FB6E0;
+    --live:       #2FD3F5;
+    --amber:      #E0A63C;
+    --fault:      #F0736A;
+    --safe:       #59C596;
+    --violet:     #B394E8;
+
+    --loop-wash:  #122C39;
+    --amber-wash: #33280F;
+    --fault-wash: #351A18;
+    --safe-wash:  #122E24;
+    --violet-wash:#241D38;
+
+    --shadow: 0 1px 2px rgba(0,0,0,.5), 0 8px 24px rgba(0,0,0,.35);
+  }
+}
+html[data-theme="dark"] {
+  --panel:#0D1317; --panel-deep:#080C0F; --card:#151E24;
+  --ink:#E7EDF1; --ink-2:#A8B6C0; --ink-3:#7C8B96;
+  --rule:#2B3941; --rule-soft:#202C33;
+  --loop:#5FB6E0; --live:#2FD3F5; --amber:#E0A63C; --fault:#F0736A; --safe:#59C596; --violet:#B394E8;
+  --loop-wash:#122C39; --amber-wash:#33280F; --fault-wash:#351A18; --safe-wash:#122E24; --violet-wash:#241D38;
+  --shadow: 0 1px 2px rgba(0,0,0,.5), 0 8px 24px rgba(0,0,0,.35);
+}
+html[data-theme="light"] {
+  --panel:#E7EAEC; --panel-deep:#D8DDE0; --card:#FCFDFD;
+  --ink:#12191F; --ink-2:#46545F; --ink-3:#57636B;
+  --rule:#C2C9CE; --rule-soft:#DDE2E5;
+  --loop:#0E5C8A; --live:#007FA3; --amber:#92590A; --fault:#A3201A; --safe:#1B6644; --violet:#5B3E8E;
+  --loop-wash:#E4EFF5; --amber-wash:#F6EEDD; --fault-wash:#F7E4E2; --safe-wash:#E2F0E9; --violet-wash:#EDE7F5;
+  --shadow: 0 1px 2px rgba(18,25,31,.10), 0 6px 18px rgba(18,25,31,.06);
+}
+
+*,*::before,*::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; font-size: calc(100% * var(--fs, 1)); }
+body {
+  margin: 0;
+  background: var(--panel);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: var(--step-0);
+  line-height: 1.55;
+}
+
+.skip-link {
+  position: absolute; left: -9999px; top: 0; z-index: 100;
+  background: var(--ink); color: var(--panel);
+  padding: .7rem 1rem; font-weight: 600;
+}
+.skip-link:focus { left: .5rem; top: .5rem; }
+
+:focus-visible {
+  outline: 2px solid var(--live);
+  outline-offset: 2px;
+}
+
+.wrap { max-width: 1180px; margin: 0 auto; padding: 0 clamp(.85rem, 3vw, 2rem); }
+
+/* ---- silkscreen legend: the uppercase micro-label stamped on real panels --- */
+.legend {
+  font-family: var(--mono);
+  font-size: .66rem;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  font-weight: 600;
+}
+
+/* --------------------------------- header -------------------------------- */
+.site-head {
+  border-bottom: 1px solid var(--rule);
+  background: var(--card);
+}
+.site-head .bar {
+  display: flex; align-items: center; gap: 1rem;
+  padding: .7rem 0; flex-wrap: wrap;
+}
+.brand {
+  display: flex; align-items: baseline; gap: .6rem;
+  /* at large text sizes the title has to be allowed to wrap, or it pushes the
+     whole header wider than the viewport */
+  flex-wrap: wrap; min-width: 0;
+}
+.brand .nm, .brand .sub { min-width: 0; overflow-wrap: anywhere; }
+.brand .sig {
+  font-family: var(--mono); font-weight: 700; font-size: .8rem;
+  letter-spacing: .1em;
+  color: var(--card); background: var(--loop);
+  padding: .2rem .45rem; border-radius: 2px;
+}
+.brand .nm { font-weight: 600; font-size: .9rem; }
+.brand .sub { color: var(--ink-3); font-size: .78rem; }
+.head-spacer { margin-left: auto; }
+
+button {
+  font: inherit; cursor: pointer;
+  color: var(--ink); background: var(--card);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  min-height: 44px; padding: .45rem .8rem;
+}
+button:hover { border-color: var(--loop); }
+button[aria-pressed="true"] { background: var(--loop); color: var(--card); border-color: var(--loop); }
+
+.btn-sm { min-height: 44px; padding: .35rem .7rem; font-size: .82rem; }
+
+/* ---------------------------------- hero --------------------------------- */
+.hero { padding: clamp(1.6rem,4vw,2.8rem) 0 1.2rem; }
+.hero h1 {
+  font-size: var(--step-3);
+  line-height: 1.02;
+  letter-spacing: -.025em;
+  font-weight: 700;
+  margin: .5rem 0 .6rem;
+  max-width: 22ch;
+}
+.hero h1 .thin { font-weight: 300; color: var(--ink-2); }
+.hero .lede {
+  font-family: var(--serif);
+  font-size: var(--step-1);
+  line-height: 1.5;
+  max-width: 62ch;
+  color: var(--ink-2);
+  margin: 0;
+}
+
+/* ============================ SIGNATURE: LOOP RAIL ======================== */
+.rail-block {
+  background: var(--card);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  margin: 1.4rem 0;
+  overflow: hidden;
+}
+.rail-head {
+  display: flex; align-items: center; gap: .8rem; flex-wrap: wrap;
+  padding: .6rem .9rem;
+  border-bottom: 1px solid var(--rule-soft);
+  background: var(--panel-deep);
+}
+.rail-head .spacer { margin-left: auto; }
+.rail-svg { display: block; width: 100%; height: auto; }
+
+/* --------------------------- readouts / gauges --------------------------- */
+.readout {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.big-num { font-size: clamp(1.8rem, 1.2rem + 2.4vw, 2.9rem); line-height: 1; letter-spacing: -.02em; }
+.unit { font-size: .55em; font-weight: 500; color: var(--ink-3); margin-left: .25em; }
+
+.grid { display: grid; gap: 1rem; }
+@media (min-width: 760px) {
+  .grid-3 { grid-template-columns: repeat(3, 1fr); }
+  .grid-2 { grid-template-columns: repeat(2, 1fr); }
+  .grid-25 { grid-template-columns: 1.1fr .9fr; }
+}
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  padding: .9rem;
+  /* grid and flex children default to min-width:auto, which lets wide
+     content push the whole page sideways instead of scrolling inside. */
+  min-width: 0;
+}
+.card > h3 {
+  margin: 0 0 .1rem;
+  font-size: .95rem; font-weight: 650;
+  display: flex; align-items: center; gap: .5rem;
+}
+.card .tagname {
+  font-family: var(--mono); font-size: .72rem; font-weight: 600;
+  letter-spacing: .06em;
+  color: var(--loop); background: var(--loop-wash);
+  border: 1px solid var(--loop); border-radius: 2px;
+  padding: .05rem .3rem;
+}
+.card .note { color: var(--ink-3); font-size: .78rem; margin: .15rem 0 .7rem; }
+
+/* quality pill */
+.pill {
+  display: inline-flex; align-items: center; gap: .35rem;
+  font-family: var(--mono); font-size: .68rem; font-weight: 700;
+  letter-spacing: .1em; text-transform: uppercase;
+  padding: .18rem .45rem; border-radius: 2px;
+  border: 1px solid currentColor;
+}
+.q-good { color: var(--safe);  background: var(--safe-wash); }
+.q-unc  { color: var(--amber); background: var(--amber-wash); }
+.q-bad  { color: var(--fault); background: var(--fault-wash); }
+.pill::before { content: "\25CF"; font-size: .8em; }
+
+/* ------------------------------- controls -------------------------------- */
+.ctl { margin: .55rem 0; }
+.ctl label { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
+.ctl .lbl { font-size: .82rem; font-weight: 550; }
+.ctl .val {
+  font-family: var(--mono); font-size: .82rem; font-weight: 600;
+  font-variant-numeric: tabular-nums; color: var(--ink-2);
+}
+input[type="range"] {
+  width: 100%; margin: .3rem 0 0; accent-color: var(--loop);
+  height: 26px;
+}
+input[type="number"], select {
+  font: inherit; font-family: var(--mono); font-size: .85rem;
+  color: var(--ink); background: var(--card);
+  border: 1px solid var(--rule); border-radius: var(--radius);
+  padding: .4rem .45rem; width: 100%; min-height: 44px;
+}
+.row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+
+fieldset { border: 0; padding: 0; margin: 0; }
+legend.legend { padding: 0; margin-bottom: .3rem; }
+
+/* segmented switch */
+.seg { display: flex; border: 1px solid var(--rule); border-radius: var(--radius); overflow: hidden; }
+.seg button {
+  flex: 1; border: 0; border-radius: 0; min-height: 44px;
+  font-family: var(--mono); font-size: .76rem; letter-spacing: .04em;
+  border-right: 1px solid var(--rule);
+}
+.seg button:last-child { border-right: 0; }
+
+/* ------------------------------ fault deck ------------------------------- */
+.deck { display: grid; gap: .55rem; }
+@media (min-width: 700px) { .deck-3 { grid-template-columns: repeat(3,1fr); align-items: start; } }
+.fbox { border: 1px solid var(--rule); border-radius: var(--radius); padding: .6rem; background: var(--card); }
+.fbox.mech { border-top: 3px solid var(--amber); }
+.fbox.conf { border-top: 3px solid var(--loop); }
+.fbox.advr { border-top: 3px solid var(--violet); }
+.fbox h4 { margin: .1rem 0 .1rem; font-size: .82rem; font-weight: 650; }
+.fbox p  { margin: 0 0 .5rem; font-size: .74rem; color: var(--ink-3); }
+.fbtn {
+  display: block; width: 100%; text-align: left;
+  margin-bottom: .3rem; font-size: .8rem; min-height: 44px;
+  padding: .35rem .5rem;
+}
+.fbtn[aria-pressed="true"] { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+
+/* ------------------------------ event log -------------------------------- */
+.logwrap { max-height: 230px; overflow: auto; border: 1px solid var(--rule); border-radius: var(--radius); }
+table.log { border-collapse: collapse; width: 100%; font-family: var(--mono); font-size: .72rem; }
+table.log th, table.log td { text-align: left; padding: .3rem .45rem; border-bottom: 1px solid var(--rule-soft); white-space: nowrap; }
+table.log th {
+  position: sticky; top: 0; background: var(--panel-deep);
+  font-size: .64rem; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3);
+}
+table.log td.msg { white-space: normal; font-family: var(--sans); font-size: .76rem; }
+.src { font-weight: 700; }
+.src-XMTR { color: var(--loop); }
+.src-PLC  { color: var(--violet); }
+.src-HMI  { color: var(--amber); }
+.src-SIM  { color: var(--ink-3); }
+.skewed { color: var(--fault); }
+
+/* ------------------------------ consequence ------------------------------ */
+.consq {
+  display: flex; align-items: center; gap: .6rem; flex-wrap: wrap;
+  padding: .5rem .7rem; border-radius: var(--radius);
+  border: 1px solid var(--rule); background: var(--card);
+  font-size: .82rem;
+}
+.consq.ok    { border-color: var(--safe);  background: var(--safe-wash); }
+.consq.alarm { border-color: var(--amber); background: var(--amber-wash); }
+.consq.trip  { border-color: var(--fault); background: var(--fault-wash); }
+.consq strong { font-family: var(--mono); letter-spacing: .06em; text-transform: uppercase; font-size: .74rem; }
+
+/* ------------------------------- sections -------------------------------- */
+section.band { padding: 1.6rem 0; border-top: 1px solid var(--rule); }
+section.band > .wrap > h2 {
+  font-size: var(--step-2); letter-spacing: -.02em; font-weight: 650;
+  margin: .2rem 0 .2rem; max-width: 30ch;
+}
+section.band .kicker { margin-bottom: .1rem; }
+section.band > .wrap > p.intro {
+  font-family: var(--serif); font-size: var(--step-1); color: var(--ink-2);
+  max-width: 64ch; margin: .3rem 0 1.1rem;
+}
+
+.prose { font-family: var(--serif); max-width: 68ch; }
+.prose p { margin: 0 0 .9rem; }
+.prose strong { font-family: var(--sans); font-weight: 650; }
+
+details.acc {
+  border: 1px solid var(--rule); border-radius: var(--radius);
+  background: var(--card); margin-bottom: .5rem;
+}
+details.acc > summary {
+  cursor: pointer; padding: .6rem .8rem; font-weight: 600; font-size: .88rem;
+  min-height: 44px; display: flex; align-items: center; gap: .5rem;
+}
+details.acc > summary::marker { color: var(--loop); }
+details.acc .body { padding: 0 .8rem .8rem; }
+details.acc .body p { margin: .2rem 0 .7rem; font-family: var(--serif); color: var(--ink-2); }
+
+ul.tight { margin: .2rem 0 .8rem; padding-left: 1.1rem; }
+ul.tight li { margin-bottom: .3rem; }
+
+.callout {
+  border-left: 3px solid var(--loop); background: var(--loop-wash);
+  padding: .6rem .8rem; border-radius: 0 var(--radius) var(--radius) 0;
+  margin: .8rem 0; font-size: .88rem;
+}
+.callout.warn { border-left-color: var(--amber); background: var(--amber-wash); }
+
+/* ------------------------------- exercise -------------------------------- */
+.exbar { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+.classify { display: grid; gap: .5rem; margin-top: .7rem; }
+@media (min-width:640px){ .classify { grid-template-columns: repeat(3,1fr); } }
+.verdict { margin-top: .7rem; padding: .6rem .8rem; border-radius: var(--radius); border: 1px solid var(--rule); font-size: .86rem; }
+.verdict.right { border-color: var(--safe); background: var(--safe-wash); }
+.verdict.wrong { border-color: var(--fault); background: var(--fault-wash); }
+.hidden { display: none !important; }
+
+footer.site-foot {
+  border-top: 1px solid var(--rule); background: var(--card);
+  padding: 1.2rem 0 2rem; color: var(--ink-3); font-size: .78rem;
+}
+footer.site-foot p { margin: .2rem 0; }
+
+
+/* ---- standalone framing -------------------------------------------------
+   Every bench in this series has to work three ways: inside the five day
+   arc, pulled out on its own by another college, and handed to a student
+   who has never seen any of the others. This block is the orientation for
+   the second and third cases and stays out of the way in the first. */
+.standalone {
+  border: 1px solid var(--rule); border-left: 3px solid var(--ink-3);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  background: var(--card); padding: .65rem .85rem; margin: 1.2rem 0 0;
+  max-width: 70ch;
+}
+.standalone .k {
+  font-family: var(--mono); font-size: .62rem; letter-spacing: .13em;
+  text-transform: uppercase; color: var(--ink-3); margin: 0 0 .3rem;
+}
+.standalone p.t { margin: 0; font-size: .88rem; line-height: 1.55; color: var(--ink-2); }
+.standalone .pos {
+  display: block; margin-top: .45rem;
+  font-family: var(--mono); font-size: .68rem; color: var(--ink-3);
+}
+
+/* ---- text size control ---------------------------------------------------
+   Scales the root font size, so every rem-based measurement in the sheet
+   follows. Diagram text lives in SVG user units and keeps its own scale,
+   which is right: the drawings already have scroll containers. */
+.fsize {
+  display: flex; border: 1px solid var(--rule);
+  border-radius: var(--radius); overflow: hidden;
+}
+.fsize button {
+  border: 0; border-right: 1px solid var(--rule); border-radius: 0;
+  min-width: 46px; min-height: 44px; padding: .3rem .4rem;
+  font-family: var(--mono); font-size: .76rem; font-variant-numeric: tabular-nums;
+}
+.fsize button:last-child { border-right: 0; }
+/* muted rather than faded, so the label keeps its contrast at the ends */
+.fsize button:disabled { color: var(--ink-3); background: var(--panel-deep); cursor: not-allowed; }
+
+/* ---- SVG styling in CSS rather than presentation attributes -------------- */
+#scanSvg .seg-read  { fill: var(--loop-wash);   stroke: var(--loop); }
+#scanSvg .seg-logic { fill: var(--violet-wash); stroke: var(--violet); }
+#scanSvg .seg-write { fill: var(--safe-wash);   stroke: var(--safe); }
+#scanSvg .seg-comms { fill: var(--amber-wash);  stroke: var(--amber); }
+#scanSvg .seg-lbl   { font-family: var(--mono); fill: var(--ink-2); }
+#scanSvg .axis      { stroke: var(--rule); }
+#scanSvg .axis-txt  { font-family: var(--mono); fill: var(--ink-3); }
+#scanSvg #deadline  { stroke: var(--fault); stroke-dasharray: 5 4; }
+#scanSvg #deadlineLbl { font-family: var(--mono); fill: var(--fault); }
+#scanSvg #playhead  { stroke: var(--ink); }
+#scanSvg #playTip   { fill: var(--ink); }
+#scanSvg .over      { fill: var(--fault-wash); stroke: var(--fault); }
+
+#ladderSvg .rail    { stroke: var(--ink-2); }
+#ladderSvg .wire    { stroke: var(--ink-3); }
+#ladderSvg .wire.hot { stroke: var(--live); stroke-width: 3; }
+#ladderSvg .elem    { stroke: var(--ink); fill: none; }
+#ladderSvg .elem.hot { stroke: var(--live); }
+#ladderSvg .coil    { stroke: var(--ink); fill: none; }
+#ladderSvg .coil.hot { stroke: var(--safe); }
+#ladderSvg .etag    { font-family: var(--mono); fill: var(--ink-2); }
+#ladderSvg .etag.hot { fill: var(--live); }
+#ladderSvg .rnum    { font-family: var(--mono); fill: var(--ink-3); }
+#ladderSvg .rungbox { fill: none; stroke: none; }
+#ladderSvg .rungbox.active { fill: var(--loop-wash); stroke: none; }
+#ladderSvg .badge   { font-family: var(--mono); fill: var(--fault); }
+
+/* A ladder rung cannot usefully shrink to a phone. Give it its own scroll
+   container rather than making the type unreadable or the page scroll. */
+.scrollx { overflow-x: auto; overscroll-behavior-x: contain; min-width: 0; }
+.scrollx > svg { display: block; }
+.scroll-hint { display: none; }
+@media (max-width: 699px) {
+  .scrollx > svg { width: 620px; max-width: none; }
+  .scroll-hint { display: inline; }
+  /* narrow crops the scan strip, so its type has to grow in USER UNITS */
+  #scanSvg .seg-lbl     { font-size: 30px; }
+  #scanSvg .axis-txt    { font-size: 30px; }
+  #scanSvg #deadlineLbl { font-size: 27px; }
+  #scanSvg #scanCaption { font-size: 27px; }
+  #scanSvg #playhead, #scanSvg #deadline { stroke-width: 3; }
+}
+
+/* ------------------------- module 02 specific ---------------------------- */
+.phase-strip { display: flex; gap: .35rem; flex-wrap: wrap; margin: .6rem 0; }
+.phase-chip {
+  font-family: var(--mono); font-size: .68rem; letter-spacing: .1em; text-transform: uppercase;
+  padding: .25rem .5rem; border: 1px solid var(--rule); border-radius: 2px; color: var(--ink-3);
+}
+.phase-chip.on { color: var(--card); background: var(--ink); border-color: var(--ink); }
+
+table.bits { border-collapse: collapse; width: 100%; font-family: var(--mono); font-size: .78rem; }
+table.bits th, table.bits td { padding: .3rem .4rem; border-bottom: 1px solid var(--rule-soft); text-align: left; }
+table.bits th {
+  font-size: .62rem; letter-spacing: .1em; text-transform: uppercase;
+  color: var(--ink-3); border-bottom: 1px solid var(--rule);
+}
+table.bits td.b { text-align: center; width: 2.6rem; font-weight: 700; }
+table.bits td.b.one  { color: var(--safe); background: var(--safe-wash); }
+table.bits td.b.zero { color: var(--ink-3); }
+table.bits tr.diverged td.b.img,
+table.bits tr.diverged td.b.fld { color: var(--fault); background: var(--fault-wash); }
+table.bits td.nm { font-family: var(--sans); font-size: .78rem; color: var(--ink-2); }
+table.bits caption {
+  text-align: left; padding: .3rem .4rem .35rem; font-family: var(--mono);
+  font-size: .66rem; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3);
+}
+
+.blind {
+  font-family: var(--mono); font-size: .7rem; letter-spacing: .06em;
+  padding: .3rem .5rem; border-radius: 2px; margin-top: .4rem;
+  border: 1px solid var(--amber); color: var(--amber); background: var(--amber-wash);
+}
+.blind.looking { border-color: var(--safe); color: var(--safe); background: var(--safe-wash); }
+
+.io-btn {
+  display: block; width: 100%; text-align: left; margin-bottom: .35rem;
+  font-family: var(--mono); font-size: .8rem;
+}
+.io-btn .st { float: right; font-weight: 700; }
+.io-btn[aria-pressed="true"] { background: var(--safe); color: var(--card); border-color: var(--safe); }
+
+.metrics { display: grid; grid-template-columns: repeat(2,1fr); gap: .5rem; margin-top: .6rem; }
+@media (min-width: 900px) { .metrics { grid-template-columns: repeat(4,1fr); } }
+.metric { border: 1px solid var(--rule); border-radius: var(--radius); padding: .45rem .55rem; background: var(--card); }
+.metric .k { font-family: var(--mono); font-size: .62rem; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3); }
+.metric .v { font-family: var(--mono); font-weight: 700; font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.metric.bad .v { color: var(--fault); }
+.metric.good .v { color: var(--safe); }
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to main content</a>
+
+<header class="site-head">
+  <div class="wrap bar">
+    <div class="brand">
+      <span class="sig">OT&#8209;SIM 02</span>
+      <span class="nm">The Scan Cycle and the I/O Image</span>
+      <span class="sub">Controllers &middot; Purdue Level 1</span>
+    </div>
+    <div class="head-spacer"></div>
+    <div class="fsize" role="group" aria-label="Text size">
+      <button id="fsDown" aria-label="Decrease text size">A&#8722;</button>
+      <button id="fsReset" aria-label="Reset text size to 100 per cent">100%</button>
+      <button id="fsUp" aria-label="Increase text size">A+</button>
+    </div>
+    <button id="themeBtn" class="btn-sm" aria-pressed="false">Dark</button>
+  </div>
+</header>
+
+<main id="main">
+
+  <div class="wrap hero">
+    <p class="legend">Clearwater Regional Water Reclamation &middot; Transfer pump P-101 control</p>
+    <h1>A controller <span class="thin">does not watch the plant.</span> It photographs it, four milliseconds at a time.</h1>
+    <p class="lede">Inputs are copied once, at the top of the scan. For the rest of the cycle the logic reasons
+      about a snapshot while the world moves on without it. That single design decision explains a missed
+      pushbutton, a race condition an operator will swear is impossible, and exactly how much damage a write
+      into the output table can do. Step the scan below and watch the copy go stale.</p>
+
+    <div class="standalone">
+      <p class="k">What you need first</p>
+      <p class="t">You need to know that a programmable controller exists and runs a program. Everything else, including how to read a ladder rung, is labelled on the page. The bench models one controller running a pump, and it argues that the controller never works from the plant but from a snapshot of it taken once per cycle. That single fact explains a pushbutton press that vanishes, a race condition an operator will swear is impossible, and exactly where a write can reach.</p>
+      <span class="pos">Bench 2 of nine in the OT-SIM series. Each one stands alone; together they run sensor, controller, forcing, process delay, safety system, historian, log correlation, hardwired protection, and a closing assessment.</span>
+    </div>
+  </div>
+
+  <!-- ===================== SIGNATURE: THE SCAN STRIP ======================= -->
+  <div class="wrap">
+    <div class="rail-block">
+      <div class="rail-head">
+        <span class="legend">Scan cycle</span>
+        <span class="pill q-good" id="detPill">Deterministic</span>
+        <span class="spacer"></span>
+        <span class="legend" id="modeLbl">Running</span>
+      </div>
+      <svg class="rail-svg" id="scanSvg" viewBox="0 0 1000 172" role="img"
+           aria-labelledby="scanTitle scanDesc" preserveAspectRatio="xMidYMid meet">
+        <title id="scanTitle">Scan cycle timing diagram</title>
+        <desc id="scanDesc">A horizontal time axis in milliseconds. Four coloured segments run left to right:
+          read inputs, execute logic, write outputs, and service communications. A dashed vertical line marks
+          the cycle deadline. A playhead advances through the segments as the scan proceeds, and any portion
+          of the scan that extends past the deadline is drawn in the fault colour.</desc>
+
+        <g id="segs"></g>
+        <g id="segLbls"></g>
+        <line id="axisLine" class="axis" x1="60" y1="96" x2="940" y2="96"/>
+        <g id="axisTicks"></g>
+        <line id="deadline" x1="700" y1="26" x2="700" y2="104" stroke-width="2"/>
+        <text id="deadlineLbl" x="700" y="20" text-anchor="middle" font-size="11" letter-spacing="1">DEADLINE</text>
+        <line id="playhead" x1="60" y1="30" x2="60" y2="100" stroke-width="2"/>
+        <polygon id="playTip" points="60,26 54,16 66,16"/>
+        <text id="scanCaption" class="axis-txt" x="60" y="136" font-size="12">Scan 0 &middot; 0.00 ms</text>
+      </svg>
+    </div>
+
+    <div class="phase-strip" role="status" aria-live="polite" id="phaseStrip">
+      <span class="phase-chip" data-ph="0">1 &middot; Read inputs</span>
+      <span class="phase-chip" data-ph="1">2 &middot; Execute logic</span>
+      <span class="phase-chip" data-ph="2">3 &middot; Write outputs</span>
+      <span class="phase-chip" data-ph="3">4 &middot; Service comms</span>
+    </div>
+
+    <div class="metrics">
+      <div class="metric"><div class="k">Scan time</div><div class="v" id="mScan">4.60 ms</div></div>
+      <div class="metric"><div class="k">Margin to deadline</div><div class="v" id="mMargin">5.40 ms</div></div>
+      <div class="metric"><div class="k">Scans completed</div><div class="v" id="mScans">0</div></div>
+      <div class="metric"><div class="k">Deadlines missed</div><div class="v" id="mMiss">0</div></div>
+    </div>
+  </div>
+
+  <!-- ============================== THE BENCH ============================== -->
+  <div class="wrap" style="margin-top:1rem">
+    <div class="grid grid-3">
+
+      <!-- FIELD I/O -->
+      <div class="card">
+        <h3>Field devices <span class="tagname">P-101</span></h3>
+        <p class="note">Real wiring at the panel. These change whenever a person or a process changes them,
+          not when the controller is ready.</p>
+        <button class="io-btn" data-in="0" aria-pressed="false">START_PB <span class="st">0</span></button>
+        <button class="io-btn" data-in="1" aria-pressed="false">STOP_PB <span class="st">0</span></button>
+        <button class="io-btn" data-in="2" aria-pressed="false">LSH_101 high <span class="st">0</span></button>
+        <button class="io-btn" data-in="3" aria-pressed="false">LSL_101 low <span class="st">0</span></button>
+        <p class="legend" style="margin-top:.7rem">Momentary press</p>
+        <div class="ctl">
+          <label for="pulseMs"><span class="lbl">Pulse width</span><span class="val" id="pulseVal">3.0 ms</span></label>
+          <input type="range" id="pulseMs" min="0.5" max="30" step="0.5" value="3">
+        </div>
+        <button id="pulseBtn" class="btn-sm" style="width:100%">Tap START_PB for this long</button>
+        <p class="note" id="pulseNote" style="margin-top:.5rem">Presses shorter than one scan can land entirely
+          between two reads.</p>
+      </div>
+
+      <!-- INPUT IMAGE -->
+      <div class="card">
+        <h3>Input image table <span class="tagname">%I</span></h3>
+        <p class="note">The copy the logic actually reads. Refreshed once per scan, in phase 1.</p>
+        <div class="scrollx">
+        <table class="bits">
+          <caption>Field vs image</caption>
+          <thead><tr><th scope="col">Address</th><th scope="col">Field</th><th scope="col">Image</th><th scope="col">Signal</th></tr></thead>
+          <tbody id="inBody"></tbody>
+        </table>
+        </div>
+        <div class="blind" id="blindNote">Not looking at the field right now</div>
+      </div>
+
+      <!-- OUTPUT IMAGE -->
+      <div class="card">
+        <h3>Output image table <span class="tagname">%Q</span></h3>
+        <p class="note">What the logic decided, and what actually reached the coil. They are written apart in
+          time, and that gap is a place to stand.</p>
+        <div class="scrollx">
+        <table class="bits">
+          <caption>Logic vs image vs field</caption>
+          <thead><tr><th scope="col">Address</th><th scope="col">Logic</th><th scope="col">Image</th><th scope="col">Field</th></tr></thead>
+          <tbody id="outBody"></tbody>
+        </table>
+        </div>
+        <p class="legend" style="margin-top:.6rem">Pump P-101</p>
+        <div class="readout" style="font-size:1.3rem" id="pumpState">STOPPED</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =============================== LADDER ================================ -->
+  <div class="wrap" style="margin-top:1rem">
+    <div class="rail-block">
+      <div class="rail-head">
+        <span class="legend">Control logic &mdash; executed top to bottom, every scan</span>
+        <span class="legend scroll-hint">&middot; scroll sideways for the full rung</span>
+        <span class="spacer"></span>
+        <span class="legend" id="rungLbl">Rung &mdash;</span>
+      </div>
+      <div class="scrollx">
+      <svg class="rail-svg" id="ladderSvg" viewBox="0 0 620 300" role="img"
+           aria-labelledby="ladTitle ladDesc" preserveAspectRatio="xMidYMid meet">
+        <title id="ladTitle">Ladder logic diagram for pump P-101</title>
+        <desc id="ladDesc">Ladder rungs between two vertical power rails. Rung one starts the pump from a start
+          pushbutton in parallel with a seal-in contact from the pump run bit, in series with a normally closed
+          stop pushbutton and a normally closed high level switch. Rung two lights the alarm from either level
+          switch. Rung three opens the discharge valve when the pump runs and the low level switch is clear.
+          The rung currently being executed is highlighted, and energised paths are drawn in the live colour.</desc>
+        <g id="ladderG"></g>
+      </svg>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================== CONTROLS =============================== -->
+  <div class="wrap" style="margin-top:1rem">
+    <div class="grid grid-2">
+      <div class="card">
+        <h3>Execution</h3>
+        <p class="note">Slow it down until the phases separate, or take it one step at a time.</p>
+        <div class="exbar" style="margin-bottom:.6rem">
+          <button id="runBtn" aria-pressed="true">Pause</button>
+          <button id="stepPhaseBtn" class="btn-sm">Step one phase</button>
+          <button id="stepScanBtn" class="btn-sm">Step one scan</button>
+          <button id="resetBtn" class="btn-sm">Reset</button>
+        </div>
+        <div class="ctl">
+          <label for="slowmo"><span class="lbl">Playback</span><span class="val" id="slowVal">200&times; slower</span></label>
+          <input type="range" id="slowmo" min="1" max="600" step="1" value="200">
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Timing budget</h3>
+        <p class="note">The controller must finish all four phases before the deadline. Every time.</p>
+        <div class="ctl">
+          <label for="commsLoad"><span class="lbl">Unsolicited requests</span><span class="val" id="commsVal">0 /s</span></label>
+          <input type="range" id="commsLoad" min="0" max="2000" step="25" value="0">
+        </div>
+        <div class="ctl">
+          <label for="logicX"><span class="lbl">Logic complexity</span><span class="val" id="logicVal">1.0&times;</span></label>
+          <input type="range" id="logicX" min="1" max="6" step="0.1" value="1">
+        </div>
+        <div class="ctl">
+          <label for="deadlineMs"><span class="lbl">Cycle deadline</span><span class="val" id="dlVal">10 ms</span></label>
+          <input type="range" id="deadlineMs" min="4" max="40" step="1" value="10">
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================ FAULT INJECTION =========================== -->
+  <section class="band" style="margin-top:1.4rem">
+    <div class="wrap">
+      <p class="legend kicker">Fault injection</p>
+      <h2>Same three columns, one layer up the stack</h2>
+      <p class="intro">On the loop bench the argument was about a wire. Here it is about a copy of the world and
+        the moment it was taken. Watch the image tables, not the ladder.</p>
+
+      <div class="deck deck-3">
+        <div class="fbox mech">
+          <p class="legend" style="color:var(--amber)">Mechanical</p>
+          <h4>The card or the contact</h4>
+          <p>Hardware between the field and the image, or between the image and the coil.</p>
+          <button class="fbtn" data-fault="stuckon" aria-pressed="false">Input channel stuck on &mdash; LSH_101</button>
+          <button class="fbtn" data-fault="openwire" aria-pressed="false">Open input wire &mdash; START_PB</button>
+          <button class="fbtn" data-fault="welded" aria-pressed="false">Welded output relay &mdash; pump contactor</button>
+        </div>
+        <div class="fbox conf">
+          <p class="legend" style="color:var(--loop)">Configuration</p>
+          <h4>Legal logic, wrong result</h4>
+          <p>Nothing failed. The program or the settings say something the engineer did not mean.</p>
+          <button class="fbtn" data-fault="doublecoil" aria-pressed="false">Double coil &mdash; second PUMP_RUN added</button>
+          <button class="fbtn" data-fault="watchdog" aria-pressed="false">Watchdog raised to 200 ms</button>
+          <button class="fbtn" data-fault="pollstorm" aria-pressed="false">Monitoring agent polling too fast</button>
+        </div>
+        <div class="fbox advr">
+          <p class="legend" style="color:var(--violet)">Adversarial</p>
+          <h4>Between the logic and the coil</h4>
+          <p>Modelled outcomes only. Nothing here emits traffic or demonstrates a technique.</p>
+          <button class="fbtn" data-fault="imgwrite" aria-pressed="false">Write into the output image</button>
+          <button class="fbtn" data-fault="rungmod" aria-pressed="false">Logic download &mdash; interlock removed</button>
+        </div>
+      </div>
+
+      <div style="margin-top:.8rem" class="exbar">
+        <button id="clearFaults">Clear all faults</button>
+        <span class="legend" id="activeFaultLbl">No fault active</span>
+      </div>
+
+      <div class="callout warn">
+        <strong>The one to dwell on.</strong> Turn on the output image write, then look at the ladder. Rung 1
+        still says the pump should be stopped, the logic column still reads 0, and the pump is running. Nothing
+        in the program is wrong and nothing in the program will tell you. The only evidence is the disagreement
+        between two columns of a table that most operator screens never show.
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== EVENT LOG ============================== -->
+  <section class="band">
+    <div class="wrap">
+      <p class="legend kicker">Observability</p>
+      <h2>What the controller would have told you</h2>
+      <p class="intro">Three sources, three clocks. A missed scan raises nothing on its own &mdash; notice how
+        little of what just happened is in here.</p>
+
+      <div class="exbar" style="margin-bottom:.7rem">
+        <button id="skewBtn" aria-pressed="false">Introduce clock skew</button>
+        <button id="clearLog" class="btn-sm">Clear log</button>
+        <span class="legend" id="skewLbl">All sources synchronised to NTP</span>
+      </div>
+
+      <div class="logwrap">
+        <table class="log">
+          <caption class="legend" style="text-align:left;padding:.35rem .45rem">Event log</caption>
+          <thead>
+            <tr><th scope="col">Timestamp</th><th scope="col">Source</th><th scope="col">Tag</th><th scope="col">Event</th></tr>
+          </thead>
+          <tbody id="logBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== EXERCISE =============================== -->
+  <section class="band">
+    <div class="wrap">
+      <p class="legend kicker">Assessment</p>
+      <h2>Classify the fault</h2>
+      <p class="intro">The bench picks one and hides it. Read the image tables, the ladder, and the timing
+        strip, then commit to a column.</p>
+
+      <div class="card">
+        <div class="exbar">
+          <button id="exStart">Draw a hidden fault</button>
+          <span class="legend" id="exState">Not running</span>
+        </div>
+        <div id="exPanel" class="hidden">
+          <div class="classify">
+            <button class="exbtn" data-cat="mech">Mechanical</button>
+            <button class="exbtn" data-cat="conf">Configuration</button>
+            <button class="exbtn" data-cat="advr">Adversarial</button>
+          </div>
+          <div id="exVerdict" class="verdict hidden" role="status" aria-live="polite"></div>
+        </div>
+        <p class="note" style="margin-top:.7rem">Score: <span class="readout" id="exScore">0 / 0</span></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================ TEACHING NOTES ============================ -->
+  <section class="band">
+    <div class="wrap">
+      <p class="legend kicker">For the instructor</p>
+      <h2>Running this in ninety seconds or forty minutes</h2>
+
+      <details class="acc">
+        <summary>The ninety-second version</summary>
+        <div class="body">
+          <div class="prose">
+            <p>Set the pulse width to 3 ms and tap START_PB a few times. Sometimes the pump starts and sometimes
+              nothing happens at all, with no error anywhere. Ask the room what is broken. Then slow the
+              playback down, step one phase at a time, and let them watch the press begin and end entirely
+              inside the logic phase &mdash; a window in which the controller is not looking at the field.
+              Nothing is broken. That is the answer, and it is worse than a fault.</p>
+          </div>
+        </div>
+      </details>
+
+      <details class="acc">
+        <summary>Where this connects to the course</summary>
+        <div class="body">
+          <div class="prose">
+            <p>Lesson 2 argues that determinism makes latency a security property rather than a performance
+              one. This bench makes the mechanism visible: push the request rate up and the communications
+              phase eats the margin until the cycle completes late. There is no crash and no alarm. The
+              controller simply reads an input late and writes an output late, and on a fast process that is a
+              physical event.</p>
+            <p>The output image write is the other half. Lesson 2 says data in use is where consequence lives
+              and where direct controls are unavailable. Here that is literal &mdash; there is no place inside a
+              scan budget to put an integrity check on a coil bit. The protection has to come from
+              reachability instead, which is the argument for zones, conduits, and write authorization rather
+              than for cryptography.</p>
+            <p>Pair it with the loop bench. On OT-SIM 01 the operator's number was wrong. Here the operator's
+              number is right and the plant still does something else.</p>
+          </div>
+        </div>
+      </details>
+
+      <details class="acc">
+        <summary>Discussion questions</summary>
+        <div class="body">
+          <ul class="tight">
+            <li>A pushbutton press shorter than one scan is invisible to the program. Name two ways a control
+              engineer solves this, and say which of them a security review would ever see.</li>
+            <li>The output image write and the welded relay produce an identical field state. What evidence
+              separates them, and how much of it survives a reboot?</li>
+            <li>Raise the watchdog to 200 ms. The missed-deadline counter stops incrementing. Argue that this
+              is or is not a security finding.</li>
+            <li>Double coil is legal, common, and produces a pump that ignores its own start circuit. Who would
+              catch it at your college, and at which point in the change process?</li>
+            <li>A new monitoring tool is proposed for a control segment. What would you ask for before it is
+              deployed, and what would you measure afterwards?</li>
+          </ul>
+        </div>
+      </details>
+
+      <details class="acc">
+        <summary>Scope and safeguards</summary>
+        <div class="body">
+          <div class="prose">
+            <p>This page is a browser-only model with no network connection to any device. The adversarial
+              faults are <strong>simulated outcomes</strong>: a bit is altered inside the model so students can
+              reason about detection. Nothing here emits protocol traffic, addresses a device, or demonstrates
+              a procedure. Phase durations, watchdog behaviour, and the effect of communications load are
+              illustrative &mdash; real scan behaviour depends on vendor architecture, firmware, and I/O
+              configuration, so use this to teach the mechanism rather than to predict a specific controller.</p>
+          </div>
+        </div>
+      </details>
+    </div>
+  </section>
+</main>
+
+<footer class="site-foot">
+  <div class="wrap">
+    <p><strong>OT-SIM 02 &middot; The Scan Cycle and the I/O Image</strong> &mdash; controllers, Purdue Level 1.</p>
+    <p>Built for <span class="program">Teaching Operational Technologies</span> &middot; Brookdale Community College &middot; <span class="year">2026</span></p>
+    <p>Simulation only. No live equipment, no network traffic, defensive scope.</p>
+  </div>
+</footer>
+
+<script>
+/* ============================================================================
+ * TEXT SIZE CONTROL — shared across every file in the suite
+ * Scales the root font size. Deliberately not persisted: the suite stores
+ * nothing in the browser, which is what lets it run on an air-gapped machine
+ * with no student data to look after. The cost is that the setting resets
+ * when you open a different bench.
+ * ========================================================================= */
+(function () {
+  'use strict';
+  var STEPS = [0.9, 1, 1.15, 1.3, 1.5];
+  var DEFAULT = 1;
+  var i = DEFAULT;
+
+  function apply() {
+    document.documentElement.style.setProperty('--fs', String(STEPS[i]));
+    var r = document.getElementById('fsReset');
+    var d = document.getElementById('fsDown');
+    var u = document.getElementById('fsUp');
+    if (r) { r.textContent = Math.round(STEPS[i] * 100) + '%'; }
+    if (d) { d.disabled = (i === 0); }
+    if (u) { u.disabled = (i === STEPS.length - 1); }
+  }
+
+  function wire() {
+    var d = document.getElementById('fsDown');
+    var u = document.getElementById('fsUp');
+    var r = document.getElementById('fsReset');
+    if (!d || !u || !r) { return; }
+    d.addEventListener('click', function () { if (i > 0) { i--; apply(); } });
+    u.addEventListener('click', function () { if (i < STEPS.length - 1) { i++; apply(); } });
+    r.addEventListener('click', function () { i = DEFAULT; apply(); });
+    apply();
+  }
+
+  window.OTSIM_TEXTSIZE = {
+    steps: STEPS,
+    level: function () { return i; },
+    set: function (n) { i = Math.max(0, Math.min(STEPS.length - 1, n)); apply(); }
+  };
+
+  if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', wire); }
+  else { wire(); }
+}());
+
+/* ============================================================================
+ * OT-SIM CORE v1.0
+ * Shared engine for the OT simulator series. Lift this block verbatim into
+ * every module; only the MODEL section below it changes.
+ *
+ *   Engine     fixed 10 ms timestep, decoupled from frame rate
+ *   TagTable   ISA-5.1 style tags with units, range, quality
+ *   Faults     one registry, three categories: mech | conf | advr
+ *   Clock      per-source skew so log correlation can be broken on purpose
+ *   Log        append-only event record, each entry stamped by its source
+ * ========================================================================= */
+var OTSim = (function () {
+  'use strict';
+
+  var DT = 0.01; /* seconds per fixed tick */
+
+  /* -------------------------------- Util -------------------------------- */
+  var Util = {
+    clamp: function (v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); },
+    lerp: function (a, b, t) { return a + (b - a) * t; },
+    invLerp: function (a, b, v) { return (b - a) === 0 ? 0 : (v - a) / (b - a); },
+    fix: function (v, n) {
+      if (!isFinite(v)) { return '\u2014'; }
+      return v.toFixed(n === undefined ? 2 : n);
+    },
+    /* first-order lag; tau in seconds */
+    lag: function (prev, target, tau, dt) {
+      if (tau <= 0) { return target; }
+      var a = dt / (tau + dt);
+      return prev + (target - prev) * a;
+    }
+  };
+
+  /* -------------------------------- Clock ------------------------------- */
+  function Clock() {
+    this.t = 0;                 /* simulated seconds since start */
+    this.skew = { SIM: 0, XMTR: 0, PLC: 0, HMI: 0 };
+    this.epoch = Date.UTC(2026, 8, 15, 2, 14, 0) / 1000; /* fixed wall epoch */
+  }
+  Clock.prototype.step = function (dt) { this.t += dt; };
+  Clock.prototype.stampFor = function (src) {
+    var s = this.epoch + this.t + (this.skew[src] || 0);
+    var d = new Date(s * 1000);
+    function p(n) { return (n < 10 ? '0' : '') + n; }
+    return p(d.getUTCHours()) + ':' + p(d.getUTCMinutes()) + ':' + p(d.getUTCSeconds());
+  };
+  Clock.prototype.setSkew = function (map) {
+    for (var k in map) { if (Object.prototype.hasOwnProperty.call(map, k)) { this.skew[k] = map[k]; } }
+  };
+
+  /* ------------------------------ TagTable ------------------------------ */
+  /* Quality follows the OPC convention students will meet again: GOOD,
+     UNCERTAIN, BAD. Quality is a property of the tag, not of the display. */
+  function TagTable() { this.tags = {}; }
+  TagTable.prototype.define = function (name, meta) {
+    this.tags[name] = {
+      name: name,
+      desc: meta.desc || '',
+      units: meta.units || '',
+      lo: meta.lo === undefined ? 0 : meta.lo,
+      hi: meta.hi === undefined ? 100 : meta.hi,
+      value: meta.value === undefined ? 0 : meta.value,
+      quality: 'GOOD'
+    };
+    return this.tags[name];
+  };
+  TagTable.prototype.set = function (name, value, quality) {
+    var t = this.tags[name];
+    if (!t) { return null; }
+    t.value = value;
+    if (quality) { t.quality = quality; }
+    return t;
+  };
+  TagTable.prototype.get = function (name) { return this.tags[name]; };
+
+  /* ------------------------------- Faults ------------------------------- */
+  /* Every module registers its faults here with the same three categories.
+     Category is what the assessment layer grades against, and it is the
+     single most transferable idea in the whole simulator series. */
+  var CATEGORY = { mech: 'Mechanical', conf: 'Configuration', advr: 'Adversarial' };
+
+  function Faults(log) {
+    this.defs = {};
+    this.active = {};
+    this.log = log;
+  }
+  Faults.prototype.define = function (id, def) {
+    def.id = id;
+    this.defs[id] = def;
+    return def;
+  };
+  Faults.prototype.isActive = function (id) { return !!this.active[id]; };
+  Faults.prototype.set = function (id, on) {
+    var d = this.defs[id];
+    if (!d) { return; }
+    if (on && !this.active[id]) {
+      this.active[id] = { since: 0 };
+      if (this.log) { this.log.add('SIM', d.tag || '\u2014', 'Fault injected: ' + d.label); }
+      if (d.onSet) { d.onSet(); }
+    } else if (!on && this.active[id]) {
+      delete this.active[id];
+      if (this.log) { this.log.add('SIM', d.tag || '\u2014', 'Fault cleared: ' + d.label); }
+      if (d.onClear) { d.onClear(); }
+    }
+  };
+  Faults.prototype.clearAll = function () {
+    var ids = Object.keys(this.active);
+    for (var i = 0; i < ids.length; i++) { this.set(ids[i], false); }
+  };
+  Faults.prototype.activeIds = function () { return Object.keys(this.active); };
+  Faults.prototype.tick = function (dt) {
+    for (var id in this.active) {
+      if (Object.prototype.hasOwnProperty.call(this.active, id)) { this.active[id].since += dt; }
+    }
+  };
+  Faults.prototype.age = function (id) { return this.active[id] ? this.active[id].since : 0; };
+
+  /* --------------------------------- Log -------------------------------- */
+  function Log(clock, limit) {
+    this.clock = clock;
+    this.limit = limit || 200;
+    this.rows = [];
+    this.listeners = [];
+  }
+  Log.prototype.add = function (src, tag, msg) {
+    this.rows.unshift({ ts: this.clock.stampFor(src), src: src, tag: tag, msg: msg });
+    if (this.rows.length > this.limit) { this.rows.pop(); }
+    for (var i = 0; i < this.listeners.length; i++) { this.listeners[i](this.rows); }
+  };
+  Log.prototype.clear = function () {
+    this.rows = [];
+    for (var i = 0; i < this.listeners.length; i++) { this.listeners[i](this.rows); }
+  };
+  Log.prototype.onChange = function (fn) { this.listeners.push(fn); };
+
+  /* -------------------------------- Engine ------------------------------ */
+  /* Fixed timestep with an accumulator. A slow laptop drops frames; it must
+     not change the physics. This is the same reason a PLC has a scan budget,
+     and it is worth saying so out loud when a student asks. */
+  function Engine(clock) {
+    this.clock = clock;
+    this.acc = 0;
+    this.last = 0;
+    this.running = false;
+    this.stepFns = [];
+    this.drawFns = [];
+    this.raf = null;
+  }
+  Engine.prototype.onStep = function (fn) { this.stepFns.push(fn); };
+  Engine.prototype.onDraw = function (fn) { this.drawFns.push(fn); };
+  Engine.prototype.tickOnce = function (dt) {
+    this.clock.step(dt);
+    for (var i = 0; i < this.stepFns.length; i++) { this.stepFns[i](dt); }
+  };
+  Engine.prototype.frame = function (now) {
+    if (!this.running) { return; }
+    if (!this.last) { this.last = now; }
+    var elapsed = (now - this.last) / 1000;
+    this.last = now;
+    if (elapsed > 0.25) { elapsed = 0.25; } /* never spiral after a tab switch */
+    this.acc += elapsed;
+    var guard = 0;
+    while (this.acc >= DT && guard < 200) { this.tickOnce(DT); this.acc -= DT; guard++; }
+    for (var i = 0; i < this.drawFns.length; i++) { this.drawFns[i](); }
+    var self = this;
+    this.raf = window.requestAnimationFrame(function (t) { self.frame(t); });
+  };
+  Engine.prototype.start = function () {
+    if (this.running) { return; }
+    this.running = true;
+    this.last = 0;
+    var self = this;
+    if (typeof window !== 'undefined' && window.requestAnimationFrame) {
+      this.raf = window.requestAnimationFrame(function (t) { self.frame(t); });
+    }
+  };
+  Engine.prototype.stop = function () {
+    this.running = false;
+    if (this.raf && window.cancelAnimationFrame) { window.cancelAnimationFrame(this.raf); }
+  };
+
+  return {
+    DT: DT, Util: Util, CATEGORY: CATEGORY,
+    Clock: Clock, TagTable: TagTable, Faults: Faults, Log: Log, Engine: Engine
+  };
+}());
+/* ========================== END OT-SIM CORE v1.0 ========================== */
+
+/* ============================================================================
+ * MODULE 02 MODEL — PLC scan cycle, I/O image tables, ladder execution
+ * Clearwater transfer pump P-101.
+ * ========================================================================= */
+(function () {
+  'use strict';
+
+  var U = OTSim.Util;
+  var clock = new OTSim.Clock();
+  var log = new OTSim.Log(clock, 140);
+  var faults = new OTSim.Faults(log);
+  var tags = new OTSim.TagTable();
+  var engine = new OTSim.Engine(clock);
+
+  var NS = 'http://www.w3.org/2000/svg';
+
+  var IN = [
+    { a: '%I0.0', tag: 'START_PB', nm: 'Start pushbutton, momentary' },
+    { a: '%I0.1', tag: 'STOP_PB',  nm: 'Stop pushbutton, momentary' },
+    { a: '%I0.2', tag: 'LSH_101',  nm: 'Clearwell high level switch' },
+    { a: '%I0.3', tag: 'LSL_101',  nm: 'Clearwell low level switch' }
+  ];
+  var OUT = [
+    { a: '%Q0.0', tag: 'PUMP_RUN',   nm: 'Transfer pump contactor' },
+    { a: '%Q0.1', tag: 'ALARM_LT',   nm: 'Level alarm lamp' },
+    { a: '%Q0.2', tag: 'VALVE_OPEN', nm: 'Discharge valve solenoid' }
+  ];
+  for (var z = 0; z < IN.length; z++) { tags.define(IN[z].tag, { desc: IN[z].nm, units: 'bit', lo: 0, hi: 1 }); }
+  for (z = 0; z < OUT.length; z++) { tags.define(OUT[z].tag, { desc: OUT[z].nm, units: 'bit', lo: 0, hi: 1 }); }
+
+  var PHASES = ['Read inputs', 'Execute logic', 'Write outputs', 'Service comms'];
+  var PH_CLASS = ['seg-read', 'seg-logic', 'seg-write', 'seg-comms'];
+  var SHORT = ['Read', 'Logic', 'Write', 'Comms'];
+
+  var S = {
+    field:  [0, 0, 0, 0],   /* what the wiring says right now */
+    image:  [0, 0, 0, 0],   /* the copy the logic reads */
+    logicQ: [0, 0, 0],      /* what the rungs computed this scan */
+    imageQ: [0, 0, 0],      /* output image table */
+    fieldQ: [0, 0, 0],      /* what actually reached the coils */
+    held:   [0, 0, 0, 0],   /* maintained button state */
+    pulseEnd: -1, pulseSeen: false, pulseWidth: 3, pulseMissed: 0,
+    phase: 0, phaseT: 0, devT: 0,
+    durations: [0.8, 2.5, 0.7, 0.6],
+    scanTime: 4.6, deadline: 10, watchdog: 10,
+    scans: 0, misses: 0, lateThisScan: false,
+    rungActive: -1, rungCount: 3,
+    running: true, slowmo: 200,
+    commsLoad: 0, logicX: 1,
+    stepPhases: 0,
+    narrow: false,
+    exActive: false, exFault: null, exRight: 0, exTotal: 0
+  };
+
+  /* --------------------------- fault definitions ------------------------- */
+  var F = [
+    { id: 'stuckon',    cat: 'mech', label: 'Input channel stuck on, LSH_101', tag: 'LSH_101' },
+    { id: 'openwire',   cat: 'mech', label: 'Open input wire, START_PB', tag: 'START_PB' },
+    { id: 'welded',     cat: 'mech', label: 'Welded output relay, pump contactor', tag: 'PUMP_RUN' },
+    { id: 'doublecoil', cat: 'conf', label: 'Double coil, second PUMP_RUN rung', tag: 'PUMP_RUN' },
+    { id: 'watchdog',   cat: 'conf', label: 'Watchdog raised to 200 ms', tag: 'CPU' },
+    { id: 'pollstorm',  cat: 'conf', label: 'Monitoring agent polling too fast', tag: 'CPU' },
+    { id: 'imgwrite',   cat: 'advr', label: 'Write into the output image', tag: 'PUMP_RUN' },
+    { id: 'rungmod',    cat: 'advr', label: 'Logic download, interlock removed', tag: 'CPU' }
+  ];
+  for (var i = 0; i < F.length; i++) {
+    (function (d) {
+      faults.define(d.id, {
+        cat: d.cat, label: d.label, tag: d.tag,
+        onSet: function () {
+          if (d.id === 'watchdog') { S.watchdog = 200; }
+          if (d.id === 'pollstorm') { setComms(1400); }
+        },
+        onClear: function () {
+          if (d.id === 'watchdog') { S.watchdog = S.deadline; }
+          if (d.id === 'pollstorm') { setComms(0); }
+        }
+      });
+    }(F[i]));
+  }
+  function catOf(id) { return faults.defs[id] ? faults.defs[id].cat : null; }
+
+  function setComms(v) {
+    S.commsLoad = v;
+    var sl = document.getElementById('commsLoad');
+    if (sl) { sl.value = String(v); }
+    var lb = document.getElementById('commsVal');
+    if (lb) { lb.textContent = v + ' /s'; }
+  }
+
+  /* ------------------------------- timing -------------------------------- */
+  function computeDurations() {
+    var comms = 0.6 + Math.min(S.commsLoad * 0.006, 60);
+    S.durations = [0.8, 2.5 * S.logicX, 0.7, comms];
+    S.scanTime = S.durations[0] + S.durations[1] + S.durations[2] + S.durations[3];
+  }
+
+  /* ------------------------------- the logic ----------------------------- */
+  /* Rungs read the INPUT IMAGE, never the field. Coils write the OUTPUT
+     IMAGE, never the coil. Both of those sentences are the whole module. */
+  function rungCountNow() { return faults.isActive('doublecoil') ? 4 : 3; }
+
+  function executeRung(n) {
+    var I = S.image, Q = S.logicQ;
+    if (n === 0) {
+      /* [ START_PB | PUMP_RUN ] --- /STOP_PB --- /LSH_101 --- ( PUMP_RUN ) */
+      var seal = I[0] || Q[0];
+      var interlock = faults.isActive('rungmod') ? 1 : (I[2] ? 0 : 1);
+      Q[0] = (seal && !I[1] && interlock) ? 1 : 0;
+    } else if (n === 1) {
+      /* [ LSH_101 | LSL_101 ] --- ( ALARM_LT ) */
+      Q[1] = (I[2] || I[3]) ? 1 : 0;
+    } else if (n === 2) {
+      /* PUMP_RUN --- /LSL_101 --- ( VALVE_OPEN ) */
+      Q[2] = (Q[0] && !I[3]) ? 1 : 0;
+    } else if (n === 3) {
+      /* double coil: last write of the scan wins, and it ignores rung 1 */
+      Q[0] = I[3] ? 1 : 0;
+    }
+  }
+
+  function fieldBit(k) {
+    var v = S.held[k];
+    if (k === 0 && S.devT < S.pulseEnd) { v = 1; }
+    if (k === 0 && faults.isActive('openwire')) { v = 0; }
+    if (k === 2 && faults.isActive('stuckon')) { v = 1; }
+    return v ? 1 : 0;
+  }
+
+  /* --------------------------- phase transitions ------------------------- */
+  function enterPhase(p) {
+    S.phase = p; S.phaseT = 0;
+    if (p === 0) {
+      for (var k = 0; k < 4; k++) { S.image[k] = fieldBit(k); }
+      if (S.image[0] === 1 && S.devT < S.pulseEnd) { S.pulseSeen = true; }
+      S.rungActive = -1;
+    } else if (p === 1) {
+      S.rungCount = rungCountNow();
+      S.rungActive = 0;
+    } else if (p === 2) {
+      S.rungActive = -1;
+      /* the logic result becomes the output image */
+      for (var j = 0; j < 3; j++) { S.imageQ[j] = S.logicQ[j]; }
+      /* an unsolicited write lands here, after the logic and before the coil */
+      if (faults.isActive('imgwrite')) { S.imageQ[0] = 1; }
+      var wasRunning = S.fieldQ[0];
+      for (j = 0; j < 3; j++) { S.fieldQ[j] = S.imageQ[j]; }
+      if (faults.isActive('welded')) { S.fieldQ[0] = 1; }
+      if (S.fieldQ[0] !== wasRunning) {
+        log.add('PLC', 'PUMP_RUN', S.fieldQ[0] ? 'Pump contactor energised' : 'Pump contactor de-energised');
+      }
+      for (j = 0; j < 3; j++) { tags.set(OUT[j].tag, S.fieldQ[j]); }
+    } else if (p === 3) {
+      S.rungActive = -1;
+    }
+  }
+
+  function endScan() {
+    S.scans++;
+    if (S.scanTime > S.watchdog) {
+      S.misses++;
+      if (S.misses === 1 || S.misses % 25 === 0) {
+        log.add('PLC', 'CPU', 'Scan overran the ' + U.fix(S.watchdog, 0) + ' ms deadline at ' +
+          U.fix(S.scanTime) + ' ms');
+      }
+    }
+    /* a press that began and ended without ever being sampled */
+    if (S.pulseEnd > 0 && S.devT >= S.pulseEnd && !S.pulseSeen) {
+      S.pulseMissed++;
+      log.add('SIM', 'START_PB', 'A ' + U.fix(S.pulseWidth, 1) +
+        ' ms press was never sampled \u2014 it fell between two reads');
+      S.pulseEnd = -1;
+    }
+    if (S.pulseEnd > 0 && S.devT >= S.pulseEnd) { S.pulseEnd = -1; }
+  }
+
+  function advance(ms) {
+    var guard = 0;
+    while (ms > 0 && guard < 500) {
+      guard++;
+      var remain = S.durations[S.phase] - S.phaseT;
+      if (ms < remain) {
+        S.phaseT += ms; S.devT += ms;
+        if (S.phase === 1) {
+          var frac = S.phaseT / S.durations[1];
+          S.rungActive = Math.min(S.rungCount - 1, Math.floor(frac * S.rungCount));
+          executeRung(S.rungActive);
+        }
+        ms = 0;
+      } else {
+        S.phaseT = S.durations[S.phase]; S.devT += remain; ms -= remain;
+        if (S.phase === 1) { for (var r = 0; r < S.rungCount; r++) { executeRung(r); } }
+        if (S.phase === 3) { endScan(); computeDurations(); enterPhase(0); }
+        else { enterPhase(S.phase + 1); }
+        if (S.stepPhases > 0) {
+          S.stepPhases--;
+          if (S.stepPhases === 0) { S.running = false; setRunBtn(); return; }
+        }
+      }
+    }
+  }
+
+  function stepModel(dt) {
+    faults.tick(dt);
+    if (!S.running) { return; }
+    advance(dt * 1000 / S.slowmo);
+  }
+
+  /* -------------------------------- drawing ------------------------------ */
+  var el = {};
+  function $(id) { if (!el[id]) { el[id] = document.getElementById(id); } return el[id]; }
+
+  var X0 = 60, X1 = 940;
+  function axisMax() { return Math.max(S.deadline * 1.35, S.scanTime * 1.12, 6); }
+  function tx(ms) { return X0 + (ms / axisMax()) * (X1 - X0); }
+
+  function drawScanStrip() {
+    var segs = $('segs'), lbls = $('segLbls'), ticks = $('axisTicks');
+    while (segs.firstChild) { segs.removeChild(segs.firstChild); }
+    while (lbls.firstChild) { lbls.removeChild(lbls.firstChild); }
+    while (ticks.firstChild) { ticks.removeChild(ticks.firstChild); }
+
+    var acc = 0;
+    for (var p = 0; p < 4; p++) {
+      var a = acc, b = acc + S.durations[p];
+      acc = b;
+      var over = a >= S.deadline;
+      var r = document.createElementNS(NS, 'rect');
+      r.setAttribute('x', tx(a)); r.setAttribute('y', 40);
+      r.setAttribute('width', Math.max(1, tx(b) - tx(a))); r.setAttribute('height', 40);
+      r.setAttribute('class', over ? 'over' : PH_CLASS[p]);
+      if (p === S.phase && S.running) { r.setAttribute('stroke-width', '2.5'); }
+      segs.appendChild(r);
+
+      var short = SHORT[p];
+      var need = S.narrow ? (short.length * 17 + 14) : (short.length * 7.2 + 10);
+      if (tx(b) - tx(a) > need) {
+        var t = document.createElementNS(NS, 'text');
+        t.setAttribute('x', (tx(a) + tx(b)) / 2); t.setAttribute('y', 64);
+        t.setAttribute('text-anchor', 'middle'); t.setAttribute('class', 'seg-lbl');
+        t.setAttribute('font-size', '11');
+        t.textContent = short;
+        lbls.appendChild(t);
+      }
+    }
+
+    var mx = axisMax();
+    var stepv = mx > 40 ? 20 : (mx > 18 ? 5 : (S.narrow ? 4 : 2));
+    for (var v = 0; v <= mx; v += stepv) {
+      var ln = document.createElementNS(NS, 'line');
+      ln.setAttribute('x1', tx(v)); ln.setAttribute('y1', 96);
+      ln.setAttribute('x2', tx(v)); ln.setAttribute('y2', 102);
+      ln.setAttribute('class', 'axis'); ticks.appendChild(ln);
+      var tt = document.createElementNS(NS, 'text');
+      tt.setAttribute('x', tx(v)); tt.setAttribute('y', S.narrow ? 126 : 116);
+      tt.setAttribute('text-anchor', 'middle'); tt.setAttribute('class', 'axis-txt');
+      tt.setAttribute('font-size', '11');
+      tt.textContent = String(v); ticks.appendChild(tt);
+    }
+
+    var dx = tx(S.deadline);
+    $('deadline').setAttribute('x1', dx); $('deadline').setAttribute('x2', dx);
+    $('deadlineLbl').setAttribute('x', Math.min(dx, X1 - (S.narrow ? 90 : 40)));
+    $('deadlineLbl').setAttribute('y', S.narrow ? 22 : 20);
+
+    var done = 0;
+    for (var q = 0; q < S.phase; q++) { done += S.durations[q]; }
+    var px = tx(done + S.phaseT);
+    $('playhead').setAttribute('x1', px); $('playhead').setAttribute('x2', px);
+    $('playTip').setAttribute('points', (px) + ',26 ' + (px - 6) + ',16 ' + (px + 6) + ',16');
+    $('scanCaption').setAttribute('x', X0);
+    $('scanCaption').setAttribute('y', S.narrow ? 152 : 136);
+    $('scanCaption').textContent = S.narrow
+      ? ('Scan ' + S.scans + ' \u00b7 ' + U.fix(done + S.phaseT) + '/' + U.fix(S.scanTime) + ' ms')
+      : ('Scan ' + S.scans + ' \u00b7 ' + U.fix(done + S.phaseT) + ' of ' + U.fix(S.scanTime) +
+         ' ms \u00b7 ' + PHASES[S.phase]);
+  }
+
+  /* ------------------------------- ladder -------------------------------- */
+  function mk(tag, attrs, cls) {
+    var n = document.createElementNS(NS, tag);
+    for (var k in attrs) { if (Object.prototype.hasOwnProperty.call(attrs, k)) { n.setAttribute(k, attrs[k]); } }
+    if (cls) { n.setAttribute('class', cls); }
+    return n;
+  }
+  function contact(g, x, y, nc, label, hot) {
+    var c = hot ? ' hot' : '';
+    g.appendChild(mk('line', { x1: x - 7, y1: y - 11, x2: x - 7, y2: y + 11, 'stroke-width': 2 }, 'elem' + c));
+    g.appendChild(mk('line', { x1: x + 7, y1: y - 11, x2: x + 7, y2: y + 11, 'stroke-width': 2 }, 'elem' + c));
+    if (nc) { g.appendChild(mk('line', { x1: x - 10, y1: y + 11, x2: x + 10, y2: y - 11, 'stroke-width': 2 }, 'elem' + c)); }
+    var t = mk('text', { x: x, y: y - 18, 'text-anchor': 'middle', 'font-size': 11 }, 'etag' + c);
+    t.textContent = label; g.appendChild(t);
+  }
+  function coil(g, x, y, label, hot) {
+    var c = hot ? ' hot' : '';
+    g.appendChild(mk('path', { d: 'M' + (x - 9) + ' ' + (y - 11) + ' A 13 13 0 0 0 ' + (x - 9) + ' ' + (y + 11), 'stroke-width': 2 }, 'coil' + c));
+    g.appendChild(mk('path', { d: 'M' + (x + 9) + ' ' + (y - 11) + ' A 13 13 0 0 1 ' + (x + 9) + ' ' + (y + 11), 'stroke-width': 2 }, 'coil' + c));
+    var t = mk('text', { x: x, y: y - 18, 'text-anchor': 'middle', 'font-size': 11 }, 'etag' + c);
+    t.textContent = label; g.appendChild(t);
+  }
+  function wire(g, x1, y1, x2, y2, hot) {
+    g.appendChild(mk('line', { x1: x1, y1: y1, x2: x2, y2: y2, 'stroke-width': 2 }, 'wire' + (hot ? ' hot' : '')));
+  }
+
+  function drawLadder() {
+    var g = $('ladderG');
+    while (g.firstChild) { g.removeChild(g.firstChild); }
+    var I = S.image, Q = S.logicQ;
+    var n = rungCountNow();
+    var rowH = 92, top = 42, RL = 40, RR = 580;
+    var height = top + (n - 1) * rowH + 64;
+    $('ladderSvg').setAttribute('viewBox', '0 0 620 ' + height);
+
+    g.appendChild(mk('line', { x1: RL, y1: 16, x2: RL, y2: height - 16, 'stroke-width': 3 }, 'rail'));
+    g.appendChild(mk('line', { x1: RR, y1: 16, x2: RR, y2: height - 16, 'stroke-width': 3 }, 'rail'));
+
+    for (var r = 0; r < n; r++) {
+      var y = top + r * rowH;
+      var box = mk('rect', { x: RL + 4, y: y - 34, width: RR - RL - 8, height: rowH - 18, rx: 2 },
+        'rungbox' + (S.rungActive === r ? ' active' : ''));
+      g.insertBefore(box, g.firstChild);
+      var num = mk('text', { x: RL + 10, y: y + 24, 'font-size': 10 }, 'rnum');
+      num.textContent = 'RUNG ' + (r + 1); g.appendChild(num);
+
+      if (r === 0) {
+        var seal = (I[0] || Q[0]) ? 1 : 0;
+        var interlockOpen = faults.isActive('rungmod');
+        var pass2 = !I[1];
+        var pass3 = interlockOpen ? true : !I[2];
+        wire(g, RL, y, 113, y, false);
+        contact(g, 120, y, false, 'START_PB', I[0] === 1);
+        /* parallel seal-in branch */
+        wire(g, 113, y, 113, y + 26, false);
+        wire(g, 113, y + 26, 167, y + 26, Q[0] === 1);
+        wire(g, 167, y + 26, 167, y, Q[0] === 1);
+        var sb = mk('g', {}); g.appendChild(sb);
+        contact(sb, 140, y + 26, false, '', Q[0] === 1);
+        var st = mk('text', { x: 140, y: y + 46, 'text-anchor': 'middle', 'font-size': 10 },
+          'etag' + (Q[0] ? ' hot' : ''));
+        st.textContent = 'PUMP_RUN'; g.appendChild(st);
+        wire(g, 127, y, 233, y, seal === 1);
+        contact(g, 240, y, true, 'STOP_PB', pass2);
+        wire(g, 247, y, 353, y, (seal && pass2) ? 1 : 0);
+        if (interlockOpen) {
+          var bd = mk('text', { x: 360, y: y + 4, 'text-anchor': 'middle', 'font-size': 11 }, 'badge');
+          bd.textContent = '\u2014 removed \u2014'; g.appendChild(bd);
+          wire(g, 353, y, 460, y, (seal && pass2) ? 1 : 0);
+        } else {
+          contact(g, 360, y, true, 'LSH_101', pass3);
+          wire(g, 367, y, 460, y, (seal && pass2 && pass3) ? 1 : 0);
+        }
+        coil(g, 470, y, 'PUMP_RUN', Q[0] === 1);
+        wire(g, 483, y, RR, y, Q[0] === 1);
+      } else if (r === 1) {
+        wire(g, RL, y, 113, y, false);
+        contact(g, 120, y, false, 'LSH_101', I[2] === 1);
+        wire(g, 113, y, 113, y + 26, false);
+        wire(g, 113, y + 26, 167, y + 26, I[3] === 1);
+        wire(g, 167, y + 26, 167, y, I[3] === 1);
+        var b2 = mk('g', {}); g.appendChild(b2);
+        contact(b2, 140, y + 26, false, '', I[3] === 1);
+        var t2 = mk('text', { x: 140, y: y + 46, 'text-anchor': 'middle', 'font-size': 10 },
+          'etag' + (I[3] ? ' hot' : ''));
+        t2.textContent = 'LSL_101'; g.appendChild(t2);
+        wire(g, 127, y, 460, y, (I[2] || I[3]) ? 1 : 0);
+        coil(g, 470, y, 'ALARM_LT', Q[1] === 1);
+        wire(g, 483, y, RR, y, Q[1] === 1);
+      } else if (r === 2) {
+        wire(g, RL, y, 113, y, false);
+        contact(g, 120, y, false, 'PUMP_RUN', Q[0] === 1);
+        wire(g, 127, y, 233, y, Q[0] === 1);
+        contact(g, 240, y, true, 'LSL_101', !I[3]);
+        wire(g, 247, y, 460, y, (Q[0] && !I[3]) ? 1 : 0);
+        coil(g, 470, y, 'VALVE_OPEN', Q[2] === 1);
+        wire(g, 483, y, RR, y, Q[2] === 1);
+      } else if (r === 3) {
+        wire(g, RL, y, 113, y, false);
+        contact(g, 120, y, false, 'LSL_101', I[3] === 1);
+        wire(g, 127, y, 460, y, I[3] === 1);
+        coil(g, 470, y, 'PUMP_RUN', I[3] === 1);
+        wire(g, 483, y, RR, y, I[3] === 1);
+        var wb = mk('text', { x: 300, y: y + 30, 'text-anchor': 'middle', 'font-size': 11 }, 'badge');
+        wb.textContent = 'second coil for %Q0.0 \u2014 this rung wins'; g.appendChild(wb);
+      }
+    }
+  }
+
+  /* ------------------------------ bit tables ----------------------------- */
+  function bitCell(v, cls, diverged) {
+    var td = document.createElement('td');
+    td.className = 'b ' + cls + ' ' + (v ? 'one' : 'zero');
+    td.textContent = v ? '1' : '0';
+    if (diverged) { td.classList.add(cls); }
+    return td;
+  }
+  function drawTables() {
+    var ib = $('inBody');
+    while (ib.firstChild) { ib.removeChild(ib.firstChild); }
+    for (var k = 0; k < IN.length; k++) {
+      var f = fieldBit(k), m = S.image[k];
+      var tr = document.createElement('tr');
+      if (f !== m) { tr.className = 'diverged'; }
+      var a = document.createElement('td'); a.textContent = IN[k].a; tr.appendChild(a);
+      tr.appendChild(bitCell(f, 'fld', f !== m));
+      tr.appendChild(bitCell(m, 'img', f !== m));
+      var nm = document.createElement('td'); nm.className = 'nm'; nm.textContent = IN[k].tag;
+      tr.appendChild(nm);
+      ib.appendChild(tr);
+    }
+
+    var ob = $('outBody');
+    while (ob.firstChild) { ob.removeChild(ob.firstChild); }
+    for (k = 0; k < OUT.length; k++) {
+      var lq = S.logicQ[k], iq = S.imageQ[k], fq = S.fieldQ[k];
+      var tr2 = document.createElement('tr');
+      if (lq !== fq) { tr2.className = 'diverged'; }
+      var a2 = document.createElement('td'); a2.textContent = OUT[k].a; tr2.appendChild(a2);
+      tr2.appendChild(bitCell(lq, 'lgc', false));
+      tr2.appendChild(bitCell(iq, 'img', lq !== iq));
+      tr2.appendChild(bitCell(fq, 'fld', lq !== fq));
+      ob.appendChild(tr2);
+    }
+  }
+
+  /* -------------------------------- render ------------------------------- */
+  function draw() {
+    drawScanStrip();
+    drawLadder();
+    drawTables();
+
+    var chips = document.querySelectorAll('.phase-chip');
+    for (var c = 0; c < chips.length; c++) {
+      chips[c].className = 'phase-chip' + (Number(chips[c].getAttribute('data-ph')) === S.phase ? ' on' : '');
+    }
+
+    var late = S.scanTime > S.watchdog;
+    var dp = $('detPill');
+    dp.className = 'pill ' + (late ? 'q-bad' : 'q-good');
+    dp.textContent = late ? 'Deadline missed' : 'Deterministic';
+
+    $('mScan').textContent = U.fix(S.scanTime) + ' ms';
+    var margin = S.watchdog - S.scanTime;
+    $('mMargin').textContent = (margin >= 0 ? '' : '\u2212') + U.fix(Math.abs(margin)) + ' ms';
+    $('mMargin').parentNode.className = 'metric ' + (margin < 0 ? 'bad' : 'good');
+    $('mScans').textContent = String(S.scans);
+    $('mMiss').textContent = String(S.misses);
+    $('mMiss').parentNode.className = 'metric ' + (S.misses > 0 ? 'bad' : '');
+
+    var looking = S.phase === 0;
+    var bn = $('blindNote');
+    bn.className = 'blind' + (looking ? ' looking' : '');
+    bn.textContent = looking ? 'Sampling the field now' : 'Not looking at the field right now';
+
+    $('rungLbl').textContent = S.rungActive >= 0 ? ('Rung ' + (S.rungActive + 1) + ' of ' + rungCountNow())
+                                                 : ('Rung \u2014 \u00b7 ' + PHASES[S.phase]);
+    $('pumpState').textContent = S.fieldQ[0] ? 'RUNNING' : 'STOPPED';
+    $('pumpState').style.color = S.fieldQ[0] ? 'var(--safe)' : 'var(--ink-3)';
+
+    var pn = $('pulseNote');
+    pn.textContent = S.pulseMissed > 0
+      ? (S.pulseMissed + ' press' + (S.pulseMissed === 1 ? '' : 'es') + ' never reached the logic.')
+      : 'Presses shorter than one scan can land entirely between two reads.';
+
+    var btns = document.querySelectorAll('.io-btn');
+    for (var b = 0; b < btns.length; b++) {
+      var idx = Number(btns[b].getAttribute('data-in'));
+      var sp = btns[b].querySelector('.st');
+      if (sp) { sp.textContent = String(fieldBit(idx)); }
+    }
+  }
+
+  log.onChange(function (rows) {
+    var body = $('logBody');
+    if (!body) { return; }
+    while (body.firstChild) { body.removeChild(body.firstChild); }
+    var n = Math.min(rows.length, 60);
+    for (var r = 0; r < n; r++) {
+      var row = rows[r];
+      var tr = document.createElement('tr');
+      var td1 = document.createElement('td'); td1.textContent = row.ts;
+      if (clock.skew[row.src]) { td1.className = 'skewed'; }
+      var td2 = document.createElement('td'); td2.className = 'src src-' + row.src; td2.textContent = row.src;
+      var td3 = document.createElement('td'); td3.textContent = row.tag;
+      var td4 = document.createElement('td'); td4.className = 'msg'; td4.textContent = row.msg;
+      tr.appendChild(td1); tr.appendChild(td2); tr.appendChild(td3); tr.appendChild(td4);
+      body.appendChild(tr);
+    }
+  });
+
+  /* -------------------------------- wiring ------------------------------- */
+  function setRunBtn() {
+    var b = $('runBtn');
+    b.setAttribute('aria-pressed', S.running ? 'true' : 'false');
+    b.textContent = S.running ? 'Pause' : 'Run';
+    $('modeLbl').textContent = S.running ? 'Running' : 'Paused';
+  }
+
+  function refreshFaultButtons() {
+    var btns = document.querySelectorAll('.fbtn');
+    for (var b = 0; b < btns.length; b++) {
+      var id = btns[b].getAttribute('data-fault');
+      btns[b].setAttribute('aria-pressed', faults.isActive(id) ? 'true' : 'false');
+    }
+    var ids = faults.activeIds();
+    var lbl = $('activeFaultLbl');
+    if (S.exActive) { lbl.textContent = 'Exercise running \u2014 fault hidden'; }
+    else if (!ids.length) { lbl.textContent = 'No fault active'; }
+    else {
+      var names = [];
+      for (var q = 0; q < ids.length; q++) { names.push(faults.defs[ids[q]].label); }
+      lbl.textContent = 'Active: ' + names.join('; ');
+    }
+  }
+
+  function applyViewport() {
+    var narrow = (typeof window !== 'undefined' && window.innerWidth < 700);
+    if (narrow === S.narrow) { return; }
+    S.narrow = narrow;
+    $('scanSvg').setAttribute('viewBox', narrow ? '40 4 910 158' : '0 0 1000 172');
+  }
+
+  function init() {
+    var tb = $('themeBtn');
+    tb.addEventListener('click', function () {
+      var on = tb.getAttribute('aria-pressed') === 'true';
+      document.documentElement.setAttribute('data-theme', on ? 'light' : 'dark');
+      tb.setAttribute('aria-pressed', on ? 'false' : 'true');
+      tb.textContent = on ? 'Dark' : 'Light';
+    });
+
+    /* field inputs */
+    var ib = document.querySelectorAll('.io-btn');
+    for (var b = 0; b < ib.length; b++) {
+      ib[b].addEventListener('click', function () {
+        var k = Number(this.getAttribute('data-in'));
+        S.held[k] = S.held[k] ? 0 : 1;
+        this.setAttribute('aria-pressed', S.held[k] ? 'true' : 'false');
+        log.add('SIM', IN[k].tag, 'Field contact ' + (S.held[k] ? 'closed' : 'opened'));
+      });
+    }
+
+    var pm = $('pulseMs');
+    pm.addEventListener('input', function () {
+      S.pulseWidth = parseFloat(pm.value);
+      $('pulseVal').textContent = U.fix(S.pulseWidth, 1) + ' ms';
+    });
+    $('pulseBtn').addEventListener('click', function () {
+      S.pulseEnd = S.devT + S.pulseWidth;
+      S.pulseSeen = false;
+      log.add('SIM', 'START_PB', 'Momentary press, ' + U.fix(S.pulseWidth, 1) + ' ms wide');
+    });
+
+    /* execution */
+    $('runBtn').addEventListener('click', function () { S.running = !S.running; S.stepPhases = 0; setRunBtn(); });
+    $('stepPhaseBtn').addEventListener('click', function () {
+      S.stepPhases = 1; S.running = true; setRunBtn();
+    });
+    $('stepScanBtn').addEventListener('click', function () {
+      S.stepPhases = 4 - S.phase; S.running = true; setRunBtn();
+    });
+    $('resetBtn').addEventListener('click', function () {
+      faults.clearAll();
+      S.field = [0, 0, 0, 0]; S.image = [0, 0, 0, 0]; S.held = [0, 0, 0, 0];
+      S.logicQ = [0, 0, 0]; S.imageQ = [0, 0, 0]; S.fieldQ = [0, 0, 0];
+      S.phase = 0; S.phaseT = 0; S.devT = 0; S.scans = 0; S.misses = 0;
+      S.pulseEnd = -1; S.pulseMissed = 0; S.logicX = 1; S.deadline = 10; S.watchdog = 10;
+      S.running = true; S.exActive = false; S.exFault = null;
+      setComms(0);
+      $('logicX').value = '1'; $('logicVal').textContent = '1.0\u00d7';
+      $('deadlineMs').value = '10'; $('dlVal').textContent = '10 ms';
+      $('exPanel').className = 'hidden'; $('exState').textContent = 'Not running';
+      var bb = document.querySelectorAll('.io-btn');
+      for (var q = 0; q < bb.length; q++) { bb[q].setAttribute('aria-pressed', 'false'); }
+      computeDurations(); setRunBtn(); refreshFaultButtons();
+      log.add('SIM', 'CPU', 'Controller reset, all image tables cleared');
+    });
+
+    var sm = $('slowmo');
+    sm.addEventListener('input', function () {
+      S.slowmo = parseFloat(sm.value);
+      $('slowVal').textContent = S.slowmo <= 1 ? 'real time' : (S.slowmo + '\u00d7 slower');
+    });
+
+    var cl = $('commsLoad');
+    cl.addEventListener('input', function () {
+      setComms(parseFloat(cl.value)); computeDurations();
+    });
+    var lx = $('logicX');
+    lx.addEventListener('input', function () {
+      S.logicX = parseFloat(lx.value);
+      $('logicVal').textContent = U.fix(S.logicX, 1) + '\u00d7';
+      computeDurations();
+    });
+    var dl = $('deadlineMs');
+    dl.addEventListener('input', function () {
+      S.deadline = parseFloat(dl.value);
+      if (!faults.isActive('watchdog')) { S.watchdog = S.deadline; }
+      $('dlVal').textContent = U.fix(S.deadline, 0) + ' ms';
+    });
+
+    /* faults */
+    var fb = document.querySelectorAll('.fbtn');
+    for (b = 0; b < fb.length; b++) {
+      fb[b].addEventListener('click', function () {
+        var id = this.getAttribute('data-fault');
+        faults.set(id, !faults.isActive(id));
+        computeDurations(); refreshFaultButtons();
+      });
+    }
+    $('clearFaults').addEventListener('click', function () {
+      faults.clearAll(); S.exActive = false; S.exFault = null;
+      $('exState').textContent = 'Not running'; $('exPanel').className = 'hidden';
+      computeDurations(); refreshFaultButtons();
+    });
+
+    /* clock skew */
+    $('skewBtn').addEventListener('click', function () {
+      var on = this.getAttribute('aria-pressed') === 'true';
+      if (on) {
+        clock.setSkew({ XMTR: 0, PLC: 0, HMI: 0 });
+        $('skewLbl').textContent = 'All sources synchronised to NTP';
+      } else {
+        clock.setSkew({ XMTR: -8, PLC: 47, HMI: -12 });
+        $('skewLbl').textContent = 'XMTR \u22128 s \u00b7 PLC +47 s \u00b7 HMI \u221212 s';
+      }
+      this.setAttribute('aria-pressed', on ? 'false' : 'true');
+      log.add('SIM', 'CPU', on ? 'Clock skew removed' : 'Clock skew introduced across three sources');
+    });
+    $('clearLog').addEventListener('click', function () { log.clear(); });
+
+    /* exercise */
+    $('exStart').addEventListener('click', function () {
+      faults.clearAll();
+      var pick = F[Math.floor(Math.random() * F.length)];
+      S.exFault = pick.id; S.exActive = true;
+      faults.set(pick.id, true);
+      computeDurations();
+      $('exPanel').className = '';
+      $('exVerdict').className = 'verdict hidden';
+      $('exState').textContent = 'A fault is active. Diagnose it.';
+      refreshFaultButtons();
+    });
+    var eb = document.querySelectorAll('.exbtn');
+    for (var e = 0; e < eb.length; e++) {
+      eb[e].addEventListener('click', function () {
+        if (!S.exActive) { return; }
+        var guess = this.getAttribute('data-cat');
+        var truth = catOf(S.exFault);
+        var okk = guess === truth;
+        S.exTotal++; if (okk) { S.exRight++; }
+        var v = $('exVerdict');
+        v.className = 'verdict ' + (okk ? 'right' : 'wrong');
+        v.textContent = (okk ? 'Correct. ' : 'Not quite. ') + 'The injected fault was ' +
+          faults.defs[S.exFault].label.toLowerCase() + ' \u2014 ' + OTSim.CATEGORY[truth].toLowerCase() + '.';
+        $('exScore').textContent = S.exRight + ' / ' + S.exTotal;
+        S.exActive = false;
+        $('exState').textContent = 'Answered. Draw another.';
+        refreshFaultButtons();
+      });
+    }
+
+    applyViewport();
+    window.addEventListener('resize', applyViewport);
+    computeDurations();
+    enterPhase(0);
+    setRunBtn();
+    refreshFaultButtons();
+    log.add('SIM', 'CPU', 'Controller in RUN. Scan ' + U.fix(S.scanTime) + ' ms, deadline 10 ms.');
+
+    engine.onStep(stepModel);
+    engine.onDraw(draw);
+    draw();
+    engine.start();
+  }
+
+  window.OTSIM_M02 = {
+    state: S, faults: faults, tags: tags, engine: engine, log: log,
+    advance: advance,
+    step: function (n) { for (var k = 0; k < (n || 1); k++) { engine.tickOnce(OTSim.DT); } draw(); }
+  };
+
+  if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', init); }
+  else { init(); }
+}());
+</script>
+</body>
+</html>

@@ -1,0 +1,1635 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OT-SIM 01 · The 4&ndash;20 mA Loop Bench | Teaching Operational Technologies</title>
+<meta name="description" content="A browser-only instrumentation bench for OT security courses. Configure a level transmitter, watch the current loop carry the signal, then break it three ways — mechanical, configuration, adversarial — and see why live zero lets a wire report its own failure and a 0-10 V sensor cannot.">
+<style>
+/* ============================================================================
+   OT-SIM DESIGN TOKENS v1.0
+   Panel instrumentation palette. Light = cabinet door open under shop lights.
+   Dark  = same cabinet at 3 a.m. with only the transmitter LCD lit.
+   ========================================================================= */
+:root {
+  color-scheme: light dark;
+  --fs: 1;
+
+  --panel:      #E7EAEC;
+  --panel-deep: #D8DDE0;
+  --card:       #FCFDFD;
+  --ink:        #12191F;
+  --ink-2:      #46545F;
+  --ink-3:      #57636B;
+  --rule:       #C2C9CE;
+  --rule-soft:  #DDE2E5;
+
+  --loop:       #0E5C8A;   /* instrument blue — the signal itself */
+  --live:       #007FA3;   /* energized cyan — current in motion */
+  --amber:      #92590A;   /* caution / out of spec */
+  --fault:      #A3201A;   /* fault band */
+  --safe:       #1B6644;   /* in tolerance */
+  --violet:     #5B3E8E;   /* adversarial */
+
+  --loop-wash:  #E4EFF5;
+  --amber-wash: #F6EEDD;
+  --fault-wash: #F7E4E2;
+  --safe-wash:  #E2F0E9;
+  --violet-wash:#EDE7F5;
+
+  --shadow: 0 1px 2px rgba(18,25,31,.10), 0 6px 18px rgba(18,25,31,.06);
+  --radius: 3px;
+
+  --sans: "IBM Plex Sans", ui-sans-serif, system-ui, "Segoe UI", Helvetica, Arial, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", "Cascadia Mono", Consolas, "Liberation Mono", monospace;
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+
+  --step-0: clamp(.94rem, .90rem + .18vw, 1.02rem);
+  --step-1: clamp(1.06rem, 1.00rem + .30vw, 1.20rem);
+  --step-2: clamp(1.30rem, 1.15rem + .70vw, 1.70rem);
+  --step-3: clamp(1.70rem, 1.35rem + 1.6vw, 2.60rem);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --panel:      #0D1317;
+    --panel-deep: #080C0F;
+    --card:       #151E24;
+    --ink:        #E7EDF1;
+    --ink-2:      #A8B6C0;
+    --ink-3:      #7C8B96;
+    --rule:       #2B3941;
+    --rule-soft:  #202C33;
+
+    --loop:       #5FB6E0;
+    --live:       #2FD3F5;
+    --amber:      #E0A63C;
+    --fault:      #F0736A;
+    --safe:       #59C596;
+    --violet:     #B394E8;
+
+    --loop-wash:  #122C39;
+    --amber-wash: #33280F;
+    --fault-wash: #351A18;
+    --safe-wash:  #122E24;
+    --violet-wash:#241D38;
+
+    --shadow: 0 1px 2px rgba(0,0,0,.5), 0 8px 24px rgba(0,0,0,.35);
+  }
+}
+html[data-theme="dark"] {
+  --panel:#0D1317; --panel-deep:#080C0F; --card:#151E24;
+  --ink:#E7EDF1; --ink-2:#A8B6C0; --ink-3:#7C8B96;
+  --rule:#2B3941; --rule-soft:#202C33;
+  --loop:#5FB6E0; --live:#2FD3F5; --amber:#E0A63C; --fault:#F0736A; --safe:#59C596; --violet:#B394E8;
+  --loop-wash:#122C39; --amber-wash:#33280F; --fault-wash:#351A18; --safe-wash:#122E24; --violet-wash:#241D38;
+  --shadow: 0 1px 2px rgba(0,0,0,.5), 0 8px 24px rgba(0,0,0,.35);
+}
+html[data-theme="light"] {
+  --panel:#E7EAEC; --panel-deep:#D8DDE0; --card:#FCFDFD;
+  --ink:#12191F; --ink-2:#46545F; --ink-3:#57636B;
+  --rule:#C2C9CE; --rule-soft:#DDE2E5;
+  --loop:#0E5C8A; --live:#007FA3; --amber:#92590A; --fault:#A3201A; --safe:#1B6644; --violet:#5B3E8E;
+  --loop-wash:#E4EFF5; --amber-wash:#F6EEDD; --fault-wash:#F7E4E2; --safe-wash:#E2F0E9; --violet-wash:#EDE7F5;
+  --shadow: 0 1px 2px rgba(18,25,31,.10), 0 6px 18px rgba(18,25,31,.06);
+}
+
+*,*::before,*::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; font-size: calc(100% * var(--fs, 1)); }
+body {
+  margin: 0;
+  background: var(--panel);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: var(--step-0);
+  line-height: 1.55;
+}
+
+.skip-link {
+  position: absolute; left: -9999px; top: 0; z-index: 100;
+  background: var(--ink); color: var(--panel);
+  padding: .7rem 1rem; font-weight: 600;
+}
+.skip-link:focus { left: .5rem; top: .5rem; }
+
+:focus-visible {
+  outline: 2px solid var(--live);
+  outline-offset: 2px;
+}
+
+.wrap { max-width: 1180px; margin: 0 auto; padding: 0 clamp(.85rem, 3vw, 2rem); }
+
+/* ---- silkscreen legend: the uppercase micro-label stamped on real panels --- */
+.legend {
+  font-family: var(--mono);
+  font-size: .66rem;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  font-weight: 600;
+}
+
+/* --------------------------------- header -------------------------------- */
+.site-head {
+  border-bottom: 1px solid var(--rule);
+  background: var(--card);
+}
+.site-head .bar {
+  display: flex; align-items: center; gap: 1rem;
+  padding: .7rem 0; flex-wrap: wrap;
+}
+.brand {
+  display: flex; align-items: baseline; gap: .6rem;
+  /* at large text sizes the title has to be allowed to wrap, or it pushes the
+     whole header wider than the viewport */
+  flex-wrap: wrap; min-width: 0;
+}
+.brand .nm, .brand .sub { min-width: 0; overflow-wrap: anywhere; }
+.brand .sig {
+  font-family: var(--mono); font-weight: 700; font-size: .8rem;
+  letter-spacing: .1em;
+  color: var(--card); background: var(--loop);
+  padding: .2rem .45rem; border-radius: 2px;
+}
+.brand .nm { font-weight: 600; font-size: .9rem; }
+.brand .sub { color: var(--ink-3); font-size: .78rem; }
+.head-spacer { margin-left: auto; }
+
+button {
+  font: inherit; cursor: pointer;
+  color: var(--ink); background: var(--card);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  min-height: 44px; padding: .45rem .8rem;
+}
+button:hover { border-color: var(--loop); }
+button[aria-pressed="true"] { background: var(--loop); color: var(--card); border-color: var(--loop); }
+
+.btn-sm { min-height: 44px; padding: .35rem .7rem; font-size: .82rem; }
+
+/* ---------------------------------- hero --------------------------------- */
+.hero { padding: clamp(1.6rem,4vw,2.8rem) 0 1.2rem; }
+.hero h1 {
+  font-size: var(--step-3);
+  line-height: 1.02;
+  letter-spacing: -.025em;
+  font-weight: 700;
+  margin: .5rem 0 .6rem;
+  max-width: 22ch;
+}
+.hero h1 .thin { font-weight: 300; color: var(--ink-2); }
+.hero .lede {
+  font-family: var(--serif);
+  font-size: var(--step-1);
+  line-height: 1.5;
+  max-width: 62ch;
+  color: var(--ink-2);
+  margin: 0;
+}
+
+/* ============================ SIGNATURE: LOOP RAIL ======================== */
+.rail-block {
+  background: var(--card);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  margin: 1.4rem 0;
+  overflow: hidden;
+}
+.rail-head {
+  display: flex; align-items: center; gap: .8rem; flex-wrap: wrap;
+  padding: .6rem .9rem;
+  border-bottom: 1px solid var(--rule-soft);
+  background: var(--panel-deep);
+}
+.rail-head .spacer { margin-left: auto; }
+.rail-svg { display: block; width: 100%; height: auto; }
+
+/* --------------------------- readouts / gauges --------------------------- */
+.readout {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.big-num { font-size: clamp(1.8rem, 1.2rem + 2.4vw, 2.9rem); line-height: 1; letter-spacing: -.02em; }
+.unit { font-size: .55em; font-weight: 500; color: var(--ink-3); margin-left: .25em; }
+
+.grid { display: grid; gap: 1rem; }
+@media (min-width: 760px) {
+  .grid-3 { grid-template-columns: repeat(3, 1fr); }
+  .grid-2 { grid-template-columns: repeat(2, 1fr); }
+  .grid-25 { grid-template-columns: 1.1fr .9fr; }
+}
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  padding: .9rem;
+  /* grid and flex children default to min-width:auto, which lets wide
+     content push the whole page sideways instead of scrolling inside. */
+  min-width: 0;
+}
+.card > h3 {
+  margin: 0 0 .1rem;
+  font-size: .95rem; font-weight: 650;
+  display: flex; align-items: center; gap: .5rem;
+}
+.card .tagname {
+  font-family: var(--mono); font-size: .72rem; font-weight: 600;
+  letter-spacing: .06em;
+  color: var(--loop); background: var(--loop-wash);
+  border: 1px solid var(--loop); border-radius: 2px;
+  padding: .05rem .3rem;
+}
+.card .note { color: var(--ink-3); font-size: .78rem; margin: .15rem 0 .7rem; }
+
+/* quality pill */
+.pill {
+  display: inline-flex; align-items: center; gap: .35rem;
+  font-family: var(--mono); font-size: .68rem; font-weight: 700;
+  letter-spacing: .1em; text-transform: uppercase;
+  padding: .18rem .45rem; border-radius: 2px;
+  border: 1px solid currentColor;
+}
+.q-good { color: var(--safe);  background: var(--safe-wash); }
+.q-unc  { color: var(--amber); background: var(--amber-wash); }
+.q-bad  { color: var(--fault); background: var(--fault-wash); }
+.pill::before { content: "\25CF"; font-size: .8em; }
+
+/* ------------------------------- controls -------------------------------- */
+.ctl { margin: .55rem 0; }
+.ctl label { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
+.ctl .lbl { font-size: .82rem; font-weight: 550; }
+.ctl .val {
+  font-family: var(--mono); font-size: .82rem; font-weight: 600;
+  font-variant-numeric: tabular-nums; color: var(--ink-2);
+}
+input[type="range"] {
+  width: 100%; margin: .3rem 0 0; accent-color: var(--loop);
+  height: 26px;
+}
+input[type="number"], select {
+  font: inherit; font-family: var(--mono); font-size: .85rem;
+  color: var(--ink); background: var(--card);
+  border: 1px solid var(--rule); border-radius: var(--radius);
+  padding: .4rem .45rem; width: 100%; min-height: 44px;
+}
+.row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+
+fieldset { border: 0; padding: 0; margin: 0; }
+legend.legend { padding: 0; margin-bottom: .3rem; }
+
+/* segmented switch */
+.seg { display: flex; border: 1px solid var(--rule); border-radius: var(--radius); overflow: hidden; }
+.seg button {
+  flex: 1; border: 0; border-radius: 0; min-height: 44px;
+  font-family: var(--mono); font-size: .76rem; letter-spacing: .04em;
+  border-right: 1px solid var(--rule);
+}
+.seg button:last-child { border-right: 0; }
+
+/* ------------------------------ fault deck ------------------------------- */
+.deck { display: grid; gap: .55rem; }
+@media (min-width: 700px) { .deck-3 { grid-template-columns: repeat(3,1fr); align-items: start; } }
+.fbox { border: 1px solid var(--rule); border-radius: var(--radius); padding: .6rem; background: var(--card); }
+.fbox.mech { border-top: 3px solid var(--amber); }
+.fbox.conf { border-top: 3px solid var(--loop); }
+.fbox.advr { border-top: 3px solid var(--violet); }
+.fbox h4 { margin: .1rem 0 .1rem; font-size: .82rem; font-weight: 650; }
+.fbox p  { margin: 0 0 .5rem; font-size: .74rem; color: var(--ink-3); }
+.fbtn {
+  display: block; width: 100%; text-align: left;
+  margin-bottom: .3rem; font-size: .8rem; min-height: 44px;
+  padding: .35rem .5rem;
+}
+.fbtn[aria-pressed="true"] { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+
+/* ------------------------------ event log -------------------------------- */
+.logwrap { max-height: 230px; overflow: auto; border: 1px solid var(--rule); border-radius: var(--radius); }
+table.log { border-collapse: collapse; width: 100%; font-family: var(--mono); font-size: .72rem; }
+table.log th, table.log td { text-align: left; padding: .3rem .45rem; border-bottom: 1px solid var(--rule-soft); white-space: nowrap; }
+table.log th {
+  position: sticky; top: 0; background: var(--panel-deep);
+  font-size: .64rem; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3);
+}
+table.log td.msg { white-space: normal; font-family: var(--sans); font-size: .76rem; }
+.src { font-weight: 700; }
+.src-XMTR { color: var(--loop); }
+.src-PLC  { color: var(--violet); }
+.src-HMI  { color: var(--amber); }
+.src-SIM  { color: var(--ink-3); }
+.skewed { color: var(--fault); }
+
+/* ------------------------------ consequence ------------------------------ */
+.consq {
+  display: flex; align-items: center; gap: .6rem; flex-wrap: wrap;
+  padding: .5rem .7rem; border-radius: var(--radius);
+  border: 1px solid var(--rule); background: var(--card);
+  font-size: .82rem;
+}
+.consq.ok    { border-color: var(--safe);  background: var(--safe-wash); }
+.consq.alarm { border-color: var(--amber); background: var(--amber-wash); }
+.consq.trip  { border-color: var(--fault); background: var(--fault-wash); }
+.consq strong { font-family: var(--mono); letter-spacing: .06em; text-transform: uppercase; font-size: .74rem; }
+
+/* ------------------------------- sections -------------------------------- */
+section.band { padding: 1.6rem 0; border-top: 1px solid var(--rule); }
+section.band > .wrap > h2 {
+  font-size: var(--step-2); letter-spacing: -.02em; font-weight: 650;
+  margin: .2rem 0 .2rem; max-width: 30ch;
+}
+section.band .kicker { margin-bottom: .1rem; }
+section.band > .wrap > p.intro {
+  font-family: var(--serif); font-size: var(--step-1); color: var(--ink-2);
+  max-width: 64ch; margin: .3rem 0 1.1rem;
+}
+
+.prose { font-family: var(--serif); max-width: 68ch; }
+.prose p { margin: 0 0 .9rem; }
+.prose strong { font-family: var(--sans); font-weight: 650; }
+
+details.acc {
+  border: 1px solid var(--rule); border-radius: var(--radius);
+  background: var(--card); margin-bottom: .5rem;
+}
+details.acc > summary {
+  cursor: pointer; padding: .6rem .8rem; font-weight: 600; font-size: .88rem;
+  min-height: 44px; display: flex; align-items: center; gap: .5rem;
+}
+details.acc > summary::marker { color: var(--loop); }
+details.acc .body { padding: 0 .8rem .8rem; }
+details.acc .body p { margin: .2rem 0 .7rem; font-family: var(--serif); color: var(--ink-2); }
+
+ul.tight { margin: .2rem 0 .8rem; padding-left: 1.1rem; }
+ul.tight li { margin-bottom: .3rem; }
+
+.callout {
+  border-left: 3px solid var(--loop); background: var(--loop-wash);
+  padding: .6rem .8rem; border-radius: 0 var(--radius) var(--radius) 0;
+  margin: .8rem 0; font-size: .88rem;
+}
+.callout.warn { border-left-color: var(--amber); background: var(--amber-wash); }
+
+/* ------------------------------- exercise -------------------------------- */
+.exbar { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+.classify { display: grid; gap: .5rem; margin-top: .7rem; }
+@media (min-width:640px){ .classify { grid-template-columns: repeat(3,1fr); } }
+.verdict { margin-top: .7rem; padding: .6rem .8rem; border-radius: var(--radius); border: 1px solid var(--rule); font-size: .86rem; }
+.verdict.right { border-color: var(--safe); background: var(--safe-wash); }
+.verdict.wrong { border-color: var(--fault); background: var(--fault-wash); }
+.hidden { display: none !important; }
+
+footer.site-foot {
+  border-top: 1px solid var(--rule); background: var(--card);
+  padding: 1.2rem 0 2rem; color: var(--ink-3); font-size: .78rem;
+}
+footer.site-foot p { margin: .2rem 0; }
+
+
+/* ---- standalone framing -------------------------------------------------
+   Every bench in this series has to work three ways: inside the five day
+   arc, pulled out on its own by another college, and handed to a student
+   who has never seen any of the others. This block is the orientation for
+   the second and third cases and stays out of the way in the first. */
+.standalone {
+  border: 1px solid var(--rule); border-left: 3px solid var(--ink-3);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  background: var(--card); padding: .65rem .85rem; margin: 1.2rem 0 0;
+  max-width: 70ch;
+}
+.standalone .k {
+  font-family: var(--mono); font-size: .62rem; letter-spacing: .13em;
+  text-transform: uppercase; color: var(--ink-3); margin: 0 0 .3rem;
+}
+.standalone p.t { margin: 0; font-size: .88rem; line-height: 1.55; color: var(--ink-2); }
+.standalone .pos {
+  display: block; margin-top: .45rem;
+  font-family: var(--mono); font-size: .68rem; color: var(--ink-3);
+}
+
+
+/* ---- text size control ---------------------------------------------------
+   Scales the root font size, so every rem-based measurement in the sheet
+   follows. Diagram text lives in SVG user units and keeps its own scale,
+   which is right: the drawings already have scroll containers. */
+.fsize {
+  display: flex; border: 1px solid var(--rule);
+  border-radius: var(--radius); overflow: hidden;
+}
+.fsize button {
+  border: 0; border-right: 1px solid var(--rule); border-radius: 0;
+  min-width: 46px; min-height: 44px; padding: .3rem .4rem;
+  font-family: var(--mono); font-size: .76rem; font-variant-numeric: tabular-nums;
+}
+.fsize button:last-child { border-right: 0; }
+/* muted rather than faded, so the label keeps its contrast at the ends */
+.fsize button:disabled { color: var(--ink-3); background: var(--panel-deep); cursor: not-allowed; }
+
+/* ---- SVG styling lives in CSS, not in presentation attributes ------------
+   Presentation attributes carry var() as a fallback, but CSS rules win and
+   are supported consistently across engines. Keep these in sync. */
+#railSvg #devBox rect { fill: var(--card); stroke: var(--rule); }
+#railSvg .lcd-plate { fill: var(--panel-deep); stroke: var(--rule-soft); }
+#railSvg .lcd-text  { fill: var(--ink); font-family: var(--mono); }
+#railSvg .dev-tag-x { fill: var(--loop);   font-family: var(--mono); }
+#railSvg .dev-tag-p { fill: var(--violet); font-family: var(--mono); }
+#railSvg .dev-sub   { fill: var(--ink-3);  font-family: var(--sans); }
+#railSvg #wireTop { stroke: var(--loop); }
+#railSvg #wireTop.dead { stroke: var(--rule); }
+#railSvg #wireBot { stroke: var(--ink-3); }
+#railSvg .wire-lbl { fill: var(--ink-3); font-family: var(--mono); }
+#railSvg #breakMark path { stroke: var(--fault); }
+#railSvg #breakMark text { fill: var(--fault); font-family: var(--mono); }
+#railSvg .pip { fill: var(--live); }
+#railSvg #bandFaultLo, #railSvg #bandFaultHi { fill: var(--fault-wash); }
+#railSvg #bandUnder, #railSvg #bandOver { fill: var(--amber-wash); }
+#railSvg #bandSignal { fill: var(--loop-wash); }
+#railSvg #railFrame { fill: none; stroke: var(--rule); }
+#railSvg .cap { font-family: var(--mono); }
+#railSvg #capLo, #railSvg #capHi { fill: var(--fault); }
+#railSvg #capLo.muted, #railSvg #capHi.muted { fill: var(--ink-3); }
+#railSvg #capSig { fill: var(--loop); }
+#railSvg #tickGroup { font-family: var(--mono); fill: var(--ink-3); }
+#railSvg #tickGroup line { stroke: var(--rule); }
+#railSvg #beadStem { stroke: var(--ink); }
+#railSvg #bead { stroke: var(--card); fill: var(--live); }
+#railSvg #bead.q-unc-b { fill: var(--amber); }
+#railSvg #bead.q-bad-b { fill: var(--fault); }
+#railSvg #beadLbl { fill: var(--ink); font-family: var(--mono); }
+#railSvg #euScaleLbl { fill: var(--ink-3); font-family: var(--mono); }
+#railSvg #euBar { stroke: var(--violet); }
+#railSvg #euTicks { fill: var(--violet); font-family: var(--mono); }
+
+/* Narrow screens crop to the rail alone, so the type has to grow in USER
+   UNITS to survive the downscale. These are svg coordinates, not px. */
+@media (max-width: 699px) {
+  #railSvg .cap        { font-size: 27px; letter-spacing: 0; }
+  #railSvg #tickGroup  { font-size: 30px; }
+  #railSvg #beadLbl    { font-size: 46px; }
+  #railSvg #euScaleLbl { font-size: 26px; }
+  #railSvg #euTicks    { font-size: 30px; }
+  #railSvg #bead       { r: 16px; }
+  #railSvg #beadStem   { stroke-width: 3; }
+  #railSvg #euBar      { stroke-width: 3; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation-duration: .001ms !important; transition-duration: .001ms !important; }
+}
+.bead { transition: cx .12s linear; }
+@media (prefers-reduced-motion: reduce) { .bead { transition: none; } }
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to main content</a>
+
+<header class="site-head">
+  <div class="wrap bar">
+    <div class="brand">
+      <span class="sig">OT&#8209;SIM 01</span>
+      <span class="nm">The Current Loop Bench</span>
+      <span class="sub">Field devices &middot; Purdue Level 0</span>
+    </div>
+    <div class="head-spacer"></div>
+    <div class="fsize" role="group" aria-label="Text size">
+      <button id="fsDown" aria-label="Decrease text size">A&#8722;</button>
+      <button id="fsReset" aria-label="Reset text size to 100 per cent">100%</button>
+      <button id="fsUp" aria-label="Increase text size">A+</button>
+    </div>
+    <button id="themeBtn" class="btn-sm" aria-pressed="false">Dark</button>
+  </div>
+</header>
+
+<main id="main">
+
+  <div class="wrap hero">
+    <p class="legend">Clearwater Regional Water Reclamation &middot; Clearwell level measurement</p>
+    <h1>Four milliamps <span class="thin">is how a wire says</span> &ldquo;I am still here.&rdquo;</h1>
+    <p class="lede">A transmitter that reads zero and a transmitter that has been cut in half look identical on a
+      0&ndash;10&nbsp;volt input. On a current loop they do not, and that single design decision &mdash; a live
+      zero &mdash; is the reason instrumentation engineers have trusted this signal for sixty years. Break the
+      loop below and watch the difference appear.</p>
+
+    <div class="standalone">
+      <p class="k">Nothing before this one</p>
+      <p class="t">This bench assumes no prior knowledge and no other module. It models a single level transmitter wired to a controller input at a water treatment plant, and it makes one argument: a 4–20 mA current loop deliberately gives up the bottom of its range so that a dead wire produces a value no working instrument ever could. Break the loop, then switch the same transmitter to a voltage output and break it again. If you take one thing away, take the difference between an instrument reading zero and an instrument that has stopped existing.</p>
+      <span class="pos">Bench 1 of nine in the OT-SIM series. Each one stands alone; together they run sensor, controller, forcing, process delay, safety system, historian, log correlation, hardwired protection, and a closing assessment.</span>
+    </div>
+  </div>
+
+  <!-- ==================== SIGNATURE ELEMENT: THE LOOP RAIL ==================== -->
+  <div class="wrap">
+    <div class="rail-block">
+      <div class="rail-head">
+        <span class="legend">Loop rail &mdash; live signal</span>
+        <span class="pill q-good" id="linkPill">Loop intact</span>
+        <span class="spacer"></span>
+        <span class="legend">Input quality</span>
+        <span class="pill q-good" id="qualityPill">Good</span>
+      </div>
+      <svg class="rail-svg" id="railSvg" viewBox="0 0 1000 264" role="img"
+           aria-labelledby="railTitle railDesc" preserveAspectRatio="xMidYMid meet">
+        <title id="railTitle">Live current loop diagram</title>
+        <desc id="railDesc">A level transmitter on the left is wired through a two-conductor loop to a
+          controller analog input on the right. Below, a horizontal rail spans zero to twenty-four milliamps,
+          divided into a low fault band, an under-range band, the three-point-eight to twenty-point-five
+          milliamp signal band, an over-range band, and a high fault band. A bead moves along the rail at the
+          present loop current, and a second scale beneath shows the engineering value the controller derives
+          from it.</desc>
+
+        <!-- wiring schematic -->
+        <g id="schematic">
+          <g id="devBox">
+            <rect x="30" y="24" width="150" height="78" rx="3" stroke-width="1.5"/>
+            <rect x="820" y="24" width="150" height="78" rx="3" stroke-width="1.5"/>
+          </g>
+          <text class="dev-tag-x" x="42" y="46" font-size="14" font-weight="700">LIT-101</text>
+          <text class="dev-sub"   x="42" y="64" font-size="11">Level transmitter</text>
+          <rect class="lcd-plate" x="42" y="72" width="126" height="22" rx="2"/>
+          <text class="lcd-text" id="xmtrLcd" x="105" y="88" text-anchor="middle" font-size="14"
+                font-weight="700">12.00 ft</text>
+
+          <text class="dev-tag-p" x="832" y="46" font-size="14" font-weight="700">AI-101</text>
+          <text class="dev-sub"   x="832" y="64" font-size="11">PLC analog input</text>
+          <rect class="lcd-plate" x="832" y="72" width="126" height="22" rx="2"/>
+          <text class="lcd-text" id="plcLcd" x="895" y="88" text-anchor="middle" font-size="14"
+                font-weight="700">12.00 ft</text>
+
+          <path id="wireTop" d="M180 48 H820" stroke-width="3" fill="none"/>
+          <path id="wireBot" d="M180 88 H820" stroke-width="3" fill="none"/>
+          <text class="wire-lbl" x="500" y="38" text-anchor="middle" font-size="10"
+                letter-spacing="1.5" id="wireLbl">+ LOOP</text>
+          <text class="wire-lbl" x="500" y="105" text-anchor="middle" font-size="10"
+                letter-spacing="1.5">&#8722; RETURN</text>
+          <g id="breakMark" opacity="0">
+            <path d="M470 34 L500 62 L470 62 L500 90" stroke-width="4" fill="none" stroke-linecap="round"/>
+            <text x="516" y="66" font-size="12" font-weight="700">OPEN</text>
+          </g>
+          <circle class="pip" cx="260" cy="48" r="4"/>
+          <circle class="pip" cx="420" cy="48" r="4"/>
+          <circle class="pip" cx="580" cy="48" r="4"/>
+          <circle class="pip" cx="740" cy="48" r="4"/>
+        </g>
+
+        <!-- ============================ the rail ============================ -->
+        <g id="rail" transform="translate(0,140)">
+          <!-- bands: x maps 0..full across 60..940 -->
+          <rect id="bandFaultLo" x="60"  y="22" width="132" height="28"/>
+          <rect id="bandUnder"   x="192" y="22" width="7"   height="28"/>
+          <rect id="bandSignal"  x="199" y="22" width="613" height="28"/>
+          <rect id="bandOver"    x="812" y="22" width="18"  height="28"/>
+          <rect id="bandFaultHi" x="830" y="22" width="110" height="28"/>
+          <rect id="railFrame"   x="60"  y="22" width="880" height="28"/>
+
+          <!-- band captions, left-anchored inside their own band -->
+          <text class="cap" id="capLo"  x="64"  y="16" font-size="10" letter-spacing="1">WIRE BREAK</text>
+          <text class="cap" id="capSig" x="258" y="16" font-size="10" letter-spacing="1">SIGNAL 3.8 &#8211; 20.5 mA</text>
+          <text class="cap" id="capHi"  x="936" y="16" text-anchor="end" font-size="10"
+                letter-spacing="1">SHORT / FAIL HIGH</text>
+
+          <g id="tickGroup" font-size="11"></g>
+
+          <line id="beadStem" class="bead" x1="60" y1="22" x2="60" y2="56" stroke-width="2"/>
+          <circle id="bead" class="bead" cx="60" cy="36" r="10" stroke-width="2"/>
+          <text id="beadLbl" class="bead" x="60" y="-4" text-anchor="middle"
+                font-size="17" font-weight="700">4.00 mA</text>
+
+          <!-- derived engineering scale -->
+          <text x="60" y="88" font-size="10" letter-spacing="1.4"
+                id="euScaleLbl">CONTROLLER SCALE &#8594; ENGINEERING UNITS, ft</text>
+          <line id="euBar" x1="199" y1="98" x2="812" y2="98" stroke-width="2"/>
+          <g id="euTicks" font-size="11"></g>
+        </g>
+      </svg>
+    </div>
+  </div>
+
+  <!-- ============================== THE BENCH ============================== -->
+  <div class="wrap">
+    <div class="grid grid-3">
+
+      <!-- PROCESS -->
+      <div class="card">
+        <h3>Process <span class="tagname">CLEARWELL</span></h3>
+        <p class="note">The truth. Nothing on the network can see this directly &mdash; only the transmitter can.</p>
+        <div class="ctl">
+          <label for="pvSlider"><span class="lbl">True level</span><span class="val" id="pvVal">12.00 ft</span></label>
+          <input type="range" id="pvSlider" min="0" max="24" step="0.05" value="12">
+        </div>
+        <div class="exbar">
+          <button id="rampBtn" class="btn-sm" aria-pressed="false">Auto fill / draw</button>
+          <button id="resetBtn" class="btn-sm">Reset bench</button>
+        </div>
+        <div style="margin-top:.7rem">
+          <p class="legend">Tank</p>
+          <div class="readout big-num" id="pvBig">12.00<span class="unit">ft</span></div>
+        </div>
+      </div>
+
+      <!-- TRANSMITTER -->
+      <div class="card">
+        <h3>Transmitter <span class="tagname">LIT-101</span></h3>
+        <p class="note">Converts level to a signal. Its configured range decides what 4&nbsp;mA and 20&nbsp;mA mean.</p>
+        <fieldset>
+          <legend class="legend">Signal type</legend>
+          <div class="seg" role="group" aria-label="Signal type">
+            <button id="sigMa" aria-pressed="true">4&ndash;20 mA</button>
+            <button id="sigV" aria-pressed="false">0&ndash;10 V</button>
+          </div>
+        </fieldset>
+        <div class="row-2" style="margin-top:.6rem">
+          <div>
+            <label class="legend" for="lrv">LRV &mdash; 4 mA at</label>
+            <input type="number" id="lrv" value="0" min="-10" max="30" step="0.5">
+          </div>
+          <div>
+            <label class="legend" for="urv">URV &mdash; 20 mA at</label>
+            <input type="number" id="urv" value="20" min="-10" max="40" step="0.5">
+          </div>
+        </div>
+        <div class="ctl">
+          <label for="damping"><span class="lbl">Damping</span><span class="val" id="dampVal">1.0 s</span></label>
+          <input type="range" id="damping" min="0" max="20" step="0.5" value="1">
+        </div>
+        <div class="readout" style="font-size:1.35rem" id="maBig">12.00<span class="unit">mA</span></div>
+      </div>
+
+      <!-- CONTROLLER -->
+      <div class="card">
+        <h3>Controller input <span class="tagname">AI-101</span></h3>
+        <p class="note">Scales the signal back to engineering units. It never sees the tank &mdash; only the wire.</p>
+        <div class="row-2">
+          <div>
+            <label class="legend" for="slrv">Scale low</label>
+            <input type="number" id="slrv" value="0" min="-10" max="30" step="0.5">
+          </div>
+          <div>
+            <label class="legend" for="surv">Scale high</label>
+            <input type="number" id="surv" value="20" min="-10" max="40" step="0.5">
+          </div>
+        </div>
+        <p class="legend" style="margin-top:.8rem">Operator sees</p>
+        <div class="readout big-num" id="hmiBig">12.00<span class="unit">ft</span></div>
+        <p class="legend" style="margin-top:.5rem">Error against truth</p>
+        <div class="readout" style="font-size:1.05rem" id="errBig">0.00<span class="unit">ft</span></div>
+      </div>
+    </div>
+
+    <div class="consq ok" id="consqBar" role="status" aria-live="polite" style="margin-top:1rem">
+      <strong id="consqTag">Normal</strong>
+      <span id="consqTxt">Level is inside the operating band. The operator's display agrees with the tank.</span>
+    </div>
+  </div>
+
+  <!-- ============================ FAULT INJECTION =========================== -->
+  <section class="band">
+    <div class="wrap">
+      <p class="legend kicker">Fault injection</p>
+      <h2>Three ways this goes wrong, and only one of them is an attacker</h2>
+      <p class="intro">Students who can only recognize the third column will misdiagnose the first two and cry wolf.
+        Inject one, watch the loop rail, then say which column it came from before you look.</p>
+
+      <div class="deck deck-3">
+        <div class="fbox mech">
+          <p class="legend" style="color:var(--amber)">Mechanical</p>
+          <h4>The instrument or the wire</h4>
+          <p>Physical failures. Common, unglamorous, and the most likely explanation on any given Tuesday.</p>
+          <button class="fbtn" data-fault="break" aria-pressed="false">Open circuit &mdash; wire cut</button>
+          <button class="fbtn" data-fault="short" aria-pressed="false">Short across terminals</button>
+          <button class="fbtn" data-fault="plug" aria-pressed="false">Plugged sensing line &mdash; output freezes</button>
+          <button class="fbtn" data-fault="drift" aria-pressed="false">Calibration drift &mdash; slow climb</button>
+        </div>
+        <div class="fbox conf">
+          <p class="legend" style="color:var(--loop)">Configuration</p>
+          <h4>Somebody typed the wrong number</h4>
+          <p>Nothing is broken. Two devices simply disagree about what the signal means.</p>
+          <button class="fbtn" data-fault="spanmis" aria-pressed="false">Span mismatch &mdash; controller set to 25 ft</button>
+          <button class="fbtn" data-fault="reversed" aria-pressed="false">Reversed range at controller</button>
+          <button class="fbtn" data-fault="units" aria-pressed="false">Units mismatch &mdash; metres read as feet</button>
+        </div>
+        <div class="fbox advr">
+          <p class="legend" style="color:var(--violet)">Adversarial</p>
+          <h4>Someone is between the wire and the screen</h4>
+          <p>The loop is honest. The number the operator reads is not. Scope note: modelled, not performed.</p>
+          <button class="fbtn" data-fault="freeze" aria-pressed="false">Frozen value at the controller</button>
+          <button class="fbtn" data-fault="offset" aria-pressed="false">Injected offset &mdash; reads 6 ft low</button>
+        </div>
+      </div>
+
+      <div style="margin-top:.8rem" class="exbar">
+        <button id="clearFaults">Clear all faults</button>
+        <span class="legend" id="activeFaultLbl">No fault active</span>
+      </div>
+
+      <div class="callout warn">
+        <strong>The one to dwell on.</strong> Switch the transmitter to 0&ndash;10&nbsp;V, then cut the wire.
+        The controller reads a calm, plausible zero and reports good quality, because zero volts is a legal
+        value that means &ldquo;empty tank.&rdquo; Switch back to 4&ndash;20&nbsp;mA and cut it again. Zero
+        milliamps is not a legal value at all, so the input card can name its own failure. That is live zero,
+        and it is the entire argument for the standard.
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== EVENT LOG ============================== -->
+  <section class="band">
+    <div class="wrap">
+      <p class="legend kicker">Observability</p>
+      <h2>What the logs would have shown you</h2>
+      <p class="intro">Three sources, three clocks. Turn the skew on and try to reconstruct the order of events.</p>
+
+      <div class="exbar" style="margin-bottom:.7rem">
+        <button id="skewBtn" aria-pressed="false">Introduce clock skew</button>
+        <button id="clearLog" class="btn-sm">Clear log</button>
+        <span class="legend" id="skewLbl">All sources synchronised to NTP</span>
+      </div>
+
+      <div class="logwrap">
+        <table class="log">
+          <caption class="legend" style="text-align:left;padding:.35rem .45rem">Event log</caption>
+          <thead>
+            <tr><th scope="col">Timestamp</th><th scope="col">Source</th><th scope="col">Tag</th><th scope="col">Event</th></tr>
+          </thead>
+          <tbody id="logBody"></tbody>
+        </table>
+      </div>
+      <p class="note" style="color:var(--ink-3);font-size:.78rem;margin-top:.4rem">
+        Timestamps are written by each device from its own clock. With skew on, sorting by timestamp puts the
+        controller's reaction before the transmitter's reading that caused it.</p>
+    </div>
+  </section>
+
+  <!-- ============================== EXERCISE =============================== -->
+  <section class="band">
+    <div class="wrap">
+      <p class="legend kicker">Assessment</p>
+      <h2>Classify the fault</h2>
+      <p class="intro">The bench picks a fault and does not tell you which. Read the rail, the quality flag, and
+        the divergence between the display and the tank, then commit to a column.</p>
+
+      <div class="card">
+        <div class="exbar">
+          <button id="exStart">Draw a hidden fault</button>
+          <span class="legend" id="exState">Not running</span>
+        </div>
+        <div id="exPanel" class="hidden">
+          <div class="classify">
+            <button class="exbtn" data-cat="mech">Mechanical</button>
+            <button class="exbtn" data-cat="conf">Configuration</button>
+            <button class="exbtn" data-cat="advr">Adversarial</button>
+          </div>
+          <div id="exVerdict" class="verdict hidden" role="status" aria-live="polite"></div>
+        </div>
+        <p class="note" style="margin-top:.7rem">Score: <span class="readout" id="exScore">0 / 0</span></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================ TEACHING NOTES ============================ -->
+  <section class="band">
+    <div class="wrap">
+      <p class="legend kicker">For the instructor</p>
+      <h2>Running this in ninety seconds or forty minutes</h2>
+
+      <details class="acc">
+        <summary>The ninety-second version</summary>
+        <div class="body">
+          <div class="prose">
+            <p>Project the bench, leave every default alone, and cut the wire. Ask the room what the controller
+              should do. Then switch to 0&ndash;10&nbsp;V, cut it again, and ask the same question. The second
+              answer is uncomfortable, and the discomfort is the lesson: the reading is calm, plausible, and
+              completely wrong, and no amount of network security would have told you.</p>
+          </div>
+        </div>
+      </details>
+
+      <details class="acc">
+        <summary>Where this connects to the course</summary>
+        <div class="body">
+          <div class="prose">
+            <p>Lesson 2 argues that the dangerous integrity failure in OT is a <strong>plausible wrong
+              number</strong>, because the operator will act on it correctly and the plant will be harmed
+              anyway. This bench is that claim made mechanical. The frozen-sensing-line fault and the
+              adversarial frozen-value fault produce a nearly identical screen; the loop rail is one of the
+              few places the difference is visible.</p>
+            <p>It also sets up the architecture argument. Every adversarial fault here acts between the wire and
+              the display, which is precisely the region that segmentation, conduits, and write authorization
+              protect. Students who have watched the divergence open up on this bench stop treating
+              &ldquo;data in use&rdquo; as an abstraction.</p>
+          </div>
+        </div>
+      </details>
+
+      <details class="acc">
+        <summary>Discussion questions</summary>
+        <div class="body">
+          <ul class="tight">
+            <li>The plugged sensing line and the injected freeze produce the same operator display. Name three
+              pieces of evidence that would separate them, and say which are available without going to the
+              field.</li>
+            <li>A technician reports the tank reads 25&nbsp;ft on a 20&nbsp;ft transmitter range. Is this
+              possible, and what does your answer tell you about where the fault must be?</li>
+            <li>Live zero costs you the bottom fifth of the signal band. Argue for that trade to a manager who
+              wants the extra resolution.</li>
+            <li>The controller's scale is a number typed into a configuration screen. Who is authorised to
+              change it at your college's lab, and how would you know if it changed?</li>
+            <li>Damping is set to 20 seconds. Describe an attack this makes easier and an attack it makes
+              harder.</li>
+          </ul>
+        </div>
+      </details>
+
+      <details class="acc">
+        <summary>Scope and safeguards</summary>
+        <div class="body">
+          <div class="prose">
+            <p>Everything on this page is a browser-only model with no network connection to any device. The
+              adversarial faults are <strong>simulated outcomes</strong> &mdash; a value is altered in the
+              model so students can reason about detection. Nothing here generates protocol traffic, targets a
+              device, or demonstrates a technique. Loop behaviour is illustrative and follows the NAMUR
+              NE&nbsp;43 alarm bands as a teaching convention; real device thresholds vary by vendor, so use
+              this to teach the mechanism, not to predict a specific instrument.</p>
+          </div>
+        </div>
+      </details>
+    </div>
+  </section>
+</main>
+
+<footer class="site-foot">
+  <div class="wrap">
+    <p><strong>OT-SIM 01 &middot; The Current Loop Bench</strong> &mdash; field devices, Purdue Level 0.</p>
+    <p>Built for <span class="program">Teaching Operational Technologies</span> &middot; Brookdale Community College &middot; <span class="year">2026</span></p>
+    <p>Simulation only. No live equipment, no network traffic, defensive scope.</p>
+  </div>
+</footer>
+
+<script>
+/* ============================================================================
+ * TEXT SIZE CONTROL — shared across every file in the suite
+ * Scales the root font size. Deliberately not persisted: the suite stores
+ * nothing in the browser, which is what lets it run on an air-gapped machine
+ * with no student data to look after. The cost is that the setting resets
+ * when you open a different bench.
+ * ========================================================================= */
+(function () {
+  'use strict';
+  var STEPS = [0.9, 1, 1.15, 1.3, 1.5];
+  var DEFAULT = 1;
+  var i = DEFAULT;
+
+  function apply() {
+    document.documentElement.style.setProperty('--fs', String(STEPS[i]));
+    var r = document.getElementById('fsReset');
+    var d = document.getElementById('fsDown');
+    var u = document.getElementById('fsUp');
+    if (r) { r.textContent = Math.round(STEPS[i] * 100) + '%'; }
+    if (d) { d.disabled = (i === 0); }
+    if (u) { u.disabled = (i === STEPS.length - 1); }
+  }
+
+  function wire() {
+    var d = document.getElementById('fsDown');
+    var u = document.getElementById('fsUp');
+    var r = document.getElementById('fsReset');
+    if (!d || !u || !r) { return; }
+    d.addEventListener('click', function () { if (i > 0) { i--; apply(); } });
+    u.addEventListener('click', function () { if (i < STEPS.length - 1) { i++; apply(); } });
+    r.addEventListener('click', function () { i = DEFAULT; apply(); });
+    apply();
+  }
+
+  window.OTSIM_TEXTSIZE = {
+    steps: STEPS,
+    level: function () { return i; },
+    set: function (n) { i = Math.max(0, Math.min(STEPS.length - 1, n)); apply(); }
+  };
+
+  if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', wire); }
+  else { wire(); }
+}());
+
+/* ============================================================================
+ * OT-SIM CORE v1.0
+ * Shared engine for the OT simulator series. Lift this block verbatim into
+ * every module; only the MODEL section below it changes.
+ *
+ *   Engine     fixed 10 ms timestep, decoupled from frame rate
+ *   TagTable   ISA-5.1 style tags with units, range, quality
+ *   Faults     one registry, three categories: mech | conf | advr
+ *   Clock      per-source skew so log correlation can be broken on purpose
+ *   Log        append-only event record, each entry stamped by its source
+ * ========================================================================= */
+var OTSim = (function () {
+  'use strict';
+
+  var DT = 0.01; /* seconds per fixed tick */
+
+  /* -------------------------------- Util -------------------------------- */
+  var Util = {
+    clamp: function (v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); },
+    lerp: function (a, b, t) { return a + (b - a) * t; },
+    invLerp: function (a, b, v) { return (b - a) === 0 ? 0 : (v - a) / (b - a); },
+    fix: function (v, n) {
+      if (!isFinite(v)) { return '\u2014'; }
+      return v.toFixed(n === undefined ? 2 : n);
+    },
+    /* first-order lag; tau in seconds */
+    lag: function (prev, target, tau, dt) {
+      if (tau <= 0) { return target; }
+      var a = dt / (tau + dt);
+      return prev + (target - prev) * a;
+    }
+  };
+
+  /* -------------------------------- Clock ------------------------------- */
+  function Clock() {
+    this.t = 0;                 /* simulated seconds since start */
+    this.skew = { SIM: 0, XMTR: 0, PLC: 0, HMI: 0 };
+    this.epoch = Date.UTC(2026, 8, 15, 2, 14, 0) / 1000; /* fixed wall epoch */
+  }
+  Clock.prototype.step = function (dt) { this.t += dt; };
+  Clock.prototype.stampFor = function (src) {
+    var s = this.epoch + this.t + (this.skew[src] || 0);
+    var d = new Date(s * 1000);
+    function p(n) { return (n < 10 ? '0' : '') + n; }
+    return p(d.getUTCHours()) + ':' + p(d.getUTCMinutes()) + ':' + p(d.getUTCSeconds());
+  };
+  Clock.prototype.setSkew = function (map) {
+    for (var k in map) { if (Object.prototype.hasOwnProperty.call(map, k)) { this.skew[k] = map[k]; } }
+  };
+
+  /* ------------------------------ TagTable ------------------------------ */
+  /* Quality follows the OPC convention students will meet again: GOOD,
+     UNCERTAIN, BAD. Quality is a property of the tag, not of the display. */
+  function TagTable() { this.tags = {}; }
+  TagTable.prototype.define = function (name, meta) {
+    this.tags[name] = {
+      name: name,
+      desc: meta.desc || '',
+      units: meta.units || '',
+      lo: meta.lo === undefined ? 0 : meta.lo,
+      hi: meta.hi === undefined ? 100 : meta.hi,
+      value: meta.value === undefined ? 0 : meta.value,
+      quality: 'GOOD'
+    };
+    return this.tags[name];
+  };
+  TagTable.prototype.set = function (name, value, quality) {
+    var t = this.tags[name];
+    if (!t) { return null; }
+    t.value = value;
+    if (quality) { t.quality = quality; }
+    return t;
+  };
+  TagTable.prototype.get = function (name) { return this.tags[name]; };
+
+  /* ------------------------------- Faults ------------------------------- */
+  /* Every module registers its faults here with the same three categories.
+     Category is what the assessment layer grades against, and it is the
+     single most transferable idea in the whole simulator series. */
+  var CATEGORY = { mech: 'Mechanical', conf: 'Configuration', advr: 'Adversarial' };
+
+  function Faults(log) {
+    this.defs = {};
+    this.active = {};
+    this.log = log;
+  }
+  Faults.prototype.define = function (id, def) {
+    def.id = id;
+    this.defs[id] = def;
+    return def;
+  };
+  Faults.prototype.isActive = function (id) { return !!this.active[id]; };
+  Faults.prototype.set = function (id, on) {
+    var d = this.defs[id];
+    if (!d) { return; }
+    if (on && !this.active[id]) {
+      this.active[id] = { since: 0 };
+      if (this.log) { this.log.add('SIM', d.tag || '\u2014', 'Fault injected: ' + d.label); }
+      if (d.onSet) { d.onSet(); }
+    } else if (!on && this.active[id]) {
+      delete this.active[id];
+      if (this.log) { this.log.add('SIM', d.tag || '\u2014', 'Fault cleared: ' + d.label); }
+      if (d.onClear) { d.onClear(); }
+    }
+  };
+  Faults.prototype.clearAll = function () {
+    var ids = Object.keys(this.active);
+    for (var i = 0; i < ids.length; i++) { this.set(ids[i], false); }
+  };
+  Faults.prototype.activeIds = function () { return Object.keys(this.active); };
+  Faults.prototype.tick = function (dt) {
+    for (var id in this.active) {
+      if (Object.prototype.hasOwnProperty.call(this.active, id)) { this.active[id].since += dt; }
+    }
+  };
+  Faults.prototype.age = function (id) { return this.active[id] ? this.active[id].since : 0; };
+
+  /* --------------------------------- Log -------------------------------- */
+  function Log(clock, limit) {
+    this.clock = clock;
+    this.limit = limit || 200;
+    this.rows = [];
+    this.listeners = [];
+  }
+  Log.prototype.add = function (src, tag, msg) {
+    this.rows.unshift({ ts: this.clock.stampFor(src), src: src, tag: tag, msg: msg });
+    if (this.rows.length > this.limit) { this.rows.pop(); }
+    for (var i = 0; i < this.listeners.length; i++) { this.listeners[i](this.rows); }
+  };
+  Log.prototype.clear = function () {
+    this.rows = [];
+    for (var i = 0; i < this.listeners.length; i++) { this.listeners[i](this.rows); }
+  };
+  Log.prototype.onChange = function (fn) { this.listeners.push(fn); };
+
+  /* -------------------------------- Engine ------------------------------ */
+  /* Fixed timestep with an accumulator. A slow laptop drops frames; it must
+     not change the physics. This is the same reason a PLC has a scan budget,
+     and it is worth saying so out loud when a student asks. */
+  function Engine(clock) {
+    this.clock = clock;
+    this.acc = 0;
+    this.last = 0;
+    this.running = false;
+    this.stepFns = [];
+    this.drawFns = [];
+    this.raf = null;
+  }
+  Engine.prototype.onStep = function (fn) { this.stepFns.push(fn); };
+  Engine.prototype.onDraw = function (fn) { this.drawFns.push(fn); };
+  Engine.prototype.tickOnce = function (dt) {
+    this.clock.step(dt);
+    for (var i = 0; i < this.stepFns.length; i++) { this.stepFns[i](dt); }
+  };
+  Engine.prototype.frame = function (now) {
+    if (!this.running) { return; }
+    if (!this.last) { this.last = now; }
+    var elapsed = (now - this.last) / 1000;
+    this.last = now;
+    if (elapsed > 0.25) { elapsed = 0.25; } /* never spiral after a tab switch */
+    this.acc += elapsed;
+    var guard = 0;
+    while (this.acc >= DT && guard < 200) { this.tickOnce(DT); this.acc -= DT; guard++; }
+    for (var i = 0; i < this.drawFns.length; i++) { this.drawFns[i](); }
+    var self = this;
+    this.raf = window.requestAnimationFrame(function (t) { self.frame(t); });
+  };
+  Engine.prototype.start = function () {
+    if (this.running) { return; }
+    this.running = true;
+    this.last = 0;
+    var self = this;
+    if (typeof window !== 'undefined' && window.requestAnimationFrame) {
+      this.raf = window.requestAnimationFrame(function (t) { self.frame(t); });
+    }
+  };
+  Engine.prototype.stop = function () {
+    this.running = false;
+    if (this.raf && window.cancelAnimationFrame) { window.cancelAnimationFrame(this.raf); }
+  };
+
+  return {
+    DT: DT, Util: Util, CATEGORY: CATEGORY,
+    Clock: Clock, TagTable: TagTable, Faults: Faults, Log: Log, Engine: Engine
+  };
+}());
+/* ========================== END OT-SIM CORE v1.0 ========================== */
+
+
+/* ============================================================================
+ * MODULE 01 MODEL — 4-20 mA current loop, Clearwater clearwell level
+ * ========================================================================= */
+(function () {
+  'use strict';
+
+  var U = OTSim.Util;
+  var clock = new OTSim.Clock();
+  var log = new OTSim.Log(clock, 120);
+  var faults = new OTSim.Faults(log);
+  var tags = new OTSim.TagTable();
+  var engine = new OTSim.Engine(clock);
+
+  tags.define('LIT-101', { desc: 'Clearwell level transmitter', units: 'ft', lo: 0, hi: 20, value: 12 });
+  tags.define('AI-101', { desc: 'PLC analog input, clearwell level', units: 'ft', lo: 0, hi: 20, value: 12 });
+
+  /* ------------------------- constants and state ------------------------- */
+  var TANK_H = 24;          /* physical tank height, ft */
+  var ALARM_HI = 18;        /* operator high-level alarm, ft */
+  var OVERFLOW = 22.5;      /* weir overflows, ft */
+  var NAMUR = { failLo: 3.6, useLo: 3.8, useHi: 20.5, failHi: 21.0 };
+
+  var S = {
+    pv: 12,               /* true level, ft */
+    pvDamped: 12,         /* transmitter internal, after damping */
+    frozenPv: null,       /* plugged line holds this */
+    signal: 'ma',         /* 'ma' | 'v' */
+    lrv: 0, urv: 20,
+    damping: 1,
+    slrv: 0, surv: 20,
+    ramp: false,
+    rampDir: 1,
+    ma: 12,
+    hmi: 12,
+    frozenHmi: null,
+    quality: 'GOOD',
+    lastAlarm: false,
+    lastQuality: 'GOOD',
+    narrow: false,
+    exActive: false, exFault: null, exRight: 0, exTotal: 0
+  };
+
+  /* --------------------------- fault definitions ------------------------- */
+  var F = [
+    { id: 'break',    cat: 'mech', label: 'Open circuit \u2014 wire cut', tag: 'LIT-101' },
+    { id: 'short',    cat: 'mech', label: 'Short across terminals', tag: 'LIT-101' },
+    { id: 'plug',     cat: 'mech', label: 'Plugged sensing line', tag: 'LIT-101' },
+    { id: 'drift',    cat: 'mech', label: 'Calibration drift', tag: 'LIT-101' },
+    { id: 'spanmis',  cat: 'conf', label: 'Span mismatch at controller', tag: 'AI-101' },
+    { id: 'reversed', cat: 'conf', label: 'Reversed range at controller', tag: 'AI-101' },
+    { id: 'units',    cat: 'conf', label: 'Units mismatch, metres as feet', tag: 'AI-101' },
+    { id: 'freeze',   cat: 'advr', label: 'Frozen value at the controller', tag: 'AI-101' },
+    { id: 'offset',   cat: 'advr', label: 'Injected offset, reads low', tag: 'AI-101' }
+  ];
+  var i;
+  for (i = 0; i < F.length; i++) {
+    (function (d) {
+      faults.define(d.id, {
+        cat: d.cat, label: d.label, tag: d.tag,
+        onSet: function () {
+          if (d.id === 'plug') { S.frozenPv = S.pvDamped; }
+          if (d.id === 'freeze') { S.frozenHmi = S.hmi; }
+        },
+        onClear: function () {
+          if (d.id === 'plug') { S.frozenPv = null; }
+          if (d.id === 'freeze') { S.frozenHmi = null; }
+        }
+      });
+    }(F[i]));
+  }
+  function catOf(id) { return faults.defs[id] ? faults.defs[id].cat : null; }
+
+  /* -------------------------------- physics ------------------------------ */
+  function stepModel(dt) {
+    faults.tick(dt);
+
+    if (S.ramp) {
+      S.pv += S.rampDir * 0.55 * dt;
+      if (S.pv >= TANK_H) { S.pv = TANK_H; S.rampDir = -1; }
+      if (S.pv <= 0) { S.pv = 0; S.rampDir = 1; }
+      var sl = document.getElementById('pvSlider');
+      if (sl) { sl.value = String(S.pv.toFixed(2)); }
+    }
+
+    /* --- transmitter: damping, then plugged line, then drift ------------- */
+    S.pvDamped = U.lag(S.pvDamped, S.pv, S.damping, dt);
+    var sensed = faults.isActive('plug') && S.frozenPv !== null ? S.frozenPv : S.pvDamped;
+    if (faults.isActive('drift')) { sensed += Math.min(6, faults.age('drift') * 0.28); }
+
+    /* --- signal generation ---------------------------------------------- */
+    var frac = U.invLerp(S.lrv, S.urv, sensed);
+    var raw;
+    if (S.signal === 'ma') {
+      raw = 4 + 16 * frac;
+      raw = U.clamp(raw, 3.8, 20.5);
+      if (faults.isActive('break')) { raw = 0; }
+      if (faults.isActive('short')) { raw = 22.4; }
+    } else {
+      raw = U.clamp(10 * frac, 0, 10);
+      if (faults.isActive('break')) { raw = 0; }
+      if (faults.isActive('short')) { raw = 10; }
+    }
+    S.ma = raw;
+    tags.set('LIT-101', sensed);
+
+    /* --- controller: quality, then scaling ------------------------------- */
+    var q = 'GOOD';
+    if (S.signal === 'ma') {
+      if (raw < NAMUR.failLo || raw > NAMUR.failHi) { q = 'BAD'; }
+      else if (raw < NAMUR.useLo || raw > NAMUR.useHi) { q = 'UNCERTAIN'; }
+    }
+    /* On 0-10 V there is no illegal value, so quality stays GOOD no matter
+       what happened to the wire. This is the point of the whole module. */
+    S.quality = q;
+
+    var sfrac = S.signal === 'ma' ? (raw - 4) / 16 : raw / 10;
+    var lo = S.slrv, hi = S.surv;
+    if (faults.isActive('spanmis')) { hi = 25; }
+    if (faults.isActive('reversed')) { var tmp = lo; lo = hi; hi = tmp; }
+    var eu = U.lerp(lo, hi, sfrac);
+    if (faults.isActive('units')) { eu = eu * 3.28084; }
+    if (faults.isActive('offset')) { eu = eu - 6; }
+    if (faults.isActive('freeze') && S.frozenHmi !== null) { eu = S.frozenHmi; }
+    S.hmi = eu;
+    tags.set('AI-101', eu, q);
+
+    /* --- events ---------------------------------------------------------- */
+    if (q !== S.lastQuality) {
+      log.add('PLC', 'AI-101', 'Input quality ' + S.lastQuality + ' \u2192 ' + q +
+        ' (' + (S.signal === 'ma' ? U.fix(raw) + ' mA' : U.fix(raw) + ' V') + ')');
+      S.lastQuality = q;
+    }
+    var alarmNow = S.hmi >= ALARM_HI;
+    if (alarmNow !== S.lastAlarm) {
+      log.add('HMI', 'AI-101', alarmNow ? 'HIGH LEVEL alarm raised at ' + U.fix(S.hmi) + ' ft'
+                                        : 'HIGH LEVEL alarm cleared at ' + U.fix(S.hmi) + ' ft');
+      S.lastAlarm = alarmNow;
+    }
+  }
+
+  /* -------------------------------- drawing ------------------------------ */
+  var el = {};
+  function $(id) { if (!el[id]) { el[id] = document.getElementById(id); } return el[id]; }
+
+  var RAIL_X0 = 60, RAIL_W = 880;
+  function railX(mA, full) { return RAIL_X0 + (mA / full) * RAIL_W; }
+
+  function buildTicks() {
+    var full = S.signal === 'ma' ? 24 : 12;
+    var stepv = S.signal === 'ma' ? (S.narrow ? 8 : 4) : (S.narrow ? 4 : 2);
+    var g = $('tickGroup'), g2 = $('euTicks');
+    if (!g || !g2) { return; }
+    while (g.firstChild) { g.removeChild(g.firstChild); }
+    while (g2.firstChild) { g2.removeChild(g2.firstChild); }
+    var NS = 'http://www.w3.org/2000/svg';
+    for (var v = 0; v <= full; v += stepv) {
+      var x = railX(v, full);
+      var ln = document.createElementNS(NS, 'line');
+      ln.setAttribute('x1', x); ln.setAttribute('y1', 50);
+      ln.setAttribute('x2', x); ln.setAttribute('y2', S.narrow ? 60 : 57);
+      g.appendChild(ln);
+      var tx = document.createElementNS(NS, 'text');
+      tx.setAttribute('x', x); tx.setAttribute('y', S.narrow ? 88 : 70);
+      tx.setAttribute('text-anchor', 'middle');
+      tx.textContent = String(v);
+      g.appendChild(tx);
+    }
+    /* engineering-unit scale under the signal band */
+    var lo = S.slrv, hi = S.surv;
+    if (faults.isActive('spanmis')) { hi = 25; }
+    if (faults.isActive('reversed')) { var t = lo; lo = hi; hi = t; }
+    var nEu = S.narrow ? 2 : 4;
+    for (var k = 0; k <= nEu; k++) {
+      var f = k / nEu;
+      var xx = S.signal === 'ma' ? railX(4 + 16 * f, full) : railX(10 * f, full);
+      var t2 = document.createElementNS(NS, 'text');
+      t2.setAttribute('x', xx); t2.setAttribute('y', S.narrow ? 154 : 114);
+      t2.setAttribute('text-anchor', 'middle');
+      t2.textContent = U.fix(U.lerp(lo, hi, f), 1);
+      g2.appendChild(t2);
+    }
+    var bar = $('euBar');
+    if (bar) {
+      bar.setAttribute('x1', S.signal === 'ma' ? railX(4, full) : railX(0, full));
+      bar.setAttribute('x2', S.signal === 'ma' ? railX(20, full) : railX(10, full));
+      bar.setAttribute('y1', S.narrow ? 130 : 98);
+      bar.setAttribute('y2', S.narrow ? 130 : 98);
+    }
+    $('euScaleLbl').setAttribute('y', S.narrow ? 118 : 88);
+    $('beadLbl').setAttribute('y', S.narrow ? -14 : -4);
+  }
+
+  function drawBands() {
+    var full = S.signal === 'ma' ? 24 : 12;
+    function put(id, a, b) {
+      var n = $(id); if (!n) { return; }
+      n.setAttribute('x', railX(a, full));
+      n.setAttribute('width', Math.max(0, railX(b, full) - railX(a, full)));
+    }
+    if (S.signal === 'ma') {
+      put('bandFaultLo', 0, NAMUR.failLo);
+      put('bandUnder', NAMUR.failLo, NAMUR.useLo);
+      put('bandSignal', NAMUR.useLo, NAMUR.useHi);
+      put('bandOver', NAMUR.useHi, NAMUR.failHi);
+      put('bandFaultHi', NAMUR.failHi, 24);
+      $('capLo').textContent = S.narrow ? 'BREAK' : 'WIRE BREAK';
+      $('capSig').textContent = S.narrow ? 'SIGNAL' : 'SIGNAL 3.8 \u2013 20.5 mA';
+      $('capHi').textContent = S.narrow ? 'SHORT' : 'SHORT / FAIL HIGH';
+      $('capLo').setAttribute('x', railX(0, full) + 4);
+      $('capSig').setAttribute('x', railX(5.4, full));
+      $('capHi').setAttribute('x', railX(24, full) - 4);
+      $('capLo').setAttribute('class', 'cap');
+      $('capHi').setAttribute('class', 'cap');
+      $('capLo').style.opacity = '1';
+      $('capHi').style.opacity = '1';
+      $('euScaleLbl').textContent = S.narrow ? 'CONTROLLER SCALE, ft'
+                                             : 'CONTROLLER SCALE \u2192 ENGINEERING UNITS, ft';
+    } else {
+      /* A voltage input has no illegal low value, so there is no band that
+         means "the wire is gone". Label the absence rather than hiding it. */
+      put('bandFaultLo', 0, 0);
+      put('bandUnder', 0, 0);
+      put('bandSignal', 0, 10);
+      put('bandOver', 10, 12);
+      put('bandFaultHi', 0, 0);
+      $('capLo').textContent = S.narrow ? '0 V IS LEGAL \u2014 NO BREAK DETECTION'
+                                        : '0 V IS A LEGAL READING \u2014 NO BREAK DETECTION';
+      $('capSig').textContent = 'SIGNAL 0 \u2013 10 V';
+      $('capHi').textContent = 'OVER-RANGE';
+      $('capLo').setAttribute('x', railX(0, full) + 4);
+      $('capSig').setAttribute('x', railX(5.2, full));
+      $('capHi').setAttribute('x', railX(12, full) - 4);
+      $('capLo').setAttribute('class', 'cap muted');
+      $('capHi').setAttribute('class', 'cap muted');
+      $('capLo').style.opacity = '1';
+      $('capHi').style.opacity = '1';
+      $('euScaleLbl').textContent = S.narrow ? 'CONTROLLER SCALE, ft'
+                                             : 'CONTROLLER SCALE \u2192 ENGINEERING UNITS, ft';
+    }
+  }
+
+  function draw() {
+    var full = S.signal === 'ma' ? 24 : 12;
+    var unit = S.signal === 'ma' ? ' mA' : ' V';
+
+    $('pvVal').textContent = U.fix(S.pv) + ' ft';
+    $('pvBig').innerHTML = U.fix(S.pv) + '<span class="unit">ft</span>';
+    $('maBig').innerHTML = U.fix(S.ma) + '<span class="unit">' + (S.signal === 'ma' ? 'mA' : 'V') + '</span>';
+    $('hmiBig').innerHTML = U.fix(S.hmi) + '<span class="unit">ft</span>';
+    var err = S.hmi - S.pv;
+    $('errBig').innerHTML = (err >= 0 ? '+' : '') + U.fix(err) + '<span class="unit">ft</span>';
+    $('errBig').style.color = Math.abs(err) > 1.0 ? 'var(--fault)' : 'var(--ink)';
+
+    var x = railX(U.clamp(S.ma, 0, full), full);
+    $('bead').setAttribute('cx', x);
+    $('beadStem').setAttribute('x1', x); $('beadStem').setAttribute('x2', x);
+    $('beadLbl').setAttribute('x', U.clamp(x, 110, 900));
+    $('beadLbl').textContent = U.fix(S.ma) + unit;
+
+    var bad = S.quality === 'BAD';
+    var unc = S.quality === 'UNCERTAIN';
+    $('bead').setAttribute('class', 'bead' + (bad ? ' q-bad-b' : (unc ? ' q-unc-b' : '')));
+
+    var pill = $('qualityPill');
+    pill.className = 'pill ' + (bad ? 'q-bad' : (unc ? 'q-unc' : 'q-good'));
+    pill.textContent = bad ? 'Bad' : (unc ? 'Uncertain' : 'Good');
+
+    var lp = $('linkPill');
+    var open = faults.isActive('break');
+    lp.className = 'pill ' + (open ? 'q-bad' : 'q-good');
+    lp.textContent = open ? 'Loop open' : 'Loop intact';
+
+    $('xmtrLcd').textContent = U.fix(tags.get('LIT-101').value) + ' ft';
+    $('plcLcd').textContent = U.fix(S.hmi) + ' ft';
+
+    var broken = faults.isActive('break');
+    $('breakMark').setAttribute('opacity', broken ? '1' : '0');
+    $('wireTop').setAttribute('class', broken ? 'dead' : '');
+    var pips = document.getElementsByClassName('pip');
+    for (var p = 0; p < pips.length; p++) {
+      pips[p].setAttribute('opacity', broken ? '0' : String(0.25 + 0.75 * U.clamp(S.ma / full, 0, 1)));
+    }
+    $('wireLbl').textContent = S.signal === 'ma' ? '+ LOOP' : '+ SIGNAL';
+
+    /* consequence: driven by the TANK, not by the screen */
+    var bar = $('consqBar'), tag = $('consqTag'), txt = $('consqTxt');
+    var cls = 'consq ok', tg = 'Normal', tx;
+    if (S.pv >= OVERFLOW) {
+      cls = 'consq trip'; tg = 'Overflow';
+      tx = 'The clearwell is over the weir. Whatever the display says, water is on the floor.';
+    } else if (S.pv >= ALARM_HI) {
+      cls = 'consq alarm'; tg = 'High level';
+      tx = 'The tank is in the alarm band. Operator display reads ' + U.fix(S.hmi) + ' ft.';
+    } else {
+      tx = 'Level is inside the operating band. Operator display reads ' + U.fix(S.hmi) + ' ft.';
+    }
+    if (Math.abs(S.hmi - S.pv) > 1.5) {
+      tx += ' The screen and the tank disagree by ' + U.fix(Math.abs(S.hmi - S.pv)) + ' ft.';
+    }
+    bar.className = cls; tag.textContent = tg; txt.textContent = tx;
+  }
+
+  /* ------------------------------ log render ----------------------------- */
+  log.onChange(function (rows) {
+    var body = $('logBody');
+    if (!body) { return; }
+    while (body.firstChild) { body.removeChild(body.firstChild); }
+    var n = Math.min(rows.length, 60);
+    for (var r = 0; r < n; r++) {
+      var row = rows[r];
+      var tr = document.createElement('tr');
+      var td1 = document.createElement('td');
+      td1.textContent = row.ts;
+      if (clock.skew[row.src]) { td1.className = 'skewed'; }
+      var td2 = document.createElement('td');
+      td2.className = 'src src-' + row.src; td2.textContent = row.src;
+      var td3 = document.createElement('td'); td3.textContent = row.tag;
+      var td4 = document.createElement('td'); td4.className = 'msg'; td4.textContent = row.msg;
+      tr.appendChild(td1); tr.appendChild(td2); tr.appendChild(td3); tr.appendChild(td4);
+      body.appendChild(tr);
+    }
+  });
+
+  /* -------------------------------- wiring ------------------------------- */
+  function bindRange(id, valId, fmt, apply) {
+    var n = document.getElementById(id);
+    if (!n) { return; }
+    n.addEventListener('input', function () {
+      apply(parseFloat(n.value));
+      var v = document.getElementById(valId);
+      if (v) { v.textContent = fmt(parseFloat(n.value)); }
+    });
+  }
+
+  function bindNumber(id, apply) {
+    var n = document.getElementById(id);
+    if (!n) { return; }
+    n.addEventListener('change', function () {
+      var v = parseFloat(n.value);
+      if (isNaN(v)) { return; }
+      apply(v);
+      buildTicks();
+      log.add('HMI', id === 'lrv' || id === 'urv' ? 'LIT-101' : 'AI-101',
+        'Configuration changed: ' + id.toUpperCase() + ' set to ' + v);
+    });
+  }
+
+  function refreshFaultButtons() {
+    var btns = document.querySelectorAll('.fbtn');
+    for (var b = 0; b < btns.length; b++) {
+      var id = btns[b].getAttribute('data-fault');
+      btns[b].setAttribute('aria-pressed', faults.isActive(id) ? 'true' : 'false');
+    }
+    var ids = faults.activeIds();
+    var lbl = $('activeFaultLbl');
+    if (lbl) {
+      if (S.exActive) { lbl.textContent = 'Exercise running \u2014 fault hidden'; }
+      else if (!ids.length) { lbl.textContent = 'No fault active'; }
+      else {
+        var names = [];
+        for (var q = 0; q < ids.length; q++) { names.push(faults.defs[ids[q]].label); }
+        lbl.textContent = 'Active: ' + names.join('; ');
+      }
+    }
+    buildTicks();
+  }
+
+  /* On a narrow screen the wiring schematic scales below legibility, so the
+     rail takes the whole frame instead. The loop-open state is still carried
+     by the link pill in the rail header. */
+  function applyViewport() {
+    var svg = $('railSvg'), sch = $('schematic');
+    if (!svg || !sch) { return; }
+    var narrow = (typeof window !== 'undefined' && window.innerWidth < 700);
+    if (narrow === S.narrow && svg.getAttribute('viewBox')) { return; }
+    S.narrow = narrow;
+    if (narrow) {
+      svg.setAttribute('viewBox', '34 76 936 236');
+      sch.setAttribute('opacity', '0');
+      sch.setAttribute('aria-hidden', 'true');
+    } else {
+      svg.setAttribute('viewBox', '0 0 1000 264');
+      sch.setAttribute('opacity', '1');
+      sch.removeAttribute('aria-hidden');
+    }
+    drawBands();
+    buildTicks();
+  }
+
+  function init() {
+    /* theme toggle */
+    var tb = $('themeBtn');
+    tb.addEventListener('click', function () {
+      var on = tb.getAttribute('aria-pressed') === 'true';
+      document.documentElement.setAttribute('data-theme', on ? 'light' : 'dark');
+      tb.setAttribute('aria-pressed', on ? 'false' : 'true');
+      tb.textContent = on ? 'Dark' : 'Light';
+    });
+
+    /* process */
+    bindRange('pvSlider', 'pvVal', function (v) { return U.fix(v) + ' ft'; }, function (v) {
+      S.pv = v;
+      if (S.ramp) { S.ramp = false; $('rampBtn').setAttribute('aria-pressed', 'false'); }
+    });
+    bindRange('damping', 'dampVal', function (v) { return U.fix(v, 1) + ' s'; }, function (v) { S.damping = v; });
+
+    $('rampBtn').addEventListener('click', function () {
+      S.ramp = !S.ramp;
+      this.setAttribute('aria-pressed', S.ramp ? 'true' : 'false');
+      log.add('SIM', 'CLEARWELL', S.ramp ? 'Auto fill/draw started' : 'Auto fill/draw stopped');
+    });
+
+    $('resetBtn').addEventListener('click', function () {
+      faults.clearAll();
+      S.pv = 12; S.pvDamped = 12; S.lrv = 0; S.urv = 20; S.slrv = 0; S.surv = 20;
+      S.damping = 1; S.ramp = false; S.signal = 'ma';
+      S.exActive = false; S.exFault = null;
+      $('pvSlider').value = '12'; $('damping').value = '1';
+      $('lrv').value = '0'; $('urv').value = '20'; $('slrv').value = '0'; $('surv').value = '20';
+      $('rampBtn').setAttribute('aria-pressed', 'false');
+      $('sigMa').setAttribute('aria-pressed', 'true');
+      $('sigV').setAttribute('aria-pressed', 'false');
+      $('exPanel').className = 'hidden';
+      $('exState').textContent = 'Not running';
+      log.add('SIM', '\u2014', 'Bench reset to defaults');
+      drawBands(); buildTicks(); refreshFaultButtons();
+    });
+
+    /* signal type */
+    function setSignal(kind) {
+      S.signal = kind;
+      $('sigMa').setAttribute('aria-pressed', kind === 'ma' ? 'true' : 'false');
+      $('sigV').setAttribute('aria-pressed', kind === 'v' ? 'true' : 'false');
+      log.add('XMTR', 'LIT-101', 'Output type set to ' + (kind === 'ma' ? '4\u201320 mA' : '0\u201310 V'));
+      drawBands(); buildTicks();
+    }
+    $('sigMa').addEventListener('click', function () { setSignal('ma'); });
+    $('sigV').addEventListener('click', function () { setSignal('v'); });
+
+    /* ranges */
+    bindNumber('lrv', function (v) { S.lrv = v; });
+    bindNumber('urv', function (v) { S.urv = v; });
+    bindNumber('slrv', function (v) { S.slrv = v; });
+    bindNumber('surv', function (v) { S.surv = v; });
+
+    /* faults */
+    var fb = document.querySelectorAll('.fbtn');
+    for (var b = 0; b < fb.length; b++) {
+      fb[b].addEventListener('click', function () {
+        var id = this.getAttribute('data-fault');
+        faults.set(id, !faults.isActive(id));
+        refreshFaultButtons();
+      });
+    }
+    $('clearFaults').addEventListener('click', function () {
+      faults.clearAll();
+      S.exActive = false; S.exFault = null;
+      $('exState').textContent = 'Not running';
+      $('exPanel').className = 'hidden';
+      refreshFaultButtons();
+    });
+
+    /* clock skew */
+    $('skewBtn').addEventListener('click', function () {
+      var on = this.getAttribute('aria-pressed') === 'true';
+      if (on) {
+        clock.setSkew({ XMTR: 0, PLC: 0, HMI: 0 });
+        $('skewLbl').textContent = 'All sources synchronised to NTP';
+      } else {
+        clock.setSkew({ XMTR: -8, PLC: 47, HMI: -12 });
+        $('skewLbl').textContent = 'XMTR \u22128 s \u00b7 PLC +47 s \u00b7 HMI \u221212 s';
+      }
+      this.setAttribute('aria-pressed', on ? 'false' : 'true');
+      log.add('SIM', '\u2014', on ? 'Clock skew removed' : 'Clock skew introduced across three sources');
+    });
+    $('clearLog').addEventListener('click', function () { log.clear(); });
+
+    /* exercise */
+    $('exStart').addEventListener('click', function () {
+      faults.clearAll();
+      var pick = F[Math.floor(Math.random() * F.length)];
+      S.exFault = pick.id;
+      S.exActive = true;
+      faults.set(pick.id, true);
+      $('exPanel').className = '';
+      $('exVerdict').className = 'verdict hidden';
+      $('exState').textContent = 'A fault is active. Diagnose it.';
+      refreshFaultButtons();
+    });
+    var eb = document.querySelectorAll('.exbtn');
+    for (var e = 0; e < eb.length; e++) {
+      eb[e].addEventListener('click', function () {
+        if (!S.exActive) { return; }
+        var guess = this.getAttribute('data-cat');
+        var truth = catOf(S.exFault);
+        var ok = guess === truth;
+        S.exTotal++; if (ok) { S.exRight++; }
+        var v = $('exVerdict');
+        v.className = 'verdict ' + (ok ? 'right' : 'wrong');
+        v.textContent = (ok ? 'Correct. ' : 'Not quite. ') + 'The injected fault was ' +
+          faults.defs[S.exFault].label.toLowerCase() + ' \u2014 ' +
+          OTSim.CATEGORY[truth].toLowerCase() + '.';
+        $('exScore').textContent = S.exRight + ' / ' + S.exTotal;
+        S.exActive = false;
+        $('exState').textContent = 'Answered. Draw another.';
+        refreshFaultButtons();
+      });
+    }
+
+    applyViewport();
+    window.addEventListener('resize', applyViewport);
+    drawBands();
+    buildTicks();
+    refreshFaultButtons();
+    log.add('SIM', '\u2014', 'Bench initialised. LIT-101 ranged 0\u201320 ft, 4\u201320 mA output.');
+
+    engine.onStep(stepModel);
+    engine.onDraw(draw);
+    draw();
+    engine.start();
+  }
+
+  /* expose a tiny handle so a headless test can advance the model */
+  window.OTSIM_M01 = {
+    state: S, faults: faults, tags: tags, engine: engine, log: log,
+    step: function (n) { for (var k = 0; k < (n || 1); k++) { engine.tickOnce(OTSim.DT); } draw(); }
+  };
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else { init(); }
+}());
+</script>
+</body>
+</html>

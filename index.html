@@ -1,0 +1,1287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OT-SIM &middot; Nine benches for teaching operational technology security</title>
+<meta name="description" content="Nine self-contained browser simulators for OT and ICS security teaching: current loops, controller scan cycles, forcing, transport delay, safety systems, historians, log correlation, motor starters and a closing assessment. Each runs offline from a single file.">
+<style>
+/* ============================================================================
+   OT-SIM DESIGN TOKENS v1.0
+   Panel instrumentation palette. Light = cabinet door open under shop lights.
+   Dark  = same cabinet at 3 a.m. with only the transmitter LCD lit.
+   ========================================================================= */
+:root {
+  color-scheme: light dark;
+  --fs: 1;
+
+  --panel:      #E7EAEC;
+  --panel-deep: #D8DDE0;
+  --card:       #FCFDFD;
+  --ink:        #12191F;
+  --ink-2:      #46545F;
+  --ink-3:      #57636B;
+  --rule:       #C2C9CE;
+  --rule-soft:  #DDE2E5;
+
+  --loop:       #0E5C8A;   /* instrument blue — the signal itself */
+  --live:       #007FA3;   /* energized cyan — current in motion */
+  --amber:      #92590A;   /* caution / out of spec */
+  --fault:      #A3201A;   /* fault band */
+  --safe:       #1B6644;   /* in tolerance */
+  --violet:     #5B3E8E;   /* adversarial */
+
+  --loop-wash:  #E4EFF5;
+  --amber-wash: #F6EEDD;
+  --fault-wash: #F7E4E2;
+  --safe-wash:  #E2F0E9;
+  --violet-wash:#EDE7F5;
+
+  --shadow: 0 1px 2px rgba(18,25,31,.10), 0 6px 18px rgba(18,25,31,.06);
+  --radius: 3px;
+
+  --sans: "IBM Plex Sans", ui-sans-serif, system-ui, "Segoe UI", Helvetica, Arial, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", "Cascadia Mono", Consolas, "Liberation Mono", monospace;
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+
+  --step-0: clamp(.94rem, .90rem + .18vw, 1.02rem);
+  --step-1: clamp(1.06rem, 1.00rem + .30vw, 1.20rem);
+  --step-2: clamp(1.30rem, 1.15rem + .70vw, 1.70rem);
+  --step-3: clamp(1.70rem, 1.35rem + 1.6vw, 2.60rem);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --panel:      #0D1317;
+    --panel-deep: #080C0F;
+    --card:       #151E24;
+    --ink:        #E7EDF1;
+    --ink-2:      #A8B6C0;
+    --ink-3:      #7C8B96;
+    --rule:       #2B3941;
+    --rule-soft:  #202C33;
+
+    --loop:       #5FB6E0;
+    --live:       #2FD3F5;
+    --amber:      #E0A63C;
+    --fault:      #F0736A;
+    --safe:       #59C596;
+    --violet:     #B394E8;
+
+    --loop-wash:  #122C39;
+    --amber-wash: #33280F;
+    --fault-wash: #351A18;
+    --safe-wash:  #122E24;
+    --violet-wash:#241D38;
+
+    --shadow: 0 1px 2px rgba(0,0,0,.5), 0 8px 24px rgba(0,0,0,.35);
+  }
+}
+html[data-theme="dark"] {
+  --panel:#0D1317; --panel-deep:#080C0F; --card:#151E24;
+  --ink:#E7EDF1; --ink-2:#A8B6C0; --ink-3:#7C8B96;
+  --rule:#2B3941; --rule-soft:#202C33;
+  --loop:#5FB6E0; --live:#2FD3F5; --amber:#E0A63C; --fault:#F0736A; --safe:#59C596; --violet:#B394E8;
+  --loop-wash:#122C39; --amber-wash:#33280F; --fault-wash:#351A18; --safe-wash:#122E24; --violet-wash:#241D38;
+  --shadow: 0 1px 2px rgba(0,0,0,.5), 0 8px 24px rgba(0,0,0,.35);
+}
+html[data-theme="light"] {
+  --panel:#E7EAEC; --panel-deep:#D8DDE0; --card:#FCFDFD;
+  --ink:#12191F; --ink-2:#46545F; --ink-3:#57636B;
+  --rule:#C2C9CE; --rule-soft:#DDE2E5;
+  --loop:#0E5C8A; --live:#007FA3; --amber:#92590A; --fault:#A3201A; --safe:#1B6644; --violet:#5B3E8E;
+  --loop-wash:#E4EFF5; --amber-wash:#F6EEDD; --fault-wash:#F7E4E2; --safe-wash:#E2F0E9; --violet-wash:#EDE7F5;
+  --shadow: 0 1px 2px rgba(18,25,31,.10), 0 6px 18px rgba(18,25,31,.06);
+}
+
+*,*::before,*::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; font-size: calc(100% * var(--fs, 1)); }
+body {
+  margin: 0;
+  background: var(--panel);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: var(--step-0);
+  line-height: 1.55;
+}
+
+.skip-link {
+  position: absolute; left: -9999px; top: 0; z-index: 100;
+  background: var(--ink); color: var(--panel);
+  padding: .7rem 1rem; font-weight: 600;
+}
+.skip-link:focus { left: .5rem; top: .5rem; }
+
+:focus-visible {
+  outline: 2px solid var(--live);
+  outline-offset: 2px;
+}
+
+.wrap { max-width: 1180px; margin: 0 auto; padding: 0 clamp(.85rem, 3vw, 2rem); }
+
+/* ---- silkscreen legend: the uppercase micro-label stamped on real panels --- */
+.legend {
+  font-family: var(--mono);
+  font-size: .66rem;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  font-weight: 600;
+}
+
+/* --------------------------------- header -------------------------------- */
+.site-head {
+  border-bottom: 1px solid var(--rule);
+  background: var(--card);
+}
+.site-head .bar {
+  display: flex; align-items: center; gap: 1rem;
+  padding: .7rem 0; flex-wrap: wrap;
+}
+.brand {
+  display: flex; align-items: baseline; gap: .6rem;
+  /* at large text sizes the title has to be allowed to wrap, or it pushes the
+     whole header wider than the viewport */
+  flex-wrap: wrap; min-width: 0;
+}
+.brand .nm, .brand .sub { min-width: 0; overflow-wrap: anywhere; }
+.brand .sig {
+  font-family: var(--mono); font-weight: 700; font-size: .8rem;
+  letter-spacing: .1em;
+  color: var(--card); background: var(--loop);
+  padding: .2rem .45rem; border-radius: 2px;
+}
+.brand .nm { font-weight: 600; font-size: .9rem; }
+.brand .sub { color: var(--ink-3); font-size: .78rem; }
+.head-spacer { margin-left: auto; }
+
+button {
+  font: inherit; cursor: pointer;
+  color: var(--ink); background: var(--card);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  min-height: 44px; padding: .45rem .8rem;
+}
+button:hover { border-color: var(--loop); }
+button[aria-pressed="true"] { background: var(--loop); color: var(--card); border-color: var(--loop); }
+
+.btn-sm { min-height: 44px; padding: .35rem .7rem; font-size: .82rem; }
+
+/* ---------------------------------- hero --------------------------------- */
+.hero { padding: clamp(1.6rem,4vw,2.8rem) 0 1.2rem; }
+.hero h1 {
+  font-size: var(--step-3);
+  line-height: 1.02;
+  letter-spacing: -.025em;
+  font-weight: 700;
+  margin: .5rem 0 .6rem;
+  max-width: 22ch;
+}
+.hero h1 .thin { font-weight: 300; color: var(--ink-2); }
+.hero .lede {
+  font-family: var(--serif);
+  font-size: var(--step-1);
+  line-height: 1.5;
+  max-width: 62ch;
+  color: var(--ink-2);
+  margin: 0;
+}
+
+/* ============================ SIGNATURE: LOOP RAIL ======================== */
+.rail-block {
+  background: var(--card);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  margin: 1.4rem 0;
+  overflow: hidden;
+}
+.rail-head {
+  display: flex; align-items: center; gap: .8rem; flex-wrap: wrap;
+  padding: .6rem .9rem;
+  border-bottom: 1px solid var(--rule-soft);
+  background: var(--panel-deep);
+}
+.rail-head .spacer { margin-left: auto; }
+.rail-svg { display: block; width: 100%; height: auto; }
+
+/* --------------------------- readouts / gauges --------------------------- */
+.readout {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.big-num { font-size: clamp(1.8rem, 1.2rem + 2.4vw, 2.9rem); line-height: 1; letter-spacing: -.02em; }
+.unit { font-size: .55em; font-weight: 500; color: var(--ink-3); margin-left: .25em; }
+
+.grid { display: grid; gap: 1rem; }
+@media (min-width: 760px) {
+  .grid-3 { grid-template-columns: repeat(3, 1fr); }
+  .grid-2 { grid-template-columns: repeat(2, 1fr); }
+  .grid-25 { grid-template-columns: 1.1fr .9fr; }
+}
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  padding: .9rem;
+  /* grid and flex children default to min-width:auto, which lets wide
+     content push the whole page sideways instead of scrolling inside. */
+  min-width: 0;
+}
+.card > h3 {
+  margin: 0 0 .1rem;
+  font-size: .95rem; font-weight: 650;
+  display: flex; align-items: center; gap: .5rem;
+}
+.card .tagname {
+  font-family: var(--mono); font-size: .72rem; font-weight: 600;
+  letter-spacing: .06em;
+  color: var(--loop); background: var(--loop-wash);
+  border: 1px solid var(--loop); border-radius: 2px;
+  padding: .05rem .3rem;
+}
+.card .note { color: var(--ink-3); font-size: .78rem; margin: .15rem 0 .7rem; }
+
+/* quality pill */
+.pill {
+  display: inline-flex; align-items: center; gap: .35rem;
+  font-family: var(--mono); font-size: .68rem; font-weight: 700;
+  letter-spacing: .1em; text-transform: uppercase;
+  padding: .18rem .45rem; border-radius: 2px;
+  border: 1px solid currentColor;
+}
+.q-good { color: var(--safe);  background: var(--safe-wash); }
+.q-unc  { color: var(--amber); background: var(--amber-wash); }
+.q-bad  { color: var(--fault); background: var(--fault-wash); }
+.pill::before { content: "\25CF"; font-size: .8em; }
+
+/* ------------------------------- controls -------------------------------- */
+.ctl { margin: .55rem 0; }
+.ctl label { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
+.ctl .lbl { font-size: .82rem; font-weight: 550; }
+.ctl .val {
+  font-family: var(--mono); font-size: .82rem; font-weight: 600;
+  font-variant-numeric: tabular-nums; color: var(--ink-2);
+}
+input[type="range"] {
+  width: 100%; margin: .3rem 0 0; accent-color: var(--loop);
+  height: 26px;
+}
+input[type="number"], select {
+  font: inherit; font-family: var(--mono); font-size: .85rem;
+  color: var(--ink); background: var(--card);
+  border: 1px solid var(--rule); border-radius: var(--radius);
+  padding: .4rem .45rem; width: 100%; min-height: 44px;
+}
+.row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+
+fieldset { border: 0; padding: 0; margin: 0; }
+legend.legend { padding: 0; margin-bottom: .3rem; }
+
+/* segmented switch */
+.seg { display: flex; border: 1px solid var(--rule); border-radius: var(--radius); overflow: hidden; }
+.seg button {
+  flex: 1; border: 0; border-radius: 0; min-height: 44px;
+  font-family: var(--mono); font-size: .76rem; letter-spacing: .04em;
+  border-right: 1px solid var(--rule);
+}
+.seg button:last-child { border-right: 0; }
+
+/* ------------------------------ fault deck ------------------------------- */
+.deck { display: grid; gap: .55rem; }
+@media (min-width: 700px) { .deck-3 { grid-template-columns: repeat(3,1fr); align-items: start; } }
+.fbox { border: 1px solid var(--rule); border-radius: var(--radius); padding: .6rem; background: var(--card); }
+.fbox.mech { border-top: 3px solid var(--amber); }
+.fbox.conf { border-top: 3px solid var(--loop); }
+.fbox.advr { border-top: 3px solid var(--violet); }
+.fbox h4 { margin: .1rem 0 .1rem; font-size: .82rem; font-weight: 650; }
+.fbox p  { margin: 0 0 .5rem; font-size: .74rem; color: var(--ink-3); }
+.fbtn {
+  display: block; width: 100%; text-align: left;
+  margin-bottom: .3rem; font-size: .8rem; min-height: 44px;
+  padding: .35rem .5rem;
+}
+.fbtn[aria-pressed="true"] { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+
+/* ------------------------------ event log -------------------------------- */
+.logwrap { max-height: 230px; overflow: auto; border: 1px solid var(--rule); border-radius: var(--radius); }
+table.log { border-collapse: collapse; width: 100%; font-family: var(--mono); font-size: .72rem; }
+table.log th, table.log td { text-align: left; padding: .3rem .45rem; border-bottom: 1px solid var(--rule-soft); white-space: nowrap; }
+table.log th {
+  position: sticky; top: 0; background: var(--panel-deep);
+  font-size: .64rem; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3);
+}
+table.log td.msg { white-space: normal; font-family: var(--sans); font-size: .76rem; }
+.src { font-weight: 700; }
+.src-XMTR { color: var(--loop); }
+.src-PLC  { color: var(--violet); }
+.src-HMI  { color: var(--amber); }
+.src-SIM  { color: var(--ink-3); }
+.skewed { color: var(--fault); }
+
+/* ------------------------------ consequence ------------------------------ */
+.consq {
+  display: flex; align-items: center; gap: .6rem; flex-wrap: wrap;
+  padding: .5rem .7rem; border-radius: var(--radius);
+  border: 1px solid var(--rule); background: var(--card);
+  font-size: .82rem;
+}
+.consq.ok    { border-color: var(--safe);  background: var(--safe-wash); }
+.consq.alarm { border-color: var(--amber); background: var(--amber-wash); }
+.consq.trip  { border-color: var(--fault); background: var(--fault-wash); }
+.consq strong { font-family: var(--mono); letter-spacing: .06em; text-transform: uppercase; font-size: .74rem; }
+
+/* ------------------------------- sections -------------------------------- */
+section.band { padding: 1.6rem 0; border-top: 1px solid var(--rule); }
+section.band > .wrap > h2 {
+  font-size: var(--step-2); letter-spacing: -.02em; font-weight: 650;
+  margin: .2rem 0 .2rem; max-width: 30ch;
+}
+section.band .kicker { margin-bottom: .1rem; }
+section.band > .wrap > p.intro {
+  font-family: var(--serif); font-size: var(--step-1); color: var(--ink-2);
+  max-width: 64ch; margin: .3rem 0 1.1rem;
+}
+
+.prose { font-family: var(--serif); max-width: 68ch; }
+.prose p { margin: 0 0 .9rem; }
+.prose strong { font-family: var(--sans); font-weight: 650; }
+
+details.acc {
+  border: 1px solid var(--rule); border-radius: var(--radius);
+  background: var(--card); margin-bottom: .5rem;
+}
+details.acc > summary {
+  cursor: pointer; padding: .6rem .8rem; font-weight: 600; font-size: .88rem;
+  min-height: 44px; display: flex; align-items: center; gap: .5rem;
+}
+details.acc > summary::marker { color: var(--loop); }
+details.acc .body { padding: 0 .8rem .8rem; }
+details.acc .body p { margin: .2rem 0 .7rem; font-family: var(--serif); color: var(--ink-2); }
+
+ul.tight { margin: .2rem 0 .8rem; padding-left: 1.1rem; }
+ul.tight li { margin-bottom: .3rem; }
+
+.callout {
+  border-left: 3px solid var(--loop); background: var(--loop-wash);
+  padding: .6rem .8rem; border-radius: 0 var(--radius) var(--radius) 0;
+  margin: .8rem 0; font-size: .88rem;
+}
+.callout.warn { border-left-color: var(--amber); background: var(--amber-wash); }
+
+/* ------------------------------- exercise -------------------------------- */
+.exbar { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+.classify { display: grid; gap: .5rem; margin-top: .7rem; }
+@media (min-width:640px){ .classify { grid-template-columns: repeat(3,1fr); } }
+.verdict { margin-top: .7rem; padding: .6rem .8rem; border-radius: var(--radius); border: 1px solid var(--rule); font-size: .86rem; }
+.verdict.right { border-color: var(--safe); background: var(--safe-wash); }
+.verdict.wrong { border-color: var(--fault); background: var(--fault-wash); }
+.hidden { display: none !important; }
+
+footer.site-foot {
+  border-top: 1px solid var(--rule); background: var(--card);
+  padding: 1.2rem 0 2rem; color: var(--ink-3); font-size: .78rem;
+}
+footer.site-foot p { margin: .2rem 0; }
+
+
+/* ---- standalone framing -------------------------------------------------
+   Every bench in this series has to work three ways: inside the five day
+   arc, pulled out on its own by another college, and handed to a student
+   who has never seen any of the others. This block is the orientation for
+   the second and third cases and stays out of the way in the first. */
+.standalone {
+  border: 1px solid var(--rule); border-left: 3px solid var(--ink-3);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  background: var(--card); padding: .65rem .85rem; margin: 1.2rem 0 0;
+  max-width: 70ch;
+}
+.standalone .k {
+  font-family: var(--mono); font-size: .62rem; letter-spacing: .13em;
+  text-transform: uppercase; color: var(--ink-3); margin: 0 0 .3rem;
+}
+.standalone p.t { margin: 0; font-size: .88rem; line-height: 1.55; color: var(--ink-2); }
+.standalone .pos {
+  display: block; margin-top: .45rem;
+  font-family: var(--mono); font-size: .68rem; color: var(--ink-3);
+}
+
+/* ---- text size control ---------------------------------------------------
+   Scales the root font size, so every rem-based measurement in the sheet
+   follows. Diagram text lives in SVG user units and keeps its own scale,
+   which is right: the drawings already have scroll containers. */
+.fsize {
+  display: flex; border: 1px solid var(--rule);
+  border-radius: var(--radius); overflow: hidden;
+}
+.fsize button {
+  border: 0; border-right: 1px solid var(--rule); border-radius: 0;
+  min-width: 46px; min-height: 44px; padding: .3rem .4rem;
+  font-family: var(--mono); font-size: .76rem; font-variant-numeric: tabular-nums;
+}
+.fsize button:last-child { border-right: 0; }
+/* muted rather than faded, so the label keeps its contrast at the ends */
+.fsize button:disabled { color: var(--ink-3); background: var(--panel-deep); cursor: not-allowed; }
+
+/* ---- SVG styling in CSS rather than presentation attributes -------------- */
+#arcSvg .band      { fill: var(--panel-deep); }
+#arcSvg .band.alt  { fill: var(--card); }
+#arcSvg .bandlbl   { font-family: var(--mono); fill: var(--ink-2); }
+#arcSvg .bandsub   { font-family: var(--mono); fill: var(--ink-3); }
+#arcSvg .rule      { stroke: var(--rule-soft); }
+#arcSvg .arc       { stroke: var(--rule); fill: none; stroke-width: 2; }
+#arcSvg .node      { fill: var(--card); stroke: var(--ink-2); stroke-width: 2; }
+#arcSvg .node.on   { fill: var(--loop); stroke: var(--loop); }
+#arcSvg .nodenum   { font-family: var(--mono); fill: var(--ink); font-weight: 700; }
+#arcSvg .nodenum.on { fill: var(--card); }
+#arcSvg .nodelbl   { font-family: var(--mono); fill: var(--ink-3); }
+#arcSvg .nodelbl.on { fill: var(--loop); font-weight: 700; }
+
+.scrollx { overflow-x: auto; overscroll-behavior-x: contain; min-width: 0; }
+.scrollx > svg { display: block; }
+.scroll-hint { display: none; }
+@media (max-width: 699px) { .scroll-hint { display: inline; } #arcSvg { width: 1000px; max-width: none; } }
+
+/* ------------------------------ index page ------------------------------- */
+.pathgrid { display: grid; gap: .8rem; }
+@media (min-width: 760px) { .pathgrid { grid-template-columns: 1fr 1fr; } }
+.path {
+  border: 1px solid var(--rule); border-top: 4px solid var(--loop);
+  border-radius: var(--radius); background: var(--card); padding: .85rem 1rem;
+}
+.path.inst { border-top-color: var(--violet); }
+.path .k { font-family: var(--mono); font-size: .62rem; letter-spacing: .13em; text-transform: uppercase; color: var(--ink-3); }
+.path h3 { margin: .2rem 0 .4rem; font-size: 1.05rem; }
+.path ol { margin: .3rem 0 0; padding-left: 1.15rem; }
+.path li { margin-bottom: .4rem; font-size: .88rem; color: var(--ink-2); line-height: 1.5; }
+
+.benchgrid { display: grid; gap: .7rem; }
+@media (min-width: 700px) { .benchgrid { grid-template-columns: 1fr 1fr; } }
+@media (min-width: 1050px) { .benchgrid { grid-template-columns: 1fr 1fr 1fr; } }
+.bench {
+  border: 1px solid var(--rule); border-radius: var(--radius); background: var(--card);
+  padding: .75rem .85rem; display: flex; flex-direction: column; gap: .4rem;
+}
+/* De-emphasis, not opacity. Fading a card to a third makes its text fail
+   contrast while a checker still reads the declared colour and passes it. */
+.bench.dim { background: var(--panel); border-color: var(--rule-soft); }
+.bench.dim h3, .bench.dim .pay { color: var(--ink-3); }
+.bench.dim .num { background: var(--ink-3); }
+.bench.dim a.open { color: var(--ink-2); background: transparent; border-color: var(--rule-soft); }
+.bench .hd { display: flex; align-items: baseline; gap: .5rem; }
+.bench .num {
+  font-family: var(--mono); font-size: .68rem; font-weight: 700; letter-spacing: .08em;
+  color: var(--card); background: var(--loop); padding: .12rem .35rem; border-radius: 2px;
+}
+.bench h3 { margin: 0; font-size: .95rem; font-weight: 650; flex: 1; }
+.bench .pay { font-size: .84rem; color: var(--ink-2); line-height: 1.5; margin: 0; }
+.bench .meta {
+  font-family: var(--mono); font-size: .66rem; color: var(--ink-3);
+  display: flex; flex-wrap: wrap; gap: .15rem .7rem; margin-top: auto; padding-top: .3rem;
+}
+.bench a.open {
+  display: inline-block; text-align: center; text-decoration: none;
+  font: inherit; font-size: .82rem; min-height: 44px; line-height: 30px;
+  border: 1px solid var(--rule); border-radius: var(--radius);
+  padding: .35rem .7rem; color: var(--ink); background: var(--card);
+}
+.bench a.open:hover { border-color: var(--loop); }
+.bench a.open:focus-visible { outline: 2px solid var(--live); outline-offset: 2px; }
+
+.threads { display: flex; flex-wrap: wrap; gap: .4rem; margin: .6rem 0 1rem; }
+.threads button { min-height: 44px; font-size: .8rem; }
+.threads button[aria-pressed="true"] { background: var(--loop); color: var(--card); border-color: var(--loop); }
+.threadnote {
+  font-size: .84rem; color: var(--ink-2); margin: 0 0 1rem;
+  border-left: 3px solid var(--loop); padding: .45rem .7rem; background: var(--loop-wash);
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+
+table.key { border-collapse: collapse; width: 100%; font-family: var(--mono); font-size: .74rem; }
+table.key th, table.key td { padding: .3rem .4rem; border-bottom: 1px solid var(--rule-soft); text-align: left; vertical-align: top; }
+table.key th { font-size: .58rem; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); border-bottom: 1px solid var(--rule); }
+table.key td.cat { font-weight: 700; white-space: nowrap; }
+table.key td.cat.mech { color: var(--amber); }
+table.key td.cat.conf { color: var(--loop); }
+table.key td.cat.advr { color: var(--violet); }
+table.key td.nm { font-family: var(--sans); font-size: .78rem; }
+table.key td.dc { font-family: var(--sans); font-size: .76rem; color: var(--ink-2); }
+
+.spoiler {
+  border: 1px solid var(--violet); border-radius: var(--radius);
+  background: var(--violet-wash); padding: .55rem .75rem; margin-bottom: .8rem; font-size: .84rem;
+}
+.spoiler strong { font-family: var(--mono); font-size: .66rem; letter-spacing: .1em; text-transform: uppercase; color: var(--violet); display: block; margin-bottom: .15rem; }
+
+.factgrid { display: grid; gap: .5rem; }
+@media (min-width: 760px) { .factgrid { grid-template-columns: 1fr 1fr; } }
+.fact { border: 1px solid var(--rule); border-radius: var(--radius); background: var(--card); padding: .55rem .7rem; }
+.fact .k { font-family: var(--mono); font-size: .6rem; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3); }
+.fact p { margin: .15rem 0 0; font-size: .84rem; color: var(--ink-2); line-height: 1.5; }
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to main content</a>
+
+<header class="site-head">
+  <div class="wrap bar">
+    <div class="brand">
+      <span class="sig">OT&#8209;SIM</span>
+      <span class="nm">Nine benches for operational technology security</span>
+      <span class="sub">Index</span>
+    </div>
+    <div class="head-spacer"></div>
+    <div class="fsize" role="group" aria-label="Text size">
+      <button id="fsDown" aria-label="Decrease text size">A&#8722;</button>
+      <button id="fsReset" aria-label="Reset text size to 100 per cent">100%</button>
+      <button id="fsUp" aria-label="Increase text size">A+</button>
+    </div>
+    <button id="themeBtn" class="btn-sm" aria-pressed="false">Dark</button>
+  </div>
+</header>
+
+<main id="main">
+
+  <div class="wrap hero">
+    <p class="legend">Browser-only simulators &middot; no install, no account, no network</p>
+    <h1>Nine plants that are quietly wrong, <span class="thin">and one afternoon spent working out why.</span></h1>
+    <p class="lede">Each bench is a single HTML file that models one piece of a water treatment plant and one
+      way it can mislead you &mdash; a sensor that lies, a controller reasoning about a stale copy, an
+      interlock somebody forced four months ago, an excursion the historian never kept. They run offline from
+      a file on your desktop, they share the same engine and the same three-column vocabulary, and every one
+      of them stands on its own.</p>
+
+    <div class="standalone">
+      <p class="k">What this suite is</p>
+      <p class="t">Every incident here sorts into one of three columns: <strong>mechanical</strong>, meaning
+        something broke; <strong>configuration</strong>, meaning nothing broke and a setting says something
+        nobody meant; and <strong>adversarial</strong>, meaning a person did it. Getting that column wrong
+        sends an organisation down the wrong path quietly, because the response to each is a work order, a
+        change process and an incident respectively. Every bench ends by asking you to choose one, and the
+        ninth grades you on whether you could have known.</p>
+      <span class="pos">Nine files, 700 KB in total, largest 83 KB. No CDN, no accounts, no telemetry.</span>
+    </div>
+  </div>
+
+  <!-- ========================= SIGNATURE: THE ARC ========================== -->
+  <div class="wrap">
+    <div class="rail-block">
+      <div class="rail-head">
+        <span class="legend">Where each bench sits</span>
+        <span class="legend scroll-hint">&middot; scroll sideways</span>
+        <span class="spacer"></span>
+        <span class="legend" id="arcLbl">All nine</span>
+      </div>
+      <div class="scrollx">
+      <svg id="arcSvg" class="rail-svg" viewBox="0 0 1000 320" role="img"
+           aria-labelledby="arcTitle arcDesc" preserveAspectRatio="xMidYMid meet">
+        <title id="arcTitle">The nine benches by layer</title>
+        <desc id="arcDesc">Six horizontal bands, from field devices at the bottom through controllers,
+          continuous process, safety systems and observability to assessment at the top. The nine benches are
+          numbered nodes placed in their band and joined left to right in sequence, so the path climbs from
+          field devices up through the layers, drops back down to field devices at bench eight, and finishes
+          at the assessment. Bench eight is placed low deliberately: it is the correction to everything above
+          it.</desc>
+        <g id="arcBands"></g>
+        <path id="arcPath" class="arc" d=""/>
+        <g id="arcNodes"></g>
+      </svg>
+      </div>
+    </div>
+  </div>
+
+  <!-- =============================== PATHS ================================= -->
+  <section class="band" style="margin-top:1.2rem">
+    <div class="wrap">
+      <p class="legend kicker">Start here</p>
+      <h2>Two ways in</h2>
+      <div class="pathgrid">
+        <div class="path">
+          <p class="k">If you are working through it yourself</p>
+          <h3>Open one and break it</h3>
+          <ol>
+            <li>Start with bench 01. It assumes nothing, and the idea it teaches is the one every other bench
+              builds on.</li>
+            <li>Read the framing paragraph at the top of whichever bench you open. It says plainly what you
+              need to know first and what the bench argues.</li>
+            <li>Use the fault buttons. They are the point &mdash; nothing here is a video, and reading the
+              page without injecting anything teaches roughly nothing.</li>
+            <li>Answer the <em>classify the fault</em> exercise at the bottom before you read the debrief.
+              Guessing and then reading is much less useful than committing and then reading.</li>
+            <li>Finish with bench 09, which puts nine incidents in front of you with a time budget and grades
+              your reasoning rather than your luck.</li>
+          </ol>
+        </div>
+        <div class="path inst">
+          <p class="k">If you are teaching with it</p>
+          <h3>Ninety seconds or forty minutes</h3>
+          <ol>
+            <li>Every bench has a <em>For the instructor</em> section at the bottom with a ninety-second
+              projector demonstration, the course connections, five discussion questions and a scope note.</li>
+            <li>Pick a thread below rather than the whole suite. Two benches and a discussion make a good
+              session; nine is a week.</li>
+            <li>Project the demonstration, say nothing, and let the room reach the wrong conclusion first.
+              Most of these are built so the obvious reading is coherent and wrong.</li>
+            <li>Read the scope note on any bench before you assert anything from it as fact. Several model
+              vendor-specific behaviour and say so.</li>
+            <li>The collapsed instructor block at the foot of this page has run times, the assessment rubric
+              and the answer key for bench 09.</li>
+          </ol>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- =============================== BENCHES =============================== -->
+  <section class="band">
+    <div class="wrap">
+      <p class="legend kicker">The benches</p>
+      <h2>Nine files, nine arguments</h2>
+      <p class="intro">Filter by thread if you want a session rather than a week. Every bench opens in a new
+        tab and works with no network connection.</p>
+
+      <div class="threads" role="group" aria-label="Filter benches by thread">
+        <button data-thread="all" aria-pressed="true">All nine</button>
+        <button data-thread="taster" aria-pressed="false">One-hour taster</button>
+        <button data-thread="wrong" aria-pressed="false">Four ways to be quietly wrong</button>
+        <button data-thread="copper" aria-pressed="false">What software cannot touch</button>
+        <button data-thread="after" aria-pressed="false">After the fact</button>
+      </div>
+      <p class="threadnote" id="threadNote">All nine benches, in the order they were designed to be met.</p>
+
+      <div class="benchgrid" id="benchGrid"></div>
+    </div>
+  </section>
+
+  <!-- ============================ HOW TO RUN IT ============================ -->
+  <section class="band">
+    <div class="wrap">
+      <p class="legend kicker">Practicalities</p>
+      <h2>Running and hosting these</h2>
+      <div class="factgrid">
+        <div class="fact"><div class="k">Opening them</div>
+          <p>Double-click any file. They run from a <span class="readout">file://</span> path with no web
+            server, no build step and no install. Everything is inside the one file.</p></div>
+        <div class="fact"><div class="k">Offline and private</div>
+          <p>No CDN, no fonts fetched, no analytics, no accounts, no storage. Nothing leaves the browser, so
+            they work on an air-gapped training machine and there is no student data to protect.</p></div>
+        <div class="fact"><div class="k">Embedding in an LMS</div>
+          <p>Each file is well under the usual size limits and renders inside an iframe. Upload to your course
+            files and point an iframe or a page link at it.</p></div>
+        <div class="fact"><div class="k">Hosting</div>
+          <p>Any static host works, including GitHub Pages. Keep this index in the same folder as the nine
+            bench files and the links below resolve without editing.</p></div>
+        <div class="fact"><div class="k">Browsers and devices</div>
+          <p>Current Chrome, Edge, Safari and Firefox. Dark mode follows the system setting with a manual
+            toggle. Diagrams too wide for a phone get their own horizontal scroll rather than shrinking to
+            illegibility.</p></div>
+        <div class="fact"><div class="k">Accessibility</div>
+          <p>Keyboard reachable throughout, tap targets at or above 44 pixels, text contrast at or above
+            4.5 to 1 in both themes, and every diagram carries a written description for screen readers.</p></div>
+      </div>
+
+      <div class="callout warn" style="margin-top:1rem">
+        <strong>Read the scope notes.</strong> Every bench ends with one, and they are not boilerplate. The
+        process models are teaching abstractions; the motor starter is explicitly not an electrical reference
+        and nobody should wire anything from it; the safety integrity numbers are a simplified calculation and
+        not a basis for a safety claim; and several behaviours are vendor-specific in practice. The direction
+        of every effect shown is right. The magnitudes are staged so that a demonstration fits on a projector.
+      </div>
+
+      <div class="callout" style="margin-top:.6rem">
+        <strong>On the adversarial material.</strong> Every bench models attacker <em>outcomes</em> &mdash; a
+        value found altered, a session found active, a trip output that did not act &mdash; so that students
+        can reason about detection and evidence. Nothing anywhere in the suite describes, demonstrates or
+        implies a method, nothing emits network traffic, and nothing addresses a real device. The facility is
+        invented.
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================= WORKSHOP MAPPING ============================ -->
+  <section class="band">
+    <div class="wrap">
+      <p class="legend kicker">Optional</p>
+      <h2>If you are running the five-day arc</h2>
+      <p class="intro">The benches are course-neutral and none of them require a particular syllabus. This
+        section is for anyone running them alongside a full operational technology security course.</p>
+
+      <details class="acc">
+        <summary>Mapping the nine benches to a five-day workshop</summary>
+        <div class="body">
+          <div class="prose">
+            <p><strong>Day 1, what makes OT different.</strong> Bench 01 in the first hour. It is the cheapest
+              possible demonstration that an instrument can be confidently, plausibly wrong, and it gives you
+              the phrase <em>live zero</em> to point back at all week. Close the day with bench 08, which is
+              the counterweight: not everything here is software, and some protections are copper.</p>
+            <p><strong>Day 2, controllers.</strong> Benches 02 and 03 back to back. The first establishes that
+              a controller reasons about a snapshot; the second shows that the snapshot can be replaced by
+              somebody with legitimate access to a legitimate feature. Between them they make the case for why
+              the engineering workstation is the asset that matters.</p>
+            <p><strong>Day 3, the process and the safety case.</strong> Bench 04 in the morning for transport
+              delay and why detection has to sit upstream of the outcome. Bench 05 in the afternoon for
+              protection layers, which is the one genuinely reassuring session of the week and then stops
+              being one.</p>
+            <p><strong>Day 4, after the fact.</strong> Benches 06 and 07. Two ways an investigation fails:
+              evidence that no longer exists, and evidence that all exists and is individually accurate while
+              the relationships between records are wrong.</p>
+            <p><strong>Day 5, assessment.</strong> Bench 09. Three cases as a group exercise, then six
+              individually. The grading conversation is about the <em>right but unjustified</em> rows, not the
+              score.</p>
+            <p>Threads on this page cut the same material differently if you have less than a week. The
+              one-hour taster is designed for an advisory committee or a faculty showcase rather than a class.</p>
+          </div>
+        </div>
+      </details>
+
+      <details class="acc">
+        <summary>Using them in a networking, cybersecurity or engineering technology course</summary>
+        <div class="body">
+          <div class="prose">
+            <p>They drop into an existing course one at a time. Bench 01 belongs anywhere you teach
+              instrumentation or sensors. Benches 02 and 03 fit a PLC or industrial controls unit. Bench 07 is
+              a strong single session in any incident response or SIEM module and needs no OT background at
+              all &mdash; the log correlation problem it poses is general. Bench 06 works the same way for
+              anyone teaching logging and retention.</p>
+            <p>Bench 09 can be run standalone as a two-hour assessment. Each case names the bench it came from
+              and carries enough detail to stand without it, though students who have seen the benches do
+              noticeably better on the discriminating evidence.</p>
+          </div>
+        </div>
+      </details>
+    </div>
+  </section>
+
+  <!-- ========================== FOR INSTRUCTORS ============================ -->
+  <section class="band">
+    <div class="wrap">
+      <p class="legend kicker">Collapsed by default</p>
+      <h2>For instructors</h2>
+      <p class="intro">Everything below is safe to read before you teach and unhelpful for a student to read
+        before they work. It is collapsed so you can project this page without spoiling anything.</p>
+
+      <details class="acc">
+        <summary>Run times and what fits in a session</summary>
+        <div class="body">
+          <div class="scrollx">
+          <table class="key">
+            <caption class="legend" style="text-align:left;padding:.3rem .4rem">Approximate timings</caption>
+            <thead><tr><th scope="col">Bench</th><th scope="col">Projector demo</th>
+              <th scope="col">Guided</th><th scope="col">Full, with discussion</th></tr></thead>
+            <tbody id="timeBody"></tbody>
+          </table>
+          </div>
+          <p class="note" style="margin-top:.5rem">The projector demo is the ninety-second version written at
+            the top of each bench's instructor section. Guided means you drive and the room reacts. Full means
+            students have the file and you close with the discussion questions.</p>
+        </div>
+      </details>
+
+      <details class="acc">
+        <summary>Assessment rubric</summary>
+        <div class="body">
+          <div class="prose">
+            <p>Every bench ends with a <em>classify the fault</em> exercise scored simply as right or wrong.
+              Bench 09 is the one that carries the real rubric, and it reports three outcomes rather than two:</p>
+            <p><strong>Right and justified.</strong> The correct column, with every piece of deciding evidence
+              pulled before answering. This is the only outcome that counts toward the score.</p>
+            <p><strong>Right, but could not have known.</strong> The correct column without the evidence that
+              separates it from the alternative. This is the row worth the most classroom time. In a written
+              report it is indistinguishable from a sound conclusion and it is not one. The question to ask the
+              student is what would have changed their mind; if nothing would have, they were not
+              investigating.</p>
+            <p><strong>Wrong column.</strong> Worth discussing in terms of consequence rather than accuracy:
+              a mechanical call produces a work order, a configuration call produces a change process, and an
+              adversarial call produces an incident. The cost of the error is organisational, not technical.</p>
+            <p>The time budget is a second axis. Every case can be solved by pulling every piece of evidence
+              and every case is then over budget, deliberately. A student who spends the budget on cheap
+              ambiguous evidence and cannot then afford the field trip has learned the intended lesson, and it
+              is worth saying so rather than marking them down twice.</p>
+          </div>
+        </div>
+      </details>
+
+      <details class="acc">
+        <summary>Answer key for the bench 09 cases</summary>
+        <div class="body">
+          <div class="spoiler">
+            <strong>Spoilers</strong>
+            This table gives the category, the true cause and the deciding evidence for all nine cases. Do not
+            project it.
+          </div>
+          <div class="scrollx">
+          <table class="key">
+            <caption class="legend" style="text-align:left;padding:.3rem .4rem">Case key</caption>
+            <thead><tr><th scope="col">Case</th><th scope="col">Column</th><th scope="col">Cause</th>
+              <th scope="col">Deciding evidence</th><th scope="col">Cost</th></tr></thead>
+            <tbody id="keyBody"></tbody>
+          </table>
+          </div>
+          <p class="note" style="margin-top:.5rem" id="keyNote">&nbsp;</p>
+        </div>
+      </details>
+
+      <details class="acc">
+        <summary>Before you adopt these</summary>
+        <div class="body">
+          <div class="prose">
+            <p><strong>Have the electrical and safety material reviewed.</strong> Bench 08 draws a motor
+              starter control circuit and bench 05 computes a probability of failure on demand. Both carry
+              scope notes and neither is a reference, but if your audience includes electricians or process
+              safety engineers, one wrong detail costs more credibility than the whole suite earns. Twenty
+              minutes with somebody qualified is worth it.</p>
+            <p><strong>Decide about the facility.</strong> All nine share one invented plant, Clearwater
+              Regional Water Reclamation, which is a strength for continuity and a constraint if you want to
+              reuse a bench in a manufacturing or energy context. Reskinning is a find and replace, but it is
+              easier to decide before students have seen them.</p>
+            <p><strong>Check your own hardware before generalising.</strong> Keyswitch behaviour, force
+              persistence, what a controller does in program mode, overload trip classes and historian
+              compression schemes all vary by vendor. The benches say so in their scope notes. If you have a
+              lab, the far better exercise is to have students check the bench against the real thing and
+              report the differences.</p>
+            <p><strong>The three columns are the spine.</strong> If you use only one idea from the suite, use
+              that one. Students who leave able to say why a mechanical, a configuration and an adversarial
+              finding demand different organisational responses have got the thing that transfers.</p>
+          </div>
+        </div>
+      </details>
+
+      <details class="acc">
+        <summary>How the files are built, if you want to modify them</summary>
+        <div class="body">
+          <div class="prose">
+            <p>Each bench is one HTML file with all CSS and JavaScript inline, no external requests, and no
+              browser storage. Event handling is <span class="readout">addEventListener</span> only, so they
+              run under a strict content security policy.</p>
+            <p>All nine share a common engine, marked in the source between <span class="readout">OT-SIM CORE
+              v1.0</span> and its end comment, which is byte-identical in every file. It provides a fixed
+              timestep loop, a tag table, the three-category fault registry, a clock with per-source skew and
+              an event log. Everything below that marker is specific to the bench. If you change the core,
+              change it in all nine.</p>
+            <p>The layout, colours and typography come from a shared token block at the top of the stylesheet.
+              Changing the palette in one place changes it consistently, and the dark theme is defined
+              alongside so both stay in step.</p>
+          </div>
+        </div>
+      </details>
+    </div>
+  </section>
+</main>
+
+<footer class="site-foot">
+  <div class="wrap">
+    <p><strong>OT-SIM</strong> &mdash; nine browser benches for teaching operational technology security.</p>
+    <p>Built for <span class="program">Teaching Operational Technologies</span> &middot; Brookdale Community College &middot; <span class="year">2026</span></p>
+    <p>Simulation only. No live equipment, no network traffic, defensive scope. Not an electrical, process or
+      functional safety reference.</p>
+  </div>
+</footer>
+
+<script>
+/* ============================================================================
+ * TEXT SIZE CONTROL — shared across every file in the suite
+ * Scales the root font size. Deliberately not persisted: the suite stores
+ * nothing in the browser, which is what lets it run on an air-gapped machine
+ * with no student data to look after. The cost is that the setting resets
+ * when you open a different bench.
+ * ========================================================================= */
+(function () {
+  'use strict';
+  var STEPS = [0.9, 1, 1.15, 1.3, 1.5];
+  var DEFAULT = 1;
+  var i = DEFAULT;
+
+  function apply() {
+    document.documentElement.style.setProperty('--fs', String(STEPS[i]));
+    var r = document.getElementById('fsReset');
+    var d = document.getElementById('fsDown');
+    var u = document.getElementById('fsUp');
+    if (r) { r.textContent = Math.round(STEPS[i] * 100) + '%'; }
+    if (d) { d.disabled = (i === 0); }
+    if (u) { u.disabled = (i === STEPS.length - 1); }
+  }
+
+  function wire() {
+    var d = document.getElementById('fsDown');
+    var u = document.getElementById('fsUp');
+    var r = document.getElementById('fsReset');
+    if (!d || !u || !r) { return; }
+    d.addEventListener('click', function () { if (i > 0) { i--; apply(); } });
+    u.addEventListener('click', function () { if (i < STEPS.length - 1) { i++; apply(); } });
+    r.addEventListener('click', function () { i = DEFAULT; apply(); });
+    apply();
+  }
+
+  window.OTSIM_TEXTSIZE = {
+    steps: STEPS,
+    level: function () { return i; },
+    set: function (n) { i = Math.max(0, Math.min(STEPS.length - 1, n)); apply(); }
+  };
+
+  if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', wire); }
+  else { wire(); }
+}());
+
+(function () {
+  'use strict';
+  var NS = 'http://www.w3.org/2000/svg';
+
+  var BENCH = [
+    { n: 1, file: 'ot-sim-01-current-loop-bench.html', layer: 0,
+      t: 'The current loop bench',
+      pay: 'A level transmitter, a controller input, and the reason a 4\u201320 mA loop gives up the bottom ' +
+           'of its range: a dead wire becomes a value no working instrument can produce.',
+      pre: 'No prerequisites', demo: '2 min', guided: '15 min', full: '35 min',
+      threads: ['taster', 'wrong'] },
+    { n: 2, file: 'ot-sim-02-scan-cycle-io-image.html', layer: 1,
+      t: 'The scan cycle and the I/O image',
+      pay: 'A controller never reads the plant, only a snapshot of it taken once a cycle. That explains a ' +
+           'vanishing pushbutton press and exactly where a write can reach.',
+      pre: 'Know what a PLC is', demo: '2 min', guided: '20 min', full: '45 min',
+      threads: ['wrong'] },
+    { n: 3, file: 'ot-sim-03-forcing-keyswitch.html', layer: 1,
+      t: 'Forcing and the key switch',
+      pay: 'A force is a lie the controller was told to believe, and it outlives whoever told it. The only ' +
+           'thing physically in the way is a key somebody has to turn.',
+      pre: 'Helps to read a rung', demo: '2 min', guided: '20 min', full: '40 min',
+      threads: ['wrong', 'copper'] },
+    { n: 4, file: 'ot-sim-04-transport-delay.html', layer: 2,
+      t: 'Transport delay and the blind window',
+      pay: 'Chlorine takes minutes to reach the analyser and how many depends on the flow. Detection built ' +
+           'on the outcome always arrives after the water has gone.',
+      pre: 'No prerequisites', demo: '2 min', guided: '15 min', full: '40 min',
+      threads: ['wrong'] },
+    { n: 5, file: 'ot-sim-05-safety-system.html', layer: 3,
+      t: 'The safety instrumented system',
+      pay: 'Run the same attack twice: once against a full set of protection layers, and once with one of ' +
+           'them quietly moved onto the network.',
+      pre: 'No prerequisites', demo: '2 min', guided: '20 min', full: '45 min',
+      threads: ['copper'] },
+    { n: 6, file: 'ot-sim-06-historian-replay.html', layer: 4,
+      t: 'The historian and what it threw away',
+      pay: 'Ten days of history and an excursion an operator remembers that the record does not show. ' +
+           'Retention and deadband are incident response decisions made years in advance.',
+      pre: 'Read a trend line', demo: '2 min', guided: '20 min', full: '40 min',
+      threads: ['after'] },
+    { n: 7, file: 'ot-sim-07-syslog-correlation.html', layer: 4,
+      t: 'Syslog, NTP and the order of events',
+      pay: 'Nine entries, six devices, six clocks. The order the timestamps give you is coherent, ' +
+           'persuasive and backwards.',
+      pre: 'No prerequisites', demo: '2 min', guided: '15 min', full: '35 min',
+      threads: ['after'] },
+    { n: 8, file: 'ot-sim-08-motor-starter.html', layer: 0,
+      t: 'The motor starter and the hardwired circuit',
+      pay: 'What a completely compromised controller can and cannot do to a spinning motor. Three of the ' +
+           'five protections are copper.',
+      pre: 'Electrical, not logic', demo: '2 min', guided: '15 min', full: '40 min',
+      threads: ['taster', 'copper'] },
+    { n: 9, file: 'ot-sim-09-scenario-runner.html', layer: 5,
+      t: 'The scenario runner',
+      pay: 'Nine incidents, an evidence board and a time budget that will not stretch to everything. Scores ' +
+           'whether you were right and, separately, whether you could have known.',
+      pre: 'Best after the others', demo: '\u2014', guided: '30 min', full: '75 min',
+      threads: ['taster', 'after'] }
+  ];
+
+  var LAYERS = [
+    { nm: 'FIELD DEVICES', sub: 'Purdue level 0 \u2014 instruments and wiring' },
+    { nm: 'CONTROLLERS', sub: 'Purdue level 1 \u2014 logic, scan, forcing' },
+    { nm: 'THE PROCESS', sub: 'continuous control and deadtime' },
+    { nm: 'SAFETY', sub: 'independent protection layers' },
+    { nm: 'OBSERVABILITY', sub: 'history, logs, correlation' },
+    { nm: 'ASSESSMENT', sub: 'putting it together' }
+  ];
+
+  var THREADS = {
+    all:    { nm: 'All nine', note: 'All nine benches, in the order they were designed to be met.' },
+    taster: { nm: 'One-hour taster',
+      note: 'Benches 01, 08 and one case from 09. Built for an advisory committee or a faculty showcase ' +
+            'rather than a class: a sensor that lies, a protection made of copper, and one incident to ' +
+            'reason about. About an hour.' },
+    wrong:  { nm: 'Four ways to be quietly wrong',
+      note: 'Benches 01 to 04. A wrong number, a wrong output, a defeated interlock and a plant that will ' +
+            'not show you the answer for eight minutes. Roughly two and a half hours with discussion.' },
+    copper: { nm: 'What software cannot touch',
+      note: 'Benches 03, 05 and 08. The counterweight to everything else: a key switch, an independent ' +
+            'safety function and a normally closed contact in series with a coil. About ninety minutes, and ' +
+            'the right session for a room that has decided everything is a software problem.' },
+    after:  { nm: 'After the fact',
+      note: 'Benches 06, 07 and 09. Evidence that no longer exists, evidence whose relationships are wrong, ' +
+            'and an assessment that grades the reasoning. Two and a half hours, and it stands alone for an ' +
+            'incident response course with no OT background.' }
+  };
+
+  var el = {};
+  function $(id) { if (!el[id]) { el[id] = document.getElementById(id); } return el[id]; }
+  function mk(tag, attrs, cls) {
+    var n = document.createElementNS(NS, tag);
+    for (var k in attrs) { if (Object.prototype.hasOwnProperty.call(attrs, k)) { n.setAttribute(k, attrs[k]); } }
+    if (cls) { n.setAttribute('class', cls); }
+    return n;
+  }
+
+  var state = { thread: 'all' };
+  function inThread(b) { return state.thread === 'all' || b.threads.indexOf(state.thread) >= 0; }
+
+  /* --------------------------------- the arc ----------------------------- */
+  var AX0 = 244, AX1 = 962, ATOP = 16, AROW = 46;
+  function ax(i) { return AX0 + (i + 0.5) * ((AX1 - AX0) / BENCH.length); }
+  function ay(layer) { return ATOP + (LAYERS.length - 1 - layer) * AROW + AROW / 2; }
+
+  function drawArc() {
+    var bg = $('arcBands'), nodes = $('arcNodes');
+    while (bg.firstChild) { bg.removeChild(bg.firstChild); }
+    while (nodes.firstChild) { nodes.removeChild(nodes.firstChild); }
+
+    for (var L = 0; L < LAYERS.length; L++) {
+      var y = ATOP + L * AROW;
+      var idx = LAYERS.length - 1 - L;
+      bg.appendChild(mk('rect', { x: 0, y: y, width: 1000, height: AROW },
+        'band' + (L % 2 ? ' alt' : '')));
+      bg.appendChild(mk('line', { x1: 0, y1: y, x2: 1000, y2: y }, 'rule'));
+      var t = mk('text', { x: 14, y: y + 20, 'font-size': 11, 'font-weight': 700 }, 'bandlbl');
+      t.textContent = LAYERS[idx].nm; bg.appendChild(t);
+      var s = mk('text', { x: 14, y: y + 34, 'font-size': 9 }, 'bandsub');
+      s.textContent = LAYERS[idx].sub; bg.appendChild(s);
+    }
+
+    var d = '';
+    for (var i = 0; i < BENCH.length; i++) {
+      d += (i === 0 ? 'M' : ' L') + ax(i).toFixed(1) + ' ' + ay(BENCH[i].layer);
+    }
+    $('arcPath').setAttribute('d', d);
+
+    for (i = 0; i < BENCH.length; i++) {
+      var b = BENCH[i], on = inThread(b);
+      var x = ax(i), y2 = ay(b.layer);
+      nodes.appendChild(mk('circle', { cx: x, cy: y2, r: 13 }, 'node' + (on ? ' on' : '')));
+      var nn = mk('text', { x: x, y: y2 + 4, 'text-anchor': 'middle', 'font-size': 12 },
+        'nodenum' + (on ? ' on' : ''));
+      nn.textContent = String(b.n); nodes.appendChild(nn);
+    }
+
+    var ly = ATOP + LAYERS.length * AROW;
+    for (i = 0; i < BENCH.length; i++) {
+      var lb = mk('text', { x: ax(i), y: ly + 20, 'text-anchor': 'middle', 'font-size': 10 },
+        'nodelbl' + (inThread(BENCH[i]) ? ' on' : ''));
+      lb.textContent = '0' + BENCH[i].n; nodes.appendChild(lb);
+    }
+    $('arcLbl').textContent = THREADS[state.thread].nm;
+  }
+
+  /* ------------------------------ bench cards ---------------------------- */
+  var cards = [];
+  function buildBenches() {
+    var host = $('benchGrid');
+    while (host.firstChild) { host.removeChild(host.firstChild); }
+    cards = [];
+    for (var i = 0; i < BENCH.length; i++) {
+      var b = BENCH[i];
+      var card = document.createElement('div'); card.className = 'bench';
+      var hd = document.createElement('div'); hd.className = 'hd';
+      var num = document.createElement('span'); num.className = 'num';
+      num.textContent = 'OT-SIM 0' + b.n;
+      var h = document.createElement('h3'); h.textContent = b.t;
+      hd.appendChild(num); hd.appendChild(h);
+      var pay = document.createElement('p'); pay.className = 'pay'; pay.textContent = b.pay;
+      var meta = document.createElement('div'); meta.className = 'meta';
+      var m1 = document.createElement('span'); m1.textContent = b.pre;
+      var m2 = document.createElement('span'); m2.textContent = 'demo ' + b.demo;
+      var m3 = document.createElement('span'); m3.textContent = 'full ' + b.full;
+      meta.appendChild(m1); meta.appendChild(m2); meta.appendChild(m3);
+      var a = document.createElement('a'); a.className = 'open';
+      a.href = b.file; a.target = '_blank'; a.rel = 'noopener';
+      a.textContent = 'Open bench 0' + b.n;
+      a.setAttribute('aria-label', 'Open OT-SIM 0' + b.n + ', ' + b.t + ', in a new tab');
+      card.appendChild(hd); card.appendChild(pay); card.appendChild(meta); card.appendChild(a);
+      host.appendChild(card);
+      cards.push({ card: card, b: b });
+    }
+  }
+  function updateBenches() {
+    for (var i = 0; i < cards.length; i++) {
+      var cls = 'bench' + (inThread(cards[i].b) ? '' : ' dim');
+      if (cards[i].card.className !== cls) { cards[i].card.className = cls; }
+    }
+    $('threadNote').textContent = THREADS[state.thread].note;
+    var tb = document.querySelectorAll('.threads button');
+    for (i = 0; i < tb.length; i++) {
+      tb[i].setAttribute('aria-pressed',
+        tb[i].getAttribute('data-thread') === state.thread ? 'true' : 'false');
+    }
+  }
+
+  /* ------------------------------ instructor ----------------------------- */
+  function buildTimes() {
+    var body = $('timeBody');
+    while (body.firstChild) { body.removeChild(body.firstChild); }
+    for (var i = 0; i < BENCH.length; i++) {
+      var b = BENCH[i];
+      var tr = document.createElement('tr');
+      function td(t, cls) { var d = document.createElement('td'); d.textContent = t; if (cls) { d.className = cls; } return d; }
+      tr.appendChild(td('0' + b.n + ' \u00b7 ' + b.t, 'nm'));
+      tr.appendChild(td(b.demo));
+      tr.appendChild(td(b.guided));
+      tr.appendChild(td(b.full));
+      body.appendChild(tr);
+    }
+  }
+
+  /* the key is generated from the same data the bench uses */
+  var KEY = [
+  {
+  "cat": "mech",
+  "title": "The clearwell that stopped filling",
+  "truth": "A plugged sensing line. The isolation valve on the impulse line was found closed after somebody worked on the transmitter last week.",
+  "disc": [
+  "Loop current at the input card terminals",
+  "Transmitter local display, at the vessel"
+  ],
+  "discCost": 40,
+  "total": 95
+  },
+  {
+  "cat": "conf",
+  "title": "The pushbutton that works about half the time",
+  "truth": "A monitoring agent deployed three weeks ago is polling the controller hard enough to stretch the scan past its deadline, and a quick press now falls between two input reads.",
+  "disc": [
+  "Controller scan time statistics",
+  "Change record for the control segment"
+  ],
+  "discCost": 25,
+  "total": 90
+  },
+  {
+  "cat": "conf",
+  "title": "The clearwell that overflowed with the float tripped",
+  "truth": "A force on the high level input, installed during troubleshooting in July by a named technician working at the panel, and never removed.",
+  "disc": [
+  "Force installation metadata",
+  "Keyswitch position history"
+  ],
+  "discCost": 25,
+  "total": 105
+  },
+  {
+  "cat": "advr",
+  "title": "The same overflow, a different Sunday",
+  "truth": "A force on the same input, installed from an engineering workstation session over the network three hours before the overflow.",
+  "disc": [
+  "Force installation metadata",
+  "Keyswitch position history"
+  ],
+  "discCost": 25,
+  "total": 75
+  },
+  {
+  "cat": "advr",
+  "title": "Forty minutes under the floor",
+  "truth": "The residual setpoint was walked down in small steps over about forty minutes, each step too small to trip a rate-of-change alarm.",
+  "disc": [
+  "Dosing pump stroke trend",
+  "Setpoint trend at full resolution"
+  ],
+  "discCost": 15,
+  "total": 90
+  },
+  {
+  "cat": "mech",
+  "title": "The tank that filled past the trip",
+  "truth": "The shutdown valve did not move. It has not been stroked in three years and the last proof test was a paper exercise.",
+  "disc": [
+  "XV-401 position feedback trend",
+  "Valve maintenance history"
+  ],
+  "discCost": 25,
+  "total": 75
+  },
+  {
+  "cat": "conf",
+  "title": "The excursion nobody can find",
+  "truth": "The historian keeps full resolution for seven days and averages everything older into ten minute buckets. A two minute dip of 0.14 mg/L does not survive that, and the deadband would not have stored much of it anyway.",
+  "disc": [
+  "Historian collection settings for AIT-301",
+  "Collector uptime and gap report"
+  ],
+  "discCost": 25,
+  "total": 75
+  },
+  {
+  "cat": "conf",
+  "title": "The alarm that happened before the write",
+  "truth": "The controller has a free-running real time clock that has drifted about six minutes late. Every one of its timestamps is offset by the same amount.",
+  "disc": [
+  "Offset measured across controller events, last 8 weeks",
+  "Controller diagnostics and battery status"
+  ],
+  "discCost": 35,
+  "total": 85
+  },
+  {
+  "cat": "mech",
+  "title": "The motor that would not stop",
+  "truth": "The contactor main contacts are welded closed. The coil de-energised correctly and the motor kept running on welded metal.",
+  "disc": [
+  "Coil voltage measured at the starter",
+  "Motor current measured with a clamp meter"
+  ],
+  "discCost": 40,
+  "total": 115
+  }
+  ];
+  var CATN = { mech: 'Mechanical', conf: 'Configuration', advr: 'Adversarial' };
+  function buildKey() {
+    var body = $('keyBody');
+    while (body.firstChild) { body.removeChild(body.firstChild); }
+    var counts = { mech: 0, conf: 0, advr: 0 };
+    for (var i = 0; i < KEY.length; i++) {
+      var k = KEY[i];
+      counts[k.cat]++;
+      var tr = document.createElement('tr');
+      function td(t, cls) { var d = document.createElement('td'); d.textContent = t; if (cls) { d.className = cls; } return d; }
+      tr.appendChild(td(String(i + 1) + ' \u00b7 ' + k.title, 'nm'));
+      tr.appendChild(td(CATN[k.cat], 'cat ' + k.cat));
+      tr.appendChild(td(k.truth, 'dc'));
+      tr.appendChild(td(k.disc.join('; '), 'dc'));
+      tr.appendChild(td(k.discCost + ' of ' + k.total + ' min'));
+      body.appendChild(tr);
+    }
+    $('keyNote').textContent = 'Nine cases: ' + counts.mech + ' mechanical, ' + counts.conf +
+      ' configuration, ' + counts.advr + ' adversarial. Cases 3 and 4 are deliberately the same incident ' +
+      'with different force metadata, and are the pair worth the most discussion. The cost column shows ' +
+      'the deciding evidence against the total available; the budget is 60 minutes, so every case can be ' +
+      'solved and no case can be solved by pulling everything.';
+  }
+
+  /* -------------------------------- wiring ------------------------------- */
+  function init() {
+    var tb = $('themeBtn');
+    tb.addEventListener('click', function () {
+      var on = tb.getAttribute('aria-pressed') === 'true';
+      document.documentElement.setAttribute('data-theme', on ? 'light' : 'dark');
+      tb.setAttribute('aria-pressed', on ? 'false' : 'true');
+      tb.textContent = on ? 'Dark' : 'Light';
+    });
+
+    var btns = document.querySelectorAll('.threads button');
+    for (var i = 0; i < btns.length; i++) {
+      btns[i].addEventListener('click', function () {
+        state.thread = this.getAttribute('data-thread');
+        drawArc(); updateBenches();
+      });
+    }
+
+    buildBenches(); buildTimes(); buildKey();
+    drawArc(); updateBenches();
+  }
+
+  window.OTSIM_INDEX = { BENCH: BENCH, THREADS: THREADS, KEY: KEY, state: state,
+    drawArc: drawArc, updateBenches: updateBenches };
+
+  if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', init); }
+  else { init(); }
+}());
+</script>
+</body>
+</html>

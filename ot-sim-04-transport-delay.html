@@ -1,0 +1,1724 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OT-SIM 04 &middot; Transport Delay and the Blind Window | Teaching Operational Technologies</title>
+<meta name="description" content="A browser-only chemical dosing bench for OT security courses. Change the setpoint and watch nothing happen for eight minutes while the water that already left the injection point carries the answer down the basin. Deadtime, PI control, and why detection has to sit upstream of the outcome.">
+<style>
+/* ============================================================================
+   OT-SIM DESIGN TOKENS v1.0
+   Panel instrumentation palette. Light = cabinet door open under shop lights.
+   Dark  = same cabinet at 3 a.m. with only the transmitter LCD lit.
+   ========================================================================= */
+:root {
+  color-scheme: light dark;
+  --fs: 1;
+
+  --panel:      #E7EAEC;
+  --panel-deep: #D8DDE0;
+  --card:       #FCFDFD;
+  --ink:        #12191F;
+  --ink-2:      #46545F;
+  --ink-3:      #57636B;
+  --rule:       #C2C9CE;
+  --rule-soft:  #DDE2E5;
+
+  --loop:       #0E5C8A;   /* instrument blue — the signal itself */
+  --live:       #007FA3;   /* energized cyan — current in motion */
+  --amber:      #92590A;   /* caution / out of spec */
+  --fault:      #A3201A;   /* fault band */
+  --safe:       #1B6644;   /* in tolerance */
+  --violet:     #5B3E8E;   /* adversarial */
+
+  --loop-wash:  #E4EFF5;
+  --amber-wash: #F6EEDD;
+  --fault-wash: #F7E4E2;
+  --safe-wash:  #E2F0E9;
+  --violet-wash:#EDE7F5;
+
+  --shadow: 0 1px 2px rgba(18,25,31,.10), 0 6px 18px rgba(18,25,31,.06);
+  --radius: 3px;
+
+  --sans: "IBM Plex Sans", ui-sans-serif, system-ui, "Segoe UI", Helvetica, Arial, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", "Cascadia Mono", Consolas, "Liberation Mono", monospace;
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+
+  --step-0: clamp(.94rem, .90rem + .18vw, 1.02rem);
+  --step-1: clamp(1.06rem, 1.00rem + .30vw, 1.20rem);
+  --step-2: clamp(1.30rem, 1.15rem + .70vw, 1.70rem);
+  --step-3: clamp(1.70rem, 1.35rem + 1.6vw, 2.60rem);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --panel:      #0D1317;
+    --panel-deep: #080C0F;
+    --card:       #151E24;
+    --ink:        #E7EDF1;
+    --ink-2:      #A8B6C0;
+    --ink-3:      #7C8B96;
+    --rule:       #2B3941;
+    --rule-soft:  #202C33;
+
+    --loop:       #5FB6E0;
+    --live:       #2FD3F5;
+    --amber:      #E0A63C;
+    --fault:      #F0736A;
+    --safe:       #59C596;
+    --violet:     #B394E8;
+
+    --loop-wash:  #122C39;
+    --amber-wash: #33280F;
+    --fault-wash: #351A18;
+    --safe-wash:  #122E24;
+    --violet-wash:#241D38;
+
+    --shadow: 0 1px 2px rgba(0,0,0,.5), 0 8px 24px rgba(0,0,0,.35);
+  }
+}
+html[data-theme="dark"] {
+  --panel:#0D1317; --panel-deep:#080C0F; --card:#151E24;
+  --ink:#E7EDF1; --ink-2:#A8B6C0; --ink-3:#7C8B96;
+  --rule:#2B3941; --rule-soft:#202C33;
+  --loop:#5FB6E0; --live:#2FD3F5; --amber:#E0A63C; --fault:#F0736A; --safe:#59C596; --violet:#B394E8;
+  --loop-wash:#122C39; --amber-wash:#33280F; --fault-wash:#351A18; --safe-wash:#122E24; --violet-wash:#241D38;
+  --shadow: 0 1px 2px rgba(0,0,0,.5), 0 8px 24px rgba(0,0,0,.35);
+}
+html[data-theme="light"] {
+  --panel:#E7EAEC; --panel-deep:#D8DDE0; --card:#FCFDFD;
+  --ink:#12191F; --ink-2:#46545F; --ink-3:#57636B;
+  --rule:#C2C9CE; --rule-soft:#DDE2E5;
+  --loop:#0E5C8A; --live:#007FA3; --amber:#92590A; --fault:#A3201A; --safe:#1B6644; --violet:#5B3E8E;
+  --loop-wash:#E4EFF5; --amber-wash:#F6EEDD; --fault-wash:#F7E4E2; --safe-wash:#E2F0E9; --violet-wash:#EDE7F5;
+  --shadow: 0 1px 2px rgba(18,25,31,.10), 0 6px 18px rgba(18,25,31,.06);
+}
+
+*,*::before,*::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; font-size: calc(100% * var(--fs, 1)); }
+body {
+  margin: 0;
+  background: var(--panel);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: var(--step-0);
+  line-height: 1.55;
+}
+
+.skip-link {
+  position: absolute; left: -9999px; top: 0; z-index: 100;
+  background: var(--ink); color: var(--panel);
+  padding: .7rem 1rem; font-weight: 600;
+}
+.skip-link:focus { left: .5rem; top: .5rem; }
+
+:focus-visible {
+  outline: 2px solid var(--live);
+  outline-offset: 2px;
+}
+
+.wrap { max-width: 1180px; margin: 0 auto; padding: 0 clamp(.85rem, 3vw, 2rem); }
+
+/* ---- silkscreen legend: the uppercase micro-label stamped on real panels --- */
+.legend {
+  font-family: var(--mono);
+  font-size: .66rem;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  font-weight: 600;
+}
+
+/* --------------------------------- header -------------------------------- */
+.site-head {
+  border-bottom: 1px solid var(--rule);
+  background: var(--card);
+}
+.site-head .bar {
+  display: flex; align-items: center; gap: 1rem;
+  padding: .7rem 0; flex-wrap: wrap;
+}
+.brand {
+  display: flex; align-items: baseline; gap: .6rem;
+  /* at large text sizes the title has to be allowed to wrap, or it pushes the
+     whole header wider than the viewport */
+  flex-wrap: wrap; min-width: 0;
+}
+.brand .nm, .brand .sub { min-width: 0; overflow-wrap: anywhere; }
+.brand .sig {
+  font-family: var(--mono); font-weight: 700; font-size: .8rem;
+  letter-spacing: .1em;
+  color: var(--card); background: var(--loop);
+  padding: .2rem .45rem; border-radius: 2px;
+}
+.brand .nm { font-weight: 600; font-size: .9rem; }
+.brand .sub { color: var(--ink-3); font-size: .78rem; }
+.head-spacer { margin-left: auto; }
+
+button {
+  font: inherit; cursor: pointer;
+  color: var(--ink); background: var(--card);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  min-height: 44px; padding: .45rem .8rem;
+}
+button:hover { border-color: var(--loop); }
+button[aria-pressed="true"] { background: var(--loop); color: var(--card); border-color: var(--loop); }
+
+.btn-sm { min-height: 44px; padding: .35rem .7rem; font-size: .82rem; }
+
+/* ---------------------------------- hero --------------------------------- */
+.hero { padding: clamp(1.6rem,4vw,2.8rem) 0 1.2rem; }
+.hero h1 {
+  font-size: var(--step-3);
+  line-height: 1.02;
+  letter-spacing: -.025em;
+  font-weight: 700;
+  margin: .5rem 0 .6rem;
+  max-width: 22ch;
+}
+.hero h1 .thin { font-weight: 300; color: var(--ink-2); }
+.hero .lede {
+  font-family: var(--serif);
+  font-size: var(--step-1);
+  line-height: 1.5;
+  max-width: 62ch;
+  color: var(--ink-2);
+  margin: 0;
+}
+
+/* ============================ SIGNATURE: LOOP RAIL ======================== */
+.rail-block {
+  background: var(--card);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  margin: 1.4rem 0;
+  overflow: hidden;
+}
+.rail-head {
+  display: flex; align-items: center; gap: .8rem; flex-wrap: wrap;
+  padding: .6rem .9rem;
+  border-bottom: 1px solid var(--rule-soft);
+  background: var(--panel-deep);
+}
+.rail-head .spacer { margin-left: auto; }
+.rail-svg { display: block; width: 100%; height: auto; }
+
+/* --------------------------- readouts / gauges --------------------------- */
+.readout {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.big-num { font-size: clamp(1.8rem, 1.2rem + 2.4vw, 2.9rem); line-height: 1; letter-spacing: -.02em; }
+.unit { font-size: .55em; font-weight: 500; color: var(--ink-3); margin-left: .25em; }
+
+.grid { display: grid; gap: 1rem; }
+@media (min-width: 760px) {
+  .grid-3 { grid-template-columns: repeat(3, 1fr); }
+  .grid-2 { grid-template-columns: repeat(2, 1fr); }
+  .grid-25 { grid-template-columns: 1.1fr .9fr; }
+}
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  padding: .9rem;
+  /* grid and flex children default to min-width:auto, which lets wide
+     content push the whole page sideways instead of scrolling inside. */
+  min-width: 0;
+}
+.card > h3 {
+  margin: 0 0 .1rem;
+  font-size: .95rem; font-weight: 650;
+  display: flex; align-items: center; gap: .5rem;
+}
+.card .tagname {
+  font-family: var(--mono); font-size: .72rem; font-weight: 600;
+  letter-spacing: .06em;
+  color: var(--loop); background: var(--loop-wash);
+  border: 1px solid var(--loop); border-radius: 2px;
+  padding: .05rem .3rem;
+}
+.card .note { color: var(--ink-3); font-size: .78rem; margin: .15rem 0 .7rem; }
+
+/* quality pill */
+.pill {
+  display: inline-flex; align-items: center; gap: .35rem;
+  font-family: var(--mono); font-size: .68rem; font-weight: 700;
+  letter-spacing: .1em; text-transform: uppercase;
+  padding: .18rem .45rem; border-radius: 2px;
+  border: 1px solid currentColor;
+}
+.q-good { color: var(--safe);  background: var(--safe-wash); }
+.q-unc  { color: var(--amber); background: var(--amber-wash); }
+.q-bad  { color: var(--fault); background: var(--fault-wash); }
+.pill::before { content: "\25CF"; font-size: .8em; }
+
+/* ------------------------------- controls -------------------------------- */
+.ctl { margin: .55rem 0; }
+.ctl label { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
+.ctl .lbl { font-size: .82rem; font-weight: 550; }
+.ctl .val {
+  font-family: var(--mono); font-size: .82rem; font-weight: 600;
+  font-variant-numeric: tabular-nums; color: var(--ink-2);
+}
+input[type="range"] {
+  width: 100%; margin: .3rem 0 0; accent-color: var(--loop);
+  height: 26px;
+}
+input[type="number"], select {
+  font: inherit; font-family: var(--mono); font-size: .85rem;
+  color: var(--ink); background: var(--card);
+  border: 1px solid var(--rule); border-radius: var(--radius);
+  padding: .4rem .45rem; width: 100%; min-height: 44px;
+}
+.row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+
+fieldset { border: 0; padding: 0; margin: 0; }
+legend.legend { padding: 0; margin-bottom: .3rem; }
+
+/* segmented switch */
+.seg { display: flex; border: 1px solid var(--rule); border-radius: var(--radius); overflow: hidden; }
+.seg button {
+  flex: 1; border: 0; border-radius: 0; min-height: 44px;
+  font-family: var(--mono); font-size: .76rem; letter-spacing: .04em;
+  border-right: 1px solid var(--rule);
+}
+.seg button:last-child { border-right: 0; }
+
+/* ------------------------------ fault deck ------------------------------- */
+.deck { display: grid; gap: .55rem; }
+@media (min-width: 700px) { .deck-3 { grid-template-columns: repeat(3,1fr); align-items: start; } }
+.fbox { border: 1px solid var(--rule); border-radius: var(--radius); padding: .6rem; background: var(--card); }
+.fbox.mech { border-top: 3px solid var(--amber); }
+.fbox.conf { border-top: 3px solid var(--loop); }
+.fbox.advr { border-top: 3px solid var(--violet); }
+.fbox h4 { margin: .1rem 0 .1rem; font-size: .82rem; font-weight: 650; }
+.fbox p  { margin: 0 0 .5rem; font-size: .74rem; color: var(--ink-3); }
+.fbtn {
+  display: block; width: 100%; text-align: left;
+  margin-bottom: .3rem; font-size: .8rem; min-height: 44px;
+  padding: .35rem .5rem;
+}
+.fbtn[aria-pressed="true"] { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+
+/* ------------------------------ event log -------------------------------- */
+.logwrap { max-height: 230px; overflow: auto; border: 1px solid var(--rule); border-radius: var(--radius); }
+table.log { border-collapse: collapse; width: 100%; font-family: var(--mono); font-size: .72rem; }
+table.log th, table.log td { text-align: left; padding: .3rem .45rem; border-bottom: 1px solid var(--rule-soft); white-space: nowrap; }
+table.log th {
+  position: sticky; top: 0; background: var(--panel-deep);
+  font-size: .64rem; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3);
+}
+table.log td.msg { white-space: normal; font-family: var(--sans); font-size: .76rem; }
+.src { font-weight: 700; }
+.src-XMTR { color: var(--loop); }
+.src-PLC  { color: var(--violet); }
+.src-HMI  { color: var(--amber); }
+.src-SIM  { color: var(--ink-3); }
+.skewed { color: var(--fault); }
+
+/* ------------------------------ consequence ------------------------------ */
+.consq {
+  display: flex; align-items: center; gap: .6rem; flex-wrap: wrap;
+  padding: .5rem .7rem; border-radius: var(--radius);
+  border: 1px solid var(--rule); background: var(--card);
+  font-size: .82rem;
+}
+.consq.ok    { border-color: var(--safe);  background: var(--safe-wash); }
+.consq.alarm { border-color: var(--amber); background: var(--amber-wash); }
+.consq.trip  { border-color: var(--fault); background: var(--fault-wash); }
+.consq strong { font-family: var(--mono); letter-spacing: .06em; text-transform: uppercase; font-size: .74rem; }
+
+/* ------------------------------- sections -------------------------------- */
+section.band { padding: 1.6rem 0; border-top: 1px solid var(--rule); }
+section.band > .wrap > h2 {
+  font-size: var(--step-2); letter-spacing: -.02em; font-weight: 650;
+  margin: .2rem 0 .2rem; max-width: 30ch;
+}
+section.band .kicker { margin-bottom: .1rem; }
+section.band > .wrap > p.intro {
+  font-family: var(--serif); font-size: var(--step-1); color: var(--ink-2);
+  max-width: 64ch; margin: .3rem 0 1.1rem;
+}
+
+.prose { font-family: var(--serif); max-width: 68ch; }
+.prose p { margin: 0 0 .9rem; }
+.prose strong { font-family: var(--sans); font-weight: 650; }
+
+details.acc {
+  border: 1px solid var(--rule); border-radius: var(--radius);
+  background: var(--card); margin-bottom: .5rem;
+}
+details.acc > summary {
+  cursor: pointer; padding: .6rem .8rem; font-weight: 600; font-size: .88rem;
+  min-height: 44px; display: flex; align-items: center; gap: .5rem;
+}
+details.acc > summary::marker { color: var(--loop); }
+details.acc .body { padding: 0 .8rem .8rem; }
+details.acc .body p { margin: .2rem 0 .7rem; font-family: var(--serif); color: var(--ink-2); }
+
+ul.tight { margin: .2rem 0 .8rem; padding-left: 1.1rem; }
+ul.tight li { margin-bottom: .3rem; }
+
+.callout {
+  border-left: 3px solid var(--loop); background: var(--loop-wash);
+  padding: .6rem .8rem; border-radius: 0 var(--radius) var(--radius) 0;
+  margin: .8rem 0; font-size: .88rem;
+}
+.callout.warn { border-left-color: var(--amber); background: var(--amber-wash); }
+
+/* ------------------------------- exercise -------------------------------- */
+.exbar { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+.classify { display: grid; gap: .5rem; margin-top: .7rem; }
+@media (min-width:640px){ .classify { grid-template-columns: repeat(3,1fr); } }
+.verdict { margin-top: .7rem; padding: .6rem .8rem; border-radius: var(--radius); border: 1px solid var(--rule); font-size: .86rem; }
+.verdict.right { border-color: var(--safe); background: var(--safe-wash); }
+.verdict.wrong { border-color: var(--fault); background: var(--fault-wash); }
+.hidden { display: none !important; }
+
+footer.site-foot {
+  border-top: 1px solid var(--rule); background: var(--card);
+  padding: 1.2rem 0 2rem; color: var(--ink-3); font-size: .78rem;
+}
+footer.site-foot p { margin: .2rem 0; }
+
+
+/* ---- standalone framing -------------------------------------------------
+   Every bench in this series has to work three ways: inside the five day
+   arc, pulled out on its own by another college, and handed to a student
+   who has never seen any of the others. This block is the orientation for
+   the second and third cases and stays out of the way in the first. */
+.standalone {
+  border: 1px solid var(--rule); border-left: 3px solid var(--ink-3);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  background: var(--card); padding: .65rem .85rem; margin: 1.2rem 0 0;
+  max-width: 70ch;
+}
+.standalone .k {
+  font-family: var(--mono); font-size: .62rem; letter-spacing: .13em;
+  text-transform: uppercase; color: var(--ink-3); margin: 0 0 .3rem;
+}
+.standalone p.t { margin: 0; font-size: .88rem; line-height: 1.55; color: var(--ink-2); }
+.standalone .pos {
+  display: block; margin-top: .45rem;
+  font-family: var(--mono); font-size: .68rem; color: var(--ink-3);
+}
+
+/* ---- text size control ---------------------------------------------------
+   Scales the root font size, so every rem-based measurement in the sheet
+   follows. Diagram text lives in SVG user units and keeps its own scale,
+   which is right: the drawings already have scroll containers. */
+.fsize {
+  display: flex; border: 1px solid var(--rule);
+  border-radius: var(--radius); overflow: hidden;
+}
+.fsize button {
+  border: 0; border-right: 1px solid var(--rule); border-radius: 0;
+  min-width: 46px; min-height: 44px; padding: .3rem .4rem;
+  font-family: var(--mono); font-size: .76rem; font-variant-numeric: tabular-nums;
+}
+.fsize button:last-child { border-right: 0; }
+/* muted rather than faded, so the label keeps its contrast at the ends */
+.fsize button:disabled { color: var(--ink-3); background: var(--panel-deep); cursor: not-allowed; }
+
+/* ---- SVG styling in CSS rather than presentation attributes -------------- */
+#pipeSvg .vessel    { fill: var(--card); stroke: var(--rule); }
+#pipeSvg .basin     { fill: var(--panel-deep); stroke: var(--rule); }
+#pipeSvg .pipe      { stroke: var(--ink-3); fill: none; }
+#pipeSvg .pipe.dose { stroke: var(--violet); }
+#pipeSvg .silk      { font-family: var(--mono); fill: var(--ink-3); }
+#pipeSvg .silk-b    { font-family: var(--mono); fill: var(--ink); }
+#pipeSvg .tagx      { font-family: var(--mono); fill: var(--loop); }
+#pipeSvg .tagv      { font-family: var(--mono); fill: var(--violet); }
+#pipeSvg .parcel    { fill: var(--loop); stroke: none; }
+#pipeSvg .parcel.lo { stroke: var(--fault); stroke-width: 1.5; }
+#pipeSvg .parcel.hi { stroke: var(--amber); stroke-width: 1.5; }
+#pipeSvg .arrow     { fill: var(--ink-3); }
+#pipeSvg .inject    { stroke: var(--violet); fill: var(--violet); }
+#pipeSvg .scalebar  { stroke: var(--rule); }
+
+#trendSvg .grid     { stroke: var(--rule-soft); }
+#trendSvg .axis     { stroke: var(--rule); }
+#trendSvg .axis-txt { font-family: var(--mono); fill: var(--ink-3); }
+#trendSvg .band-ok  { fill: var(--safe-wash); }
+#trendSvg .band-lo  { fill: var(--fault-wash); }
+#trendSvg .ln-sp    { stroke: var(--ink-3); fill: none; stroke-dasharray: 7 5; }
+#trendSvg .ln-meas  { stroke: var(--loop); fill: none; }
+#trendSvg .ln-true  { stroke: var(--violet); fill: none; stroke-dasharray: 3 3; }
+#trendSvg .ln-dose  { stroke: var(--amber); fill: none; }
+#trendSvg .now      { stroke: var(--ink); }
+#trendSvg .key-txt  { font-family: var(--mono); fill: var(--ink-2); }
+
+.scrollx { overflow-x: auto; overscroll-behavior-x: contain; min-width: 0; }
+.scrollx > svg { display: block; }
+.scroll-hint { display: none; }
+@media (max-width: 699px) {
+  .scroll-hint { display: inline; }
+  #pipeSvg  { width: 1000px; max-width: none; }
+  #trendSvg { width: 900px;  max-width: none; }
+}
+
+/* ------------------------- module 04 specific ---------------------------- */
+.blindwrap {
+  display: grid; gap: .6rem; margin: 1rem 0 0;
+  grid-template-columns: 1fr;
+}
+@media (min-width: 820px) { .blindwrap { grid-template-columns: 1.15fr 1fr 1fr 1fr; } }
+.blind-hero {
+  border: 1px solid var(--violet); border-left-width: 4px; border-radius: var(--radius);
+  background: var(--violet-wash); padding: .6rem .8rem;
+}
+.blind-hero .k {
+  font-family: var(--mono); font-size: .62rem; letter-spacing: .13em;
+  text-transform: uppercase; color: var(--violet);
+}
+.blind-hero .v {
+  font-family: var(--mono); font-weight: 700; font-variant-numeric: tabular-nums;
+  font-size: clamp(1.7rem, 1.2rem + 1.9vw, 2.5rem); line-height: 1.05; letter-spacing: -.02em;
+}
+.blind-hero .sub { font-size: .74rem; color: var(--ink-2); margin-top: .15rem; }
+
+.metric { border: 1px solid var(--rule); border-radius: var(--radius); padding: .5rem .6rem; background: var(--card); }
+.metric .k { font-family: var(--mono); font-size: .62rem; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3); }
+.metric .v { font-family: var(--mono); font-weight: 700; font-size: 1.3rem; font-variant-numeric: tabular-nums; }
+.metric .sub { font-size: .7rem; color: var(--ink-3); }
+.metric.bad { border-color: var(--fault); background: var(--fault-wash); }
+.metric.bad .v { color: var(--fault); }
+.metric.warn { border-color: var(--amber); background: var(--amber-wash); }
+.metric.warn .v { color: var(--amber); }
+.metric.good .v { color: var(--safe); }
+
+.keyline { display: flex; gap: 1rem; flex-wrap: wrap; margin-top: .4rem; }
+.keyline span { font-family: var(--mono); font-size: .7rem; color: var(--ink-2); display: flex; align-items: center; gap: .3rem; }
+.swatch { width: 16px; height: 0; border-top-width: 3px; border-top-style: solid; display: inline-block; }
+.sw-sp { border-top-color: var(--ink-3); border-top-style: dashed; border-top-width: 2px; }
+.sw-meas { border-top-color: var(--loop); }
+.sw-true { border-top-color: var(--violet); border-top-style: dashed; border-top-width: 4px; }
+.sw-dose { border-top-color: var(--amber); }
+
+.seg { display: flex; border: 1px solid var(--rule); border-radius: var(--radius); overflow: hidden; }
+.seg button {
+  flex: 1; border: 0; border-radius: 0; min-height: 44px;
+  font-family: var(--mono); font-size: .76rem; letter-spacing: .04em;
+  border-right: 1px solid var(--rule);
+}
+.seg button:last-child { border-right: 0; }
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to main content</a>
+
+<header class="site-head">
+  <div class="wrap bar">
+    <div class="brand">
+      <span class="sig">OT&#8209;SIM 04</span>
+      <span class="nm">Transport Delay and the Blind Window</span>
+      <span class="sub">Integrated process &middot; continuous</span>
+    </div>
+    <div class="head-spacer"></div>
+    <div class="fsize" role="group" aria-label="Text size">
+      <button id="fsDown" aria-label="Decrease text size">A&#8722;</button>
+      <button id="fsReset" aria-label="Reset text size to 100 per cent">100%</button>
+      <button id="fsUp" aria-label="Increase text size">A+</button>
+    </div>
+    <button id="themeBtn" class="btn-sm" aria-pressed="false">Dark</button>
+  </div>
+</header>
+
+<main id="main">
+
+  <div class="wrap hero">
+    <p class="legend">Clearwater Regional Water Reclamation &middot; Chemical disinfection, AIT-301 free chlorine</p>
+    <h1>By the time the reading moves, <span class="thin">the water has already left the building.</span></h1>
+    <p class="lede">Chlorine injected at the head of the contact basin does not reach the analyser for several
+      minutes, and how many minutes depends on the flow. Everything that happens inside that window happens
+      without evidence: a controller correcting a disturbance it cannot see yet, an operator watching a
+      perfectly steady trend, and an attacker with a comfortable head start. Change the setpoint below and
+      count how long the plant looks fine.</p>
+
+    <div class="standalone">
+      <p class="k">Nothing before this one</p>
+      <p class="t">Nothing is assumed beyond the idea that a chemical takes time to travel down a pipe. The bench models chlorine dosing at a water plant, where a change at the injection point is invisible at the analyser for several minutes and how many minutes depends on the flow. It argues that detection built on the outcome always arrives after the affected water has gone past the sample point, and that the thing worth watching is the setpoint rather than the measurement.</p>
+      <span class="pos">Bench 4 of nine in the OT-SIM series. Each one stands alone; together they run sensor, controller, forcing, process delay, safety system, historian, log correlation, hardwired protection, and a closing assessment.</span>
+    </div>
+  </div>
+
+  <!-- ==================== SIGNATURE: THE PIPELINE IN FLIGHT ================= -->
+  <div class="wrap">
+    <div class="rail-block">
+      <div class="rail-head">
+        <span class="legend">Contact basin &mdash; water in flight</span>
+        <span class="legend scroll-hint">&middot; scroll sideways for the full train</span>
+        <span class="spacer"></span>
+        <span class="pill q-good" id="compPill">In compliance</span>
+      </div>
+      <div class="scrollx">
+      <svg class="rail-svg" id="pipeSvg" viewBox="0 0 1000 250" role="img"
+           aria-labelledby="pipeTitle pipeDesc" preserveAspectRatio="xMidYMid meet">
+        <title id="pipeTitle">Chemical dosing and contact basin schematic</title>
+        <desc id="pipeDesc">A hypochlorite dosing skid on the left feeds an injection point at the head of a
+          contact basin. The basin is drawn as a train of parcels of water moving left to right, each shaded by
+          the chlorine concentration it is carrying, so a change made at the injection point can be watched
+          travelling toward the analyser. Parcels below the regulatory minimum are outlined in the fault
+          colour and parcels above the maximum in the caution colour. At the right hand end an analyser
+          labelled AIT-301 draws from a sample line and reports the free chlorine residual.</desc>
+
+        <!-- dosing skid -->
+        <rect class="vessel" x="24" y="60" width="120" height="112" rx="3" stroke-width="1.5"/>
+        <text class="tagv" x="36" y="82" font-size="13" font-weight="700">P-301</text>
+        <text class="silk" x="36" y="98" font-size="10">Hypochlorite</text>
+        <text class="silk" x="36" y="112" font-size="10">dosing pump</text>
+        <rect class="basin" x="36" y="124" width="96" height="34" rx="2"/>
+        <text class="silk-b" id="strokeLcd" x="84" y="146" text-anchor="middle" font-size="14"
+              font-weight="700">50.0 %</text>
+
+        <!-- injection -->
+        <path class="pipe dose" id="doseLine" d="M144 116 H186" stroke-width="3"/>
+        <circle class="inject" cx="192" cy="116" r="6"/>
+        <text class="tagv" x="192" y="60" text-anchor="middle" font-size="11" letter-spacing="1">INJECTION</text>
+        <text class="silk" id="doseLbl" x="212" y="76" font-size="11">2.00 mg/L applied</text>
+
+        <!-- basin -->
+        <rect class="basin" x="204" y="92" width="606" height="80" rx="4" stroke-width="1.5"/>
+        <g id="parcels"></g>
+        <text class="silk" x="207" y="188" font-size="10" letter-spacing="1.2">HEAD OF BASIN</text>
+        <text class="silk" x="807" y="188" text-anchor="end" font-size="10" letter-spacing="1.2">OUTLET</text>
+        <path class="arrow" d="M480 200 h44 l0 -5 12 8 -12 8 0 -5 h-44 z"/>
+        <text class="silk" id="flowLbl" x="474" y="212" text-anchor="end" font-size="11">4.00 MGD</text>
+        <text class="silk" id="tauLbl" x="548" y="212" font-size="11">7.2 min in transit</text>
+
+        <!-- analyser -->
+        <path class="pipe" id="sampleLine" d="M810 132 H860" stroke-width="3"/>
+        <rect class="vessel" x="860" y="60" width="116" height="112" rx="3" stroke-width="1.5"/>
+        <text class="tagx" x="872" y="82" font-size="13" font-weight="700">AIT-301</text>
+        <text class="silk" x="872" y="98" font-size="10">Free chlorine</text>
+        <text class="silk" x="872" y="112" font-size="10">analyser</text>
+        <rect class="basin" x="872" y="124" width="92" height="34" rx="2"/>
+        <text class="silk-b" id="aitLcd" x="918" y="146" text-anchor="middle" font-size="14"
+              font-weight="700">1.00 mg/L</text>
+
+        <!-- concentration scale -->
+        <line class="scalebar" x1="204" y1="232" x2="810" y2="232"/>
+        <g id="scaleTicks"></g>
+      </svg>
+      </div>
+    </div>
+
+    <div class="blindwrap">
+      <div class="blind-hero">
+        <div class="k">Detection blind window</div>
+        <div class="v" id="blindV">8.2 min</div>
+        <div class="sub" id="blindSub">Time before any change at the injection point is visible at AIT-301.</div>
+      </div>
+      <div class="metric"><div class="k">Setpoint</div><div class="v" id="mSp">1.00</div><div class="sub">mg/L free chlorine</div></div>
+      <div class="metric"><div class="k">Analyser reads</div><div class="v" id="mMeas">1.00</div><div class="sub" id="mMeasSub">mg/L</div></div>
+      <div class="metric"><div class="k">Out of compliance</div><div class="v" id="mViol">0.0</div><div class="sub">minutes below 0.2 mg/L</div></div>
+    </div>
+  </div>
+
+  <!-- ================================ TREND ================================ -->
+  <div class="wrap" style="margin-top:1rem">
+    <div class="rail-block">
+      <div class="rail-head">
+        <span class="legend">Operator trend &mdash; last 20 minutes</span>
+        <span class="spacer"></span>
+        <span class="legend" id="clockLbl">t = 0.0 min</span>
+      </div>
+      <div class="scrollx">
+      <svg class="rail-svg" id="trendSvg" viewBox="0 0 900 260" role="img"
+           aria-labelledby="trTitle trDesc" preserveAspectRatio="xMidYMid meet">
+        <title id="trTitle">Strip chart of setpoint, dose and residual</title>
+        <desc id="trDesc">A twenty minute strip chart. A shaded band marks the compliant range above the
+          regulatory minimum of nought point two milligrams per litre. A dashed line shows the setpoint, a
+          solid blue line shows what the analyser reports, a dashed violet line shows the true residual at the
+          basin outlet, and an amber line shows the dose being applied at the injection point. The amber line
+          moves first and the blue line follows it by the transport delay.</desc>
+        <g id="trendBands"></g>
+        <g id="trendGrid"></g>
+        <polyline class="ln-dose" id="lnDose" points="" stroke-width="2"/>
+        <polyline class="ln-true" id="lnTrue" points="" stroke-width="2.5"/>
+        <polyline class="ln-sp"   id="lnSp"   points="" stroke-width="1.5"/>
+        <polyline class="ln-meas" id="lnMeas" points="" stroke-width="2.5"/>
+        <g id="trendAxis"></g>
+      </svg>
+      </div>
+      <div class="keyline" style="padding:.2rem .9rem .7rem">
+        <span><i class="swatch sw-dose"></i>Dose applied</span>
+        <span><i class="swatch sw-meas"></i>Analyser reading</span>
+        <span><i class="swatch sw-true"></i>True residual at the outlet</span>
+        <span><i class="swatch sw-sp"></i>Setpoint</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================== CONTROLS =============================== -->
+  <div class="wrap" style="margin-top:1rem">
+    <div class="grid grid-3">
+
+      <div class="card">
+        <h3>Plant <span class="tagname">FIT-201</span></h3>
+        <p class="note">Flow sets the transit time. The same basin is a long delay at night and a short one at
+          peak demand.</p>
+        <div class="ctl">
+          <label for="flow"><span class="lbl">Plant flow</span><span class="val" id="flowVal">4.00 MGD</span></label>
+          <input type="range" id="flow" min="0.6" max="9" step="0.1" value="4">
+        </div>
+        <div class="ctl">
+          <label for="demand"><span class="lbl">Chlorine demand</span><span class="val" id="demandVal">1.00 mg/L</span></label>
+          <input type="range" id="demand" min="0.2" max="3" step="0.05" value="1">
+        </div>
+        <p class="legend" style="margin-top:.7rem">Simulation speed</p>
+        <div class="seg" role="group" aria-label="Simulation speed">
+          <button id="spd1" aria-pressed="false">30&times;</button>
+          <button id="spd2" aria-pressed="true">60&times;</button>
+          <button id="spd3" aria-pressed="false">120&times;</button>
+        </div>
+        <div class="exbar" style="margin-top:.6rem">
+          <button id="pauseBtn" class="btn-sm" aria-pressed="false">Pause</button>
+          <button id="resetBtn" class="btn-sm">Reset</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Controller <span class="tagname">AIC-301</span></h3>
+        <p class="note">A PI loop closing on a measurement that is minutes old. Tuning that ignores the
+          deadtime does not fail quietly.</p>
+        <div class="seg" role="group" aria-label="Controller mode" style="margin-bottom:.5rem">
+          <button id="modeAuto" aria-pressed="true">AUTO</button>
+          <button id="modeMan" aria-pressed="false">MANUAL</button>
+        </div>
+        <div class="ctl">
+          <label for="sp"><span class="lbl">Residual setpoint</span><span class="val" id="spVal">1.00 mg/L</span></label>
+          <input type="range" id="sp" min="0.1" max="3" step="0.05" value="1">
+        </div>
+        <div class="ctl">
+          <label for="stroke"><span class="lbl">Pump stroke (manual)</span><span class="val" id="strokeVal">50.0 %</span></label>
+          <input type="range" id="stroke" min="0" max="100" step="0.5" value="50">
+        </div>
+        <div class="ctl">
+          <label for="kc"><span class="lbl">Proportional gain</span><span class="val" id="kcVal">0.60</span></label>
+          <input type="range" id="kc" min="0.05" max="6" step="0.05" value="0.6">
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Residual <span class="tagname">AIT-301</span></h3>
+        <p class="note">Regulatory floor 0.2 mg/L leaving the plant. Operator low alarm at 0.5 mg/L.</p>
+        <p class="legend">Analyser reading</p>
+        <div class="readout big-num" id="measBig">1.00<span class="unit">mg/L</span></div>
+        <p class="legend" style="margin-top:.5rem">True residual at the outlet</p>
+        <div class="readout" style="font-size:1.25rem" id="trueBig">1.00<span class="unit">mg/L</span></div>
+        <p class="legend" style="margin-top:.5rem">Applied dose right now</p>
+        <div class="readout" style="font-size:1.1rem" id="doseBig">2.00<span class="unit">mg/L</span></div>
+        <div class="exbar" style="margin-top:.6rem">
+          <button id="truthBtn" class="btn-sm" aria-pressed="true">Show the truth</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="consq ok" id="consqBar" role="status" aria-live="polite" style="margin-top:1rem">
+      <strong id="consqTag">Normal</strong>
+      <span id="consqTxt">Residual is inside the operating band and the loop is holding setpoint.</span>
+    </div>
+  </div>
+
+  <!-- ============================ FAULT INJECTION =========================== -->
+  <section class="band" style="margin-top:1.4rem">
+    <div class="wrap">
+      <p class="legend kicker">Fault injection</p>
+      <h2>Every one of these is invisible for the length of the blind window</h2>
+      <p class="intro">That is the point of running them here rather than on the loop bench. Whatever you inject,
+        the trend stays flat for minutes, and the first evidence arrives after the affected water has already
+        gone past the sample point.</p>
+
+      <div class="deck deck-3">
+        <div class="fbox mech">
+          <p class="legend" style="color:var(--amber)">Mechanical</p>
+          <h4>The pump, the line, the analyser</h4>
+          <p>Hardware that delivers less than it was asked for, or reports later than it should.</p>
+          <button class="fbtn" data-fault="pumpfoul" aria-pressed="false">Dosing pump gas-locked &mdash; 55% delivery</button>
+          <button class="fbtn" data-fault="samplelag" aria-pressed="false">Sample line partly plugged &mdash; delay triples</button>
+          <button class="fbtn" data-fault="analyzerdrift" aria-pressed="false">Analyser calibration drift &mdash; reads high</button>
+        </div>
+        <div class="fbox conf">
+          <p class="legend" style="color:var(--loop)">Configuration</p>
+          <h4>Numbers somebody entered</h4>
+          <p>Nothing broken. The loop is tuned or configured for a plant that is not this one.</p>
+          <button class="fbtn" data-fault="gainhigh" aria-pressed="false">Gain tuned for a short deadtime</button>
+          <button class="fbtn" data-fault="manualleft" aria-pressed="false">Controller left in MANUAL after maintenance</button>
+          <button class="fbtn" data-fault="alarmwide" aria-pressed="false">Low residual alarm widened to 0.1 mg/L</button>
+        </div>
+        <div class="fbox advr">
+          <p class="legend" style="color:var(--violet)">Adversarial</p>
+          <h4>Inside the blind window</h4>
+          <p>Modelled outcomes only. Nothing here emits traffic or demonstrates a technique.</p>
+          <button class="fbtn" data-fault="spwalk" aria-pressed="false">Setpoint walked down slowly</button>
+          <button class="fbtn" data-fault="spoof" aria-pressed="false">Analyser reading held at setpoint</button>
+        </div>
+      </div>
+
+      <div style="margin-top:.8rem" class="exbar">
+        <button id="clearFaults">Clear all faults</button>
+        <span class="legend" id="activeFaultLbl">No fault active</span>
+      </div>
+
+      <div class="callout warn">
+        <strong>The one to dwell on.</strong> Start the slow setpoint walk and leave the room. Each step is
+        two hundredths of a milligram per litre, far inside the noise an operator ignores, and the trend never
+        shows a jump because there is never a jump. Forty minutes later the plant is below the regulatory floor
+        and every alarm is still silent. Then ask the class the only question that matters: what would have
+        caught it, and where would that thing have had to be watching?
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== EVENT LOG ============================== -->
+  <section class="band">
+    <div class="wrap">
+      <p class="legend kicker">Observability</p>
+      <h2>Everything here is late</h2>
+      <p class="intro">Note the timestamps. The event that caused an excursion and the event that reported it
+        are separated by the blind window, which means correlating them requires knowing the flow at the time.</p>
+
+      <div class="exbar" style="margin-bottom:.7rem">
+        <button id="skewBtn" aria-pressed="false">Introduce clock skew</button>
+        <button id="clearLog" class="btn-sm">Clear log</button>
+        <span class="legend" id="skewLbl">All sources synchronised to NTP</span>
+      </div>
+
+      <div class="logwrap">
+        <table class="log">
+          <caption class="legend" style="text-align:left;padding:.35rem .45rem">Event log</caption>
+          <thead>
+            <tr><th scope="col">Timestamp</th><th scope="col">Source</th><th scope="col">Tag</th><th scope="col">Event</th></tr>
+          </thead>
+          <tbody id="logBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== EXERCISE =============================== -->
+  <section class="band">
+    <div class="wrap">
+      <p class="legend kicker">Assessment</p>
+      <h2>Classify the fault</h2>
+      <p class="intro">The bench hides the truth trace so you are working from the operator's view, then picks
+        a fault. Give it a minute of plant time before you commit &mdash; nothing here shows up immediately.</p>
+
+      <div class="card">
+        <div class="exbar">
+          <button id="exStart">Draw a hidden fault</button>
+          <span class="legend" id="exState">Not running</span>
+        </div>
+        <div id="exPanel" class="hidden">
+          <div class="classify">
+            <button class="exbtn" data-cat="mech">Mechanical</button>
+            <button class="exbtn" data-cat="conf">Configuration</button>
+            <button class="exbtn" data-cat="advr">Adversarial</button>
+          </div>
+          <div id="exVerdict" class="verdict hidden" role="status" aria-live="polite"></div>
+        </div>
+        <p class="note" style="margin-top:.7rem">Score: <span class="readout" id="exScore">0 / 0</span></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================ TEACHING NOTES ============================ -->
+  <section class="band">
+    <div class="wrap">
+      <p class="legend kicker">For the instructor</p>
+      <h2>Running this in ninety seconds or forty minutes</h2>
+
+      <details class="acc">
+        <summary>The ninety-second version</summary>
+        <div class="body">
+          <div class="prose">
+            <p>Let it settle, then drag the setpoint from 1.0 to 2.5 and ask the class to shout when the
+              analyser moves. The dose line jumps instantly, the parcels leaving the injection point visibly
+              darken, and the reading does not move for seven seconds of wall clock &mdash; seven minutes of
+              plant time. Then drop the flow to 1 MGD and do it again. The same basin now takes nearly half an
+              hour. The blind window is not a property of the attack; it is a property of the plant, and it
+              changes every night.</p>
+          </div>
+        </div>
+      </details>
+
+      <details class="acc">
+        <summary>Where this connects to the course</summary>
+        <div class="body">
+          <div class="prose">
+            <p>Lesson 1 opens on this exact facility and this exact scenario: an attacker who changes the
+              hypochlorite setpoint steals nothing and the harm is measured in parts per million. This bench is
+              that paragraph made runnable. It is worth teaching immediately after the loop bench, because
+              students who have just learned that a sensor can lie now meet a plant where every sensor is
+              telling the truth and the truth is simply old.</p>
+            <p>The security argument follows directly. Detection built on the outcome &mdash; residual out of
+              range &mdash; cannot fire until the blind window has elapsed, by which time the affected water is
+              downstream of the sample point. Detection that would actually work has to sit upstream: on the
+              setpoint itself, on the controller mode, on who wrote to the loop and from where. That is an
+              unusually concrete argument for monitoring writes rather than values, and students who have
+              watched the parcels travel will make it themselves.</p>
+            <p>Across the series: OT-SIM 01 was a wrong number, OT-SIM 02 a wrong output, OT-SIM 03 a defeated
+              interlock. All three were visible the moment you looked in the right place. This one is not
+              visible yet, and that is a different kind of problem.</p>
+          </div>
+        </div>
+      </details>
+
+      <details class="acc">
+        <summary>Discussion questions</summary>
+        <div class="body">
+          <ul class="tight">
+            <li>The blind window changes with flow. Write the detection rule you would actually deploy, given
+              that the threshold has to hold at 1 MGD and at 9 MGD.</li>
+            <li>The slow setpoint walk and the gas-locked pump both end with a low residual. Name the evidence
+              that separates them and say which of it exists on the control network at all.</li>
+            <li>Argue for monitoring writes to the setpoint rather than the value of the residual. Then argue
+              the other side, from the position of the person who has to fund it.</li>
+            <li>An analyser reading held constant fools the controller as well as the operator. Describe what
+              the loop does next, and why a perfectly flat trend should worry you more than a noisy one.</li>
+            <li>Compliance here is a legal obligation with a reporting trail. How does that change the incident
+              response conversation compared with a manufacturing line?</li>
+          </ul>
+        </div>
+      </details>
+
+      <details class="acc">
+        <summary>Scope and safeguards</summary>
+        <div class="body">
+          <div class="prose">
+            <p>This page is a browser-only model with no network connection to any device. The adversarial
+              faults are <strong>simulated outcomes</strong>: a value is altered inside the model so students
+              can reason about detection. Nothing here emits protocol traffic, addresses a device, or
+              demonstrates a procedure. The process model is a teaching abstraction &mdash; a plug-flow delay
+              with first-order decay and a simplified demand term. Real disinfection involves contact time
+              credit, pH and temperature dependence, and breakpoint chemistry that this deliberately omits. Use
+              it to teach deadtime and detection, and never as a basis for an operational decision.</p>
+          </div>
+        </div>
+      </details>
+    </div>
+  </section>
+</main>
+
+<footer class="site-foot">
+  <div class="wrap">
+    <p><strong>OT-SIM 04 &middot; Transport Delay and the Blind Window</strong> &mdash; integrated continuous process.</p>
+    <p>Built for <span class="program">Teaching Operational Technologies</span> &middot; Brookdale Community College &middot; <span class="year">2026</span></p>
+    <p>Simulation only. No live equipment, no network traffic, defensive scope.</p>
+  </div>
+</footer>
+
+<script>
+/* ============================================================================
+ * TEXT SIZE CONTROL — shared across every file in the suite
+ * Scales the root font size. Deliberately not persisted: the suite stores
+ * nothing in the browser, which is what lets it run on an air-gapped machine
+ * with no student data to look after. The cost is that the setting resets
+ * when you open a different bench.
+ * ========================================================================= */
+(function () {
+  'use strict';
+  var STEPS = [0.9, 1, 1.15, 1.3, 1.5];
+  var DEFAULT = 1;
+  var i = DEFAULT;
+
+  function apply() {
+    document.documentElement.style.setProperty('--fs', String(STEPS[i]));
+    var r = document.getElementById('fsReset');
+    var d = document.getElementById('fsDown');
+    var u = document.getElementById('fsUp');
+    if (r) { r.textContent = Math.round(STEPS[i] * 100) + '%'; }
+    if (d) { d.disabled = (i === 0); }
+    if (u) { u.disabled = (i === STEPS.length - 1); }
+  }
+
+  function wire() {
+    var d = document.getElementById('fsDown');
+    var u = document.getElementById('fsUp');
+    var r = document.getElementById('fsReset');
+    if (!d || !u || !r) { return; }
+    d.addEventListener('click', function () { if (i > 0) { i--; apply(); } });
+    u.addEventListener('click', function () { if (i < STEPS.length - 1) { i++; apply(); } });
+    r.addEventListener('click', function () { i = DEFAULT; apply(); });
+    apply();
+  }
+
+  window.OTSIM_TEXTSIZE = {
+    steps: STEPS,
+    level: function () { return i; },
+    set: function (n) { i = Math.max(0, Math.min(STEPS.length - 1, n)); apply(); }
+  };
+
+  if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', wire); }
+  else { wire(); }
+}());
+
+/* ============================================================================
+ * OT-SIM CORE v1.0
+ * Shared engine for the OT simulator series. Lift this block verbatim into
+ * every module; only the MODEL section below it changes.
+ *
+ *   Engine     fixed 10 ms timestep, decoupled from frame rate
+ *   TagTable   ISA-5.1 style tags with units, range, quality
+ *   Faults     one registry, three categories: mech | conf | advr
+ *   Clock      per-source skew so log correlation can be broken on purpose
+ *   Log        append-only event record, each entry stamped by its source
+ * ========================================================================= */
+var OTSim = (function () {
+  'use strict';
+
+  var DT = 0.01; /* seconds per fixed tick */
+
+  /* -------------------------------- Util -------------------------------- */
+  var Util = {
+    clamp: function (v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); },
+    lerp: function (a, b, t) { return a + (b - a) * t; },
+    invLerp: function (a, b, v) { return (b - a) === 0 ? 0 : (v - a) / (b - a); },
+    fix: function (v, n) {
+      if (!isFinite(v)) { return '\u2014'; }
+      return v.toFixed(n === undefined ? 2 : n);
+    },
+    /* first-order lag; tau in seconds */
+    lag: function (prev, target, tau, dt) {
+      if (tau <= 0) { return target; }
+      var a = dt / (tau + dt);
+      return prev + (target - prev) * a;
+    }
+  };
+
+  /* -------------------------------- Clock ------------------------------- */
+  function Clock() {
+    this.t = 0;                 /* simulated seconds since start */
+    this.skew = { SIM: 0, XMTR: 0, PLC: 0, HMI: 0 };
+    this.epoch = Date.UTC(2026, 8, 15, 2, 14, 0) / 1000; /* fixed wall epoch */
+  }
+  Clock.prototype.step = function (dt) { this.t += dt; };
+  Clock.prototype.stampFor = function (src) {
+    var s = this.epoch + this.t + (this.skew[src] || 0);
+    var d = new Date(s * 1000);
+    function p(n) { return (n < 10 ? '0' : '') + n; }
+    return p(d.getUTCHours()) + ':' + p(d.getUTCMinutes()) + ':' + p(d.getUTCSeconds());
+  };
+  Clock.prototype.setSkew = function (map) {
+    for (var k in map) { if (Object.prototype.hasOwnProperty.call(map, k)) { this.skew[k] = map[k]; } }
+  };
+
+  /* ------------------------------ TagTable ------------------------------ */
+  /* Quality follows the OPC convention students will meet again: GOOD,
+     UNCERTAIN, BAD. Quality is a property of the tag, not of the display. */
+  function TagTable() { this.tags = {}; }
+  TagTable.prototype.define = function (name, meta) {
+    this.tags[name] = {
+      name: name,
+      desc: meta.desc || '',
+      units: meta.units || '',
+      lo: meta.lo === undefined ? 0 : meta.lo,
+      hi: meta.hi === undefined ? 100 : meta.hi,
+      value: meta.value === undefined ? 0 : meta.value,
+      quality: 'GOOD'
+    };
+    return this.tags[name];
+  };
+  TagTable.prototype.set = function (name, value, quality) {
+    var t = this.tags[name];
+    if (!t) { return null; }
+    t.value = value;
+    if (quality) { t.quality = quality; }
+    return t;
+  };
+  TagTable.prototype.get = function (name) { return this.tags[name]; };
+
+  /* ------------------------------- Faults ------------------------------- */
+  /* Every module registers its faults here with the same three categories.
+     Category is what the assessment layer grades against, and it is the
+     single most transferable idea in the whole simulator series. */
+  var CATEGORY = { mech: 'Mechanical', conf: 'Configuration', advr: 'Adversarial' };
+
+  function Faults(log) {
+    this.defs = {};
+    this.active = {};
+    this.log = log;
+  }
+  Faults.prototype.define = function (id, def) {
+    def.id = id;
+    this.defs[id] = def;
+    return def;
+  };
+  Faults.prototype.isActive = function (id) { return !!this.active[id]; };
+  Faults.prototype.set = function (id, on) {
+    var d = this.defs[id];
+    if (!d) { return; }
+    if (on && !this.active[id]) {
+      this.active[id] = { since: 0 };
+      if (this.log) { this.log.add('SIM', d.tag || '\u2014', 'Fault injected: ' + d.label); }
+      if (d.onSet) { d.onSet(); }
+    } else if (!on && this.active[id]) {
+      delete this.active[id];
+      if (this.log) { this.log.add('SIM', d.tag || '\u2014', 'Fault cleared: ' + d.label); }
+      if (d.onClear) { d.onClear(); }
+    }
+  };
+  Faults.prototype.clearAll = function () {
+    var ids = Object.keys(this.active);
+    for (var i = 0; i < ids.length; i++) { this.set(ids[i], false); }
+  };
+  Faults.prototype.activeIds = function () { return Object.keys(this.active); };
+  Faults.prototype.tick = function (dt) {
+    for (var id in this.active) {
+      if (Object.prototype.hasOwnProperty.call(this.active, id)) { this.active[id].since += dt; }
+    }
+  };
+  Faults.prototype.age = function (id) { return this.active[id] ? this.active[id].since : 0; };
+
+  /* --------------------------------- Log -------------------------------- */
+  function Log(clock, limit) {
+    this.clock = clock;
+    this.limit = limit || 200;
+    this.rows = [];
+    this.listeners = [];
+  }
+  Log.prototype.add = function (src, tag, msg) {
+    this.rows.unshift({ ts: this.clock.stampFor(src), src: src, tag: tag, msg: msg });
+    if (this.rows.length > this.limit) { this.rows.pop(); }
+    for (var i = 0; i < this.listeners.length; i++) { this.listeners[i](this.rows); }
+  };
+  Log.prototype.clear = function () {
+    this.rows = [];
+    for (var i = 0; i < this.listeners.length; i++) { this.listeners[i](this.rows); }
+  };
+  Log.prototype.onChange = function (fn) { this.listeners.push(fn); };
+
+  /* -------------------------------- Engine ------------------------------ */
+  /* Fixed timestep with an accumulator. A slow laptop drops frames; it must
+     not change the physics. This is the same reason a PLC has a scan budget,
+     and it is worth saying so out loud when a student asks. */
+  function Engine(clock) {
+    this.clock = clock;
+    this.acc = 0;
+    this.last = 0;
+    this.running = false;
+    this.stepFns = [];
+    this.drawFns = [];
+    this.raf = null;
+  }
+  Engine.prototype.onStep = function (fn) { this.stepFns.push(fn); };
+  Engine.prototype.onDraw = function (fn) { this.drawFns.push(fn); };
+  Engine.prototype.tickOnce = function (dt) {
+    this.clock.step(dt);
+    for (var i = 0; i < this.stepFns.length; i++) { this.stepFns[i](dt); }
+  };
+  Engine.prototype.frame = function (now) {
+    if (!this.running) { return; }
+    if (!this.last) { this.last = now; }
+    var elapsed = (now - this.last) / 1000;
+    this.last = now;
+    if (elapsed > 0.25) { elapsed = 0.25; } /* never spiral after a tab switch */
+    this.acc += elapsed;
+    var guard = 0;
+    while (this.acc >= DT && guard < 200) { this.tickOnce(DT); this.acc -= DT; guard++; }
+    for (var i = 0; i < this.drawFns.length; i++) { this.drawFns[i](); }
+    var self = this;
+    this.raf = window.requestAnimationFrame(function (t) { self.frame(t); });
+  };
+  Engine.prototype.start = function () {
+    if (this.running) { return; }
+    this.running = true;
+    this.last = 0;
+    var self = this;
+    if (typeof window !== 'undefined' && window.requestAnimationFrame) {
+      this.raf = window.requestAnimationFrame(function (t) { self.frame(t); });
+    }
+  };
+  Engine.prototype.stop = function () {
+    this.running = false;
+    if (this.raf && window.cancelAnimationFrame) { window.cancelAnimationFrame(this.raf); }
+  };
+
+  return {
+    DT: DT, Util: Util, CATEGORY: CATEGORY,
+    Clock: Clock, TagTable: TagTable, Faults: Faults, Log: Log, Engine: Engine
+  };
+}());
+/* ========================== END OT-SIM CORE v1.0 ========================== */
+
+/* ============================================================================
+ * MODULE 04 MODEL — chemical dosing, transport delay, blind window
+ * Clearwater contact basin and AIT-301 free chlorine analyser.
+ *
+ * NOTE ON THE CORE: this is the first module that needs a transport delay.
+ * DelayLine lives here rather than in the core so that OT-SIM CORE v1.0 stays
+ * byte-identical across modules 01-04. If a second module needs it, promote it
+ * to core v1.1 and rebuild the whole series rather than copying it twice.
+ * ========================================================================= */
+(function () {
+  'use strict';
+
+  var U = OTSim.Util;
+  var clock = new OTSim.Clock();
+  var log = new OTSim.Log(clock, 140);
+  var faults = new OTSim.Faults(log);
+  var tags = new OTSim.TagTable();
+  var engine = new OTSim.Engine(clock);
+  var NS = 'http://www.w3.org/2000/svg';
+
+  /* ------------------------------- DelayLine ----------------------------- */
+  /* Plug flow: a fixed number of equal-volume parcels moving nose to tail.
+     Residence time per parcel is volume/flow, so the total delay falls out of
+     the flow rather than being a constant somebody typed in. */
+  function DelayLine(n, fill) {
+    this.n = n;
+    this.cells = [];
+    for (var i = 0; i < n; i++) { this.cells.push(fill); }
+    this.acc = 0;
+    this.out = fill;
+  }
+  DelayLine.prototype.push = function (value, dtMin, totalMin, decayPerMin) {
+    var step = totalMin / this.n;
+    this.acc += dtMin;
+    var guard = 0;
+    while (this.acc >= step && guard < 200) {
+      guard++;
+      this.acc -= step;
+      /* Order matters. Every parcel already in the line ages by one step, THEN
+         the oldest leaves, THEN fresh water enters un-aged. Reading the outlet
+         before its final step of decay leaves a fraction of a percent of error,
+         which an integrating controller will happily chase for ten minutes. */
+      var i, f = decayPerMin ? Math.exp(-decayPerMin * step) : 1;
+      if (decayPerMin) { for (i = 0; i < this.n; i++) { this.cells[i] *= f; } }
+      this.out = this.cells[this.n - 1];
+      for (i = this.n - 1; i > 0; i--) { this.cells[i] = this.cells[i - 1]; }
+      this.cells[0] = value;
+    }
+    return this.out;
+  };
+  DelayLine.prototype.fillAll = function (v) {
+    for (var i = 0; i < this.n; i++) { this.cells[i] = v; }
+    this.out = v; this.acc = 0;
+  };
+  /* A line at steady state is not uniform: each parcel has decayed for as long
+     as it has been in transit. Filling it flat starts the plant on a slow drift
+     that the controller then fights, so line it out properly instead. */
+  DelayLine.prototype.fillProfile = function (head, decayPerMin, stepMin) {
+    for (var i = 0; i < this.n; i++) { this.cells[i] = head * Math.exp(-decayPerMin * stepMin * i); }
+    this.out = head * Math.exp(-decayPerMin * stepMin * this.n);
+    this.acc = 0;
+  };
+
+  /* ------------------------------- constants ----------------------------- */
+  var BASIN_MG = 0.02;          /* contact basin volume, million gallons */
+  var SAMPLE_MIN = 0.6;         /* analyser sample line + measurement, minutes */
+  var DECAY = 0.02;             /* first order chlorine decay, per minute */
+  var PUMP_K = 16;              /* stroke-to-dose constant, mg/L * MGD per unit */
+  var REG_MIN = 0.2;            /* regulatory floor leaving the plant, mg/L */
+  var REG_MAX = 4.0;            /* maximum residual disinfectant level, mg/L */
+  var NPARCEL = 22;
+  var TREND_MIN = 20;           /* strip chart window, minutes */
+  var TREND_DT = 0.1;           /* sample interval, minutes */
+
+  var basin = new DelayLine(NPARCEL, 1.0);
+  var sample = new DelayLine(6, 1.0);
+
+  tags.define('FIT-201', { desc: 'Plant flow', units: 'MGD', lo: 0, hi: 10, value: 4 });
+  tags.define('AIT-301', { desc: 'Free chlorine residual', units: 'mg/L', lo: 0, hi: 5, value: 1 });
+  tags.define('P-301', { desc: 'Hypochlorite pump stroke', units: '%', lo: 0, hi: 100, value: 50 });
+
+  var S = {
+    t: 0,                        /* simulated minutes since start */
+    flow: 4, demand: 1.0,
+    sp: 1.0, stroke: 50, kc: 0.6, ti: 9.0, integ: 0, bias: 50,
+    mode: 'AUTO',
+    applied: 2.0,                /* mg/L of chlorine applied at the injection point */
+    trueRes: 1.0,                /* true residual at the basin outlet */
+    meas: 1.0,                   /* what AIT-301 reports */
+    tau: 7.2, sampleMin: SAMPLE_MIN,
+    violMin: 0, lowAlarm: 0.5, alarmActive: false,
+    speed: 60,                   /* simulated minutes per real minute */
+    running: true, showTruth: true,
+    trend: [], trendAcc: 0,
+    spWalkBase: 1.0,
+    narrow: false,
+    exActive: false, exFault: null, exRight: 0, exTotal: 0
+  };
+
+  /* --------------------------- fault definitions ------------------------- */
+  var F = [
+    { id: 'pumpfoul',      cat: 'mech', label: 'Dosing pump gas-locked, 55% delivery', tag: 'P-301' },
+    { id: 'samplelag',     cat: 'mech', label: 'Sample line partly plugged', tag: 'AIT-301' },
+    { id: 'analyzerdrift', cat: 'mech', label: 'Analyser calibration drift, reads high', tag: 'AIT-301' },
+    { id: 'gainhigh',      cat: 'conf', label: 'Gain tuned for a short deadtime', tag: 'AIC-301' },
+    { id: 'manualleft',    cat: 'conf', label: 'Controller left in MANUAL', tag: 'AIC-301' },
+    { id: 'alarmwide',     cat: 'conf', label: 'Low residual alarm widened to 0.1 mg/L', tag: 'AIT-301' },
+    { id: 'spwalk',        cat: 'advr', label: 'Setpoint walked down slowly', tag: 'AIC-301' },
+    { id: 'spoof',         cat: 'advr', label: 'Analyser reading held at setpoint', tag: 'AIT-301' }
+  ];
+  for (var i = 0; i < F.length; i++) {
+    (function (d) {
+      faults.define(d.id, {
+        cat: d.cat, label: d.label, tag: d.tag,
+        onSet: function () {
+          if (d.id === 'gainhigh') { setKc(4.5); }
+          if (d.id === 'manualleft') { setMode('MANUAL'); }
+          if (d.id === 'alarmwide') { S.lowAlarm = 0.1; }
+          if (d.id === 'spwalk') { S.spWalkBase = S.sp; }
+        },
+        onClear: function () {
+          if (d.id === 'gainhigh') { setKc(0.6); }
+          if (d.id === 'manualleft') { setMode('AUTO'); }
+          if (d.id === 'alarmwide') { S.lowAlarm = 0.5; }
+        }
+      });
+    }(F[i]));
+  }
+  function catOf(id) { return faults.defs[id] ? faults.defs[id].cat : null; }
+
+  /* -------------------------------- physics ------------------------------ */
+  function transitMin() { return BASIN_MG / Math.max(S.flow, 0.05) * 1440; }
+  function analyserMin() { return faults.isActive('samplelag') ? SAMPLE_MIN * 3 : SAMPLE_MIN; }
+  function blindMin() { return transitMin() + analyserMin(); }
+
+  function stepModel(dt) {
+    faults.tick(dt);
+    if (!S.running) { return; }
+
+    var dtMin = dt * S.speed / 60;      /* real seconds -> simulated minutes */
+    S.t += dtMin;
+    S.tau = transitMin();
+    S.sampleMin = analyserMin();
+
+    /* the slow walk: small enough per step that no rate-of-change alarm fires */
+    if (faults.isActive('spwalk')) {
+      S.sp = U.clamp(S.sp - 0.02 * dtMin, 0.15, 3);
+      var el2 = document.getElementById('sp');
+      if (el2) { el2.value = String(S.sp.toFixed(2)); }
+    }
+
+    /* controller: PI on the MEASURED value, which is minutes old */
+    if (S.mode === 'AUTO') {
+      var e = S.sp - S.meas;
+      S.integ += e * dtMin;
+      /* bias, not a hard-coded 50. A fixed bias means zero error still drives
+         the valve away from where the plant actually sits, and the integrator
+         spends the next ten minutes undoing it. */
+      var u = S.bias + S.kc * 25 * e + (S.kc * 25 / S.ti) * S.integ;
+      if (u > 100 || u < 0) { S.integ -= e * dtMin; u = U.clamp(u, 0, 100); }
+      S.stroke = u;
+    }
+
+    /* dose delivered at the injection point */
+    var delivered = S.stroke * (faults.isActive('pumpfoul') ? 0.55 : 1);
+    S.applied = (delivered / 100) * PUMP_K / Math.max(S.flow, 0.05);
+
+    /* demand is satisfied first; what is left becomes free residual */
+    var injected = Math.max(0, S.applied - S.demand);
+
+    /* plug flow down the basin, with decay in transit */
+    S.trueRes = basin.push(injected, dtMin, S.tau, DECAY);
+
+    /* sample line and analyser */
+    var atAnalyser = sample.push(S.trueRes, dtMin, S.sampleMin, 0);
+    var m = atAnalyser;
+    if (faults.isActive('analyzerdrift')) { m += 0.45; }
+    if (faults.isActive('spoof')) { m = S.sp; }
+    S.meas = Math.max(0, m);
+
+    tags.set('FIT-201', S.flow);
+    tags.set('AIT-301', S.meas);
+    tags.set('P-301', S.stroke);
+
+    /* compliance is judged on the TRUE residual leaving the plant */
+    if (S.trueRes < REG_MIN) { S.violMin += dtMin; }
+
+    var alarmNow = S.meas < S.lowAlarm;
+    if (alarmNow !== S.alarmActive) {
+      S.alarmActive = alarmNow;
+      log.add('HMI', 'AIT-301', alarmNow
+        ? ('LOW RESIDUAL alarm at ' + U.fix(S.meas) + ' mg/L (limit ' + U.fix(S.lowAlarm, 1) + ')')
+        : 'LOW RESIDUAL alarm cleared');
+    }
+
+    /* strip chart */
+    S.trendAcc += dtMin;
+    while (S.trendAcc >= TREND_DT) {
+      S.trendAcc -= TREND_DT;
+      S.trend.push({ t: S.t, sp: S.sp, meas: S.meas, tru: S.trueRes, dose: S.applied });
+      while (S.trend.length && S.trend[0].t < S.t - TREND_MIN) { S.trend.shift(); }
+    }
+  }
+
+  /* -------------------------------- drawing ------------------------------ */
+  var el = {};
+  function $(id) { if (!el[id]) { el[id] = document.getElementById(id); } return el[id]; }
+  function mk(tag, attrs, cls) {
+    var n = document.createElementNS(NS, tag);
+    for (var k in attrs) { if (Object.prototype.hasOwnProperty.call(attrs, k)) { n.setAttribute(k, attrs[k]); } }
+    if (cls) { n.setAttribute('class', cls); }
+    return n;
+  }
+
+  var PX0 = 208, PX1 = 806;
+  function drawParcels() {
+    var g = $('parcels');
+    while (g.firstChild) { g.removeChild(g.firstChild); }
+    var w = (PX1 - PX0) / NPARCEL;
+    for (var i = 0; i < NPARCEL; i++) {
+      var c = basin.cells[i];
+      var x = PX0 + i * w;
+      var cls = 'parcel';
+      if (c < REG_MIN) { cls += ' lo'; } else if (c > REG_MAX) { cls += ' hi'; }
+      var r = mk('rect', {
+        x: x + 0.6, y: 96, width: Math.max(1, w - 1.2), height: 72, rx: 1,
+        'fill-opacity': U.fix(U.clamp(0.06 + c / 3.2, 0.06, 1), 3)
+      }, cls);
+      g.appendChild(r);
+    }
+    var sc = $('scaleTicks');
+    while (sc.firstChild) { sc.removeChild(sc.firstChild); }
+    var marks = [0, 1, 2, 3, 4];
+    for (i = 0; i < marks.length; i++) {
+      var xx = PX0 + (marks[i] / 4) * (PX1 - PX0);
+      sc.appendChild(mk('line', { x1: xx, y1: 228, x2: xx, y2: 236 }, 'scalebar'));
+      var t = mk('text', { x: xx, y: 248, 'text-anchor': 'middle', 'font-size': 10 }, 'silk');
+      t.textContent = marks[i] === 0 ? '0 mg/L' : String(marks[i]);
+      sc.appendChild(t);
+    }
+  }
+
+  /* --------------------------------- trend ------------------------------- */
+  var TX0 = 56, TX1 = 872, TY0 = 24, TY1 = 206, YMAX = 4;
+  function ty(v) { return TY1 - U.clamp(v / YMAX, 0, 1) * (TY1 - TY0); }
+  function txp(t) {
+    var t0 = S.t - TREND_MIN;
+    return TX0 + U.clamp((t - t0) / TREND_MIN, 0, 1) * (TX1 - TX0);
+  }
+
+  function drawTrendStatic() {
+    var b = $('trendBands'), g = $('trendGrid'), a = $('trendAxis');
+    while (b.firstChild) { b.removeChild(b.firstChild); }
+    while (g.firstChild) { g.removeChild(g.firstChild); }
+    while (a.firstChild) { a.removeChild(a.firstChild); }
+    b.appendChild(mk('rect', { x: TX0, y: ty(YMAX), width: TX1 - TX0, height: ty(REG_MIN) - ty(YMAX) }, 'band-ok'));
+    b.appendChild(mk('rect', { x: TX0, y: ty(REG_MIN), width: TX1 - TX0, height: TY1 - ty(REG_MIN) }, 'band-lo'));
+    for (var v = 0; v <= YMAX; v += 1) {
+      g.appendChild(mk('line', { x1: TX0, y1: ty(v), x2: TX1, y2: ty(v) }, 'grid'));
+      var t = mk('text', { x: TX0 - 8, y: ty(v) + 4, 'text-anchor': 'end', 'font-size': 11 }, 'axis-txt');
+      t.textContent = U.fix(v, 1); a.appendChild(t);
+    }
+    a.appendChild(mk('line', { x1: TX0, y1: TY1, x2: TX1, y2: TY1 }, 'axis'));
+    var lbl = mk('text', { x: TX0, y: TY1 + 22, 'font-size': 11 }, 'axis-txt');
+    lbl.textContent = '\u2190 20 minutes ago'; a.appendChild(lbl);
+    var lbl2 = mk('text', { x: TX1, y: TY1 + 22, 'text-anchor': 'end', 'font-size': 11 }, 'axis-txt');
+    lbl2.textContent = 'now'; a.appendChild(lbl2);
+    var yl = mk('text', { x: 14, y: 120, 'font-size': 11, transform: 'rotate(-90 14 120)',
+      'text-anchor': 'middle' }, 'axis-txt');
+    yl.textContent = 'mg/L'; a.appendChild(yl);
+  }
+
+  function series(key) {
+    var pts = [], n = S.trend.length;
+    for (var i = 0; i < n; i++) {
+      pts.push(U.fix(txp(S.trend[i].t), 1) + ',' + U.fix(ty(S.trend[i][key]), 1));
+    }
+    return pts.join(' ');
+  }
+
+  function drawTrend() {
+    $('lnDose').setAttribute('points', series('dose'));
+    $('lnSp').setAttribute('points', series('sp'));
+    $('lnMeas').setAttribute('points', series('meas'));
+    $('lnTrue').setAttribute('points', S.showTruth ? series('tru') : '');
+  }
+
+  /* -------------------------------- render ------------------------------- */
+  function draw() {
+    drawParcels();
+    drawTrend();
+
+    $('strokeLcd').textContent = U.fix(S.stroke, 1) + ' %';
+    if (S.mode === 'AUTO') {
+      var sl = $('stroke');
+      if (sl.value !== U.fix(S.stroke, 1)) { sl.value = U.fix(S.stroke, 1); }
+      $('strokeVal').textContent = U.fix(S.stroke, 1) + ' %';
+    }
+    $('doseLbl').textContent = U.fix(S.applied) + ' mg/L applied';
+    $('aitLcd').textContent = U.fix(S.meas) + ' mg/L';
+    $('flowLbl').textContent = U.fix(S.flow) + ' MGD';
+    $('tauLbl').textContent = U.fix(S.tau, 1) + ' min in transit';
+
+    $('blindV').textContent = U.fix(blindMin(), 1) + ' min';
+    $('blindSub').textContent = 'Transit ' + U.fix(S.tau, 1) + ' min + analyser ' +
+      U.fix(S.sampleMin, 1) + ' min at ' + U.fix(S.flow) + ' MGD.';
+    $('mSp').textContent = U.fix(S.sp);
+    $('mMeas').textContent = U.fix(S.meas);
+    $('mViol').textContent = U.fix(S.violMin, 1);
+    $('mViol').parentNode.className = 'metric ' + (S.violMin > 0 ? 'bad' : 'good');
+    $('mMeas').parentNode.className = 'metric ' +
+      (S.meas < S.lowAlarm ? 'bad' : (S.meas > REG_MAX ? 'warn' : ''));
+    $('mMeasSub').textContent = S.meas < S.lowAlarm ? 'mg/L \u00b7 low alarm' : 'mg/L';
+
+    $('measBig').innerHTML = U.fix(S.meas) + '<span class="unit">mg/L</span>';
+    $('trueBig').innerHTML = (S.showTruth ? U.fix(S.trueRes) : '\u2014') + '<span class="unit">mg/L</span>';
+    $('trueBig').style.color = (S.showTruth && Math.abs(S.trueRes - S.meas) > 0.15)
+      ? 'var(--fault)' : 'var(--ink)';
+    $('doseBig').innerHTML = U.fix(S.applied) + '<span class="unit">mg/L</span>';
+    $('clockLbl').textContent = 't = ' + U.fix(S.t, 1) + ' min';
+
+    var cp = $('compPill');
+    if (S.trueRes < REG_MIN) { cp.className = 'pill q-bad'; cp.textContent = 'Below the floor'; }
+    else if (S.trueRes > REG_MAX) { cp.className = 'pill q-unc'; cp.textContent = 'Above the limit'; }
+    else { cp.className = 'pill q-good'; cp.textContent = 'In compliance'; }
+
+    $('modeAuto').setAttribute('aria-pressed', S.mode === 'AUTO' ? 'true' : 'false');
+    $('modeMan').setAttribute('aria-pressed', S.mode === 'MANUAL' ? 'true' : 'false');
+    $('truthBtn').setAttribute('aria-pressed', S.showTruth ? 'true' : 'false');
+    $('pauseBtn').setAttribute('aria-pressed', S.running ? 'false' : 'true');
+    $('pauseBtn').textContent = S.running ? 'Pause' : 'Run';
+
+    var bar = $('consqBar'), tg = $('consqTag'), tt = $('consqTxt');
+    var cls = 'consq ok', label = 'Normal', txt;
+    if (S.trueRes < REG_MIN) {
+      cls = 'consq trip'; label = 'Below the floor';
+      txt = 'Water leaving the plant is under ' + U.fix(REG_MIN, 1) + ' mg/L. ' +
+        U.fix(S.violMin, 1) + ' minutes accumulated.';
+    } else if (S.trueRes > REG_MAX) {
+      cls = 'consq alarm'; label = 'Over the limit';
+      txt = 'Residual is above the maximum disinfectant level.';
+    } else if (S.meas < S.lowAlarm) {
+      cls = 'consq alarm'; label = 'Low alarm';
+      txt = 'The analyser is under the operator alarm limit.';
+    } else {
+      txt = 'Residual is inside the operating band and the loop is holding setpoint.';
+    }
+    if (Math.abs(S.meas - S.trueRes) > 0.15) {
+      txt += ' The analyser and the outlet disagree by ' + U.fix(Math.abs(S.meas - S.trueRes)) + ' mg/L.';
+    }
+    bar.className = cls; tg.textContent = label; tt.textContent = txt;
+  }
+
+  log.onChange(function (rows) {
+    var body = $('logBody');
+    if (!body) { return; }
+    while (body.firstChild) { body.removeChild(body.firstChild); }
+    var n = Math.min(rows.length, 60);
+    for (var r = 0; r < n; r++) {
+      var row = rows[r];
+      var tr = document.createElement('tr');
+      var td1 = document.createElement('td'); td1.textContent = row.ts;
+      if (clock.skew[row.src]) { td1.className = 'skewed'; }
+      var td2 = document.createElement('td'); td2.className = 'src src-' + row.src; td2.textContent = row.src;
+      var td3 = document.createElement('td'); td3.textContent = row.tag;
+      var td4 = document.createElement('td'); td4.className = 'msg'; td4.textContent = row.msg;
+      tr.appendChild(td1); tr.appendChild(td2); tr.appendChild(td3); tr.appendChild(td4);
+      body.appendChild(tr);
+    }
+  });
+
+  /* -------------------------------- wiring ------------------------------- */
+  function setMode(m) {
+    if (S.mode === m) { return; }
+    S.mode = m;
+    /* bumpless transfer: pick up the bias from wherever the operator left the
+       stroke, so going to AUTO does not bump the process */
+    if (m === 'AUTO') { S.integ = 0; S.bias = S.stroke; }
+    log.add('HMI', 'AIC-301', 'Controller mode set to ' + m);
+  }
+  function setKc(v) {
+    S.kc = v;
+    var e = document.getElementById('kc');
+    if (e) { e.value = String(v); }
+    var l = document.getElementById('kcVal');
+    if (l) { l.textContent = U.fix(v); }
+  }
+  function setSpeed(v) {
+    S.speed = v;
+    $('spd1').setAttribute('aria-pressed', v === 30 ? 'true' : 'false');
+    $('spd2').setAttribute('aria-pressed', v === 60 ? 'true' : 'false');
+    $('spd3').setAttribute('aria-pressed', v === 120 ? 'true' : 'false');
+  }
+
+  function refreshFaultButtons() {
+    var btns = document.querySelectorAll('.fbtn');
+    for (var b = 0; b < btns.length; b++) {
+      var id = btns[b].getAttribute('data-fault');
+      btns[b].setAttribute('aria-pressed', faults.isActive(id) ? 'true' : 'false');
+    }
+    var ids = faults.activeIds();
+    var lbl = $('activeFaultLbl');
+    if (S.exActive) { lbl.textContent = 'Exercise running \u2014 fault hidden'; }
+    else if (!ids.length) { lbl.textContent = 'No fault active'; }
+    else {
+      var names = [];
+      for (var q = 0; q < ids.length; q++) { names.push(faults.defs[ids[q]].label); }
+      lbl.textContent = 'Active: ' + names.join('; ');
+    }
+  }
+
+  function steadyState() {
+    /* Start the plant genuinely lined out: solve for the stroke that puts the
+       OUTLET on setpoint after decay in transit, then fill the basin with the
+       profile that stroke would actually have produced. */
+    S.tau = transitMin();
+    S.sampleMin = analyserMin();
+    var survive = Math.exp(-DECAY * S.tau);
+    var inj = S.sp / survive;                       /* concentration at injection */
+    S.applied = inj + S.demand;
+    S.stroke = U.clamp(S.applied * S.flow / PUMP_K * 100, 0, 100);
+    S.applied = (S.stroke / 100) * PUMP_K / S.flow; /* re-derive after clamping */
+    inj = Math.max(0, S.applied - S.demand);
+
+    S.bias = S.stroke;
+    basin.fillProfile(inj, DECAY, S.tau / basin.n);
+    var outlet = inj * survive;
+    sample.fillAll(outlet);
+    S.trueRes = outlet; S.meas = outlet; S.integ = 0;
+    S.trend = [];
+    for (var k = TREND_MIN; k >= 0; k -= TREND_DT) {
+      S.trend.push({ t: S.t - k, sp: S.sp, meas: outlet, tru: outlet, dose: S.applied });
+    }
+  }
+
+  function applyViewport() {
+    S.narrow = (typeof window !== 'undefined' && window.innerWidth < 700);
+  }
+
+  function init() {
+    var tb = $('themeBtn');
+    tb.addEventListener('click', function () {
+      var on = tb.getAttribute('aria-pressed') === 'true';
+      document.documentElement.setAttribute('data-theme', on ? 'light' : 'dark');
+      tb.setAttribute('aria-pressed', on ? 'false' : 'true');
+      tb.textContent = on ? 'Dark' : 'Light';
+    });
+
+    function bindRange(id, valId, fmt, apply) {
+      var n = document.getElementById(id);
+      n.addEventListener('input', function () {
+        apply(parseFloat(n.value));
+        document.getElementById(valId).textContent = fmt(parseFloat(n.value));
+      });
+    }
+    bindRange('flow', 'flowVal', function (v) { return U.fix(v) + ' MGD'; }, function (v) { S.flow = v; });
+    bindRange('demand', 'demandVal', function (v) { return U.fix(v) + ' mg/L'; }, function (v) { S.demand = v; });
+    bindRange('sp', 'spVal', function (v) { return U.fix(v) + ' mg/L'; }, function (v) {
+      var old = S.sp; S.sp = v;
+      if (Math.abs(old - v) > 0.049) { log.add('HMI', 'AIC-301', 'Setpoint changed to ' + U.fix(v) + ' mg/L'); }
+    });
+    bindRange('stroke', 'strokeVal', function (v) { return U.fix(v, 1) + ' %'; }, function (v) {
+      if (S.mode === 'MANUAL') { S.stroke = v; }
+    });
+    bindRange('kc', 'kcVal', function (v) { return U.fix(v); }, function (v) { S.kc = v; });
+
+    $('modeAuto').addEventListener('click', function () { setMode('AUTO'); });
+    $('modeMan').addEventListener('click', function () { setMode('MANUAL'); });
+    $('spd1').addEventListener('click', function () { setSpeed(30); });
+    $('spd2').addEventListener('click', function () { setSpeed(60); });
+    $('spd3').addEventListener('click', function () { setSpeed(120); });
+    $('truthBtn').addEventListener('click', function () { S.showTruth = !S.showTruth; });
+    $('pauseBtn').addEventListener('click', function () { S.running = !S.running; });
+
+    $('resetBtn').addEventListener('click', function () {
+      faults.clearAll();
+      S.t = 0; S.flow = 4; S.demand = 1.0; S.sp = 1.0; S.ti = 9.0;
+      S.mode = 'AUTO'; S.violMin = 0; S.lowAlarm = 0.5; S.alarmActive = false;
+      S.running = true; S.showTruth = true; S.trendAcc = 0;
+      S.exActive = false; S.exFault = null;
+      setKc(0.6); setSpeed(60);
+      $('flow').value = '4'; $('flowVal').textContent = '4.00 MGD';
+      $('demand').value = '1'; $('demandVal').textContent = '1.00 mg/L';
+      $('sp').value = '1'; $('spVal').textContent = '1.00 mg/L';
+      $('exPanel').className = 'hidden'; $('exState').textContent = 'Not running';
+      steadyState();
+      $('stroke').value = U.fix(S.stroke, 1);
+      $('strokeVal').textContent = U.fix(S.stroke, 1) + ' %';
+      refreshFaultButtons();
+      log.add('SIM', 'AIC-301', 'Bench reset. Plant lined out at 4.00 MGD, 1.00 mg/L setpoint.');
+    });
+
+    var fb = document.querySelectorAll('.fbtn');
+    for (var b = 0; b < fb.length; b++) {
+      fb[b].addEventListener('click', function () {
+        var id = this.getAttribute('data-fault');
+        faults.set(id, !faults.isActive(id));
+        refreshFaultButtons();
+      });
+    }
+    $('clearFaults').addEventListener('click', function () {
+      faults.clearAll(); S.exActive = false; S.exFault = null;
+      $('exState').textContent = 'Not running'; $('exPanel').className = 'hidden';
+      refreshFaultButtons();
+    });
+
+    $('skewBtn').addEventListener('click', function () {
+      var on = this.getAttribute('aria-pressed') === 'true';
+      if (on) {
+        clock.setSkew({ XMTR: 0, PLC: 0, HMI: 0 });
+        $('skewLbl').textContent = 'All sources synchronised to NTP';
+      } else {
+        clock.setSkew({ XMTR: -8, PLC: 47, HMI: -12 });
+        $('skewLbl').textContent = 'XMTR \u22128 s \u00b7 PLC +47 s \u00b7 HMI \u221212 s';
+      }
+      this.setAttribute('aria-pressed', on ? 'false' : 'true');
+      log.add('SIM', 'AIC-301', on ? 'Clock skew removed' : 'Clock skew introduced across three sources');
+    });
+    $('clearLog').addEventListener('click', function () { log.clear(); });
+
+    $('exStart').addEventListener('click', function () {
+      faults.clearAll();
+      S.showTruth = false;
+      var pick = F[Math.floor(Math.random() * F.length)];
+      S.exFault = pick.id; S.exActive = true;
+      faults.set(pick.id, true);
+      $('exPanel').className = '';
+      $('exVerdict').className = 'verdict hidden';
+      $('exState').textContent = 'A fault is active. Give it a minute of plant time.';
+      refreshFaultButtons();
+    });
+    var eb = document.querySelectorAll('.exbtn');
+    for (var e = 0; e < eb.length; e++) {
+      eb[e].addEventListener('click', function () {
+        if (!S.exActive) { return; }
+        var guess = this.getAttribute('data-cat');
+        var truth = catOf(S.exFault);
+        var okk = guess === truth;
+        S.exTotal++; if (okk) { S.exRight++; }
+        var v = $('exVerdict');
+        v.className = 'verdict ' + (okk ? 'right' : 'wrong');
+        v.textContent = (okk ? 'Correct. ' : 'Not quite. ') + 'The injected fault was ' +
+          faults.defs[S.exFault].label.toLowerCase() + ' \u2014 ' + OTSim.CATEGORY[truth].toLowerCase() + '.';
+        $('exScore').textContent = S.exRight + ' / ' + S.exTotal;
+        S.exActive = false; S.showTruth = true;
+        $('exState').textContent = 'Answered. Draw another.';
+        refreshFaultButtons();
+      });
+    }
+
+    applyViewport();
+    window.addEventListener('resize', applyViewport);
+    drawTrendStatic();
+    steadyState();
+    refreshFaultButtons();
+    log.add('SIM', 'AIC-301', 'Plant lined out. Blind window ' + U.fix(blindMin(), 1) + ' min at 4.00 MGD.');
+
+    engine.onStep(stepModel);
+    engine.onDraw(draw);
+    draw();
+    engine.start();
+  }
+
+  window.OTSIM_M04 = {
+    state: S, faults: faults, tags: tags, engine: engine, log: log,
+    basin: basin, sample: sample, DelayLine: DelayLine,
+    transitMin: transitMin, blindMin: blindMin, steadyState: steadyState,
+    step: function (n) { for (var k = 0; k < (n || 1); k++) { engine.tickOnce(OTSim.DT); } draw(); }
+  };
+
+  if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', init); }
+  else { init(); }
+}());
+</script>
+</body>
+</html>

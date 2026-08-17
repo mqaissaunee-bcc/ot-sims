@@ -1,0 +1,1612 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OT-SIM 09 &middot; The Scenario Runner | Teaching Operational Technologies</title>
+<meta name="description" content="The capstone assessment for the OT simulator series. Nine incidents drawn from the eight benches, an evidence board with a time budget, and a verdict that scores whether you were right and whether you could have known.">
+<style>
+/* ============================================================================
+   OT-SIM DESIGN TOKENS v1.0
+   Panel instrumentation palette. Light = cabinet door open under shop lights.
+   Dark  = same cabinet at 3 a.m. with only the transmitter LCD lit.
+   ========================================================================= */
+:root {
+  color-scheme: light dark;
+  --fs: 1;
+
+  --panel:      #E7EAEC;
+  --panel-deep: #D8DDE0;
+  --card:       #FCFDFD;
+  --ink:        #12191F;
+  --ink-2:      #46545F;
+  --ink-3:      #57636B;
+  --rule:       #C2C9CE;
+  --rule-soft:  #DDE2E5;
+
+  --loop:       #0E5C8A;   /* instrument blue — the signal itself */
+  --live:       #007FA3;   /* energized cyan — current in motion */
+  --amber:      #92590A;   /* caution / out of spec */
+  --fault:      #A3201A;   /* fault band */
+  --safe:       #1B6644;   /* in tolerance */
+  --violet:     #5B3E8E;   /* adversarial */
+
+  --loop-wash:  #E4EFF5;
+  --amber-wash: #F6EEDD;
+  --fault-wash: #F7E4E2;
+  --safe-wash:  #E2F0E9;
+  --violet-wash:#EDE7F5;
+
+  --shadow: 0 1px 2px rgba(18,25,31,.10), 0 6px 18px rgba(18,25,31,.06);
+  --radius: 3px;
+
+  --sans: "IBM Plex Sans", ui-sans-serif, system-ui, "Segoe UI", Helvetica, Arial, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", "Cascadia Mono", Consolas, "Liberation Mono", monospace;
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+
+  --step-0: clamp(.94rem, .90rem + .18vw, 1.02rem);
+  --step-1: clamp(1.06rem, 1.00rem + .30vw, 1.20rem);
+  --step-2: clamp(1.30rem, 1.15rem + .70vw, 1.70rem);
+  --step-3: clamp(1.70rem, 1.35rem + 1.6vw, 2.60rem);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --panel:      #0D1317;
+    --panel-deep: #080C0F;
+    --card:       #151E24;
+    --ink:        #E7EDF1;
+    --ink-2:      #A8B6C0;
+    --ink-3:      #7C8B96;
+    --rule:       #2B3941;
+    --rule-soft:  #202C33;
+
+    --loop:       #5FB6E0;
+    --live:       #2FD3F5;
+    --amber:      #E0A63C;
+    --fault:      #F0736A;
+    --safe:       #59C596;
+    --violet:     #B394E8;
+
+    --loop-wash:  #122C39;
+    --amber-wash: #33280F;
+    --fault-wash: #351A18;
+    --safe-wash:  #122E24;
+    --violet-wash:#241D38;
+
+    --shadow: 0 1px 2px rgba(0,0,0,.5), 0 8px 24px rgba(0,0,0,.35);
+  }
+}
+html[data-theme="dark"] {
+  --panel:#0D1317; --panel-deep:#080C0F; --card:#151E24;
+  --ink:#E7EDF1; --ink-2:#A8B6C0; --ink-3:#7C8B96;
+  --rule:#2B3941; --rule-soft:#202C33;
+  --loop:#5FB6E0; --live:#2FD3F5; --amber:#E0A63C; --fault:#F0736A; --safe:#59C596; --violet:#B394E8;
+  --loop-wash:#122C39; --amber-wash:#33280F; --fault-wash:#351A18; --safe-wash:#122E24; --violet-wash:#241D38;
+  --shadow: 0 1px 2px rgba(0,0,0,.5), 0 8px 24px rgba(0,0,0,.35);
+}
+html[data-theme="light"] {
+  --panel:#E7EAEC; --panel-deep:#D8DDE0; --card:#FCFDFD;
+  --ink:#12191F; --ink-2:#46545F; --ink-3:#57636B;
+  --rule:#C2C9CE; --rule-soft:#DDE2E5;
+  --loop:#0E5C8A; --live:#007FA3; --amber:#92590A; --fault:#A3201A; --safe:#1B6644; --violet:#5B3E8E;
+  --loop-wash:#E4EFF5; --amber-wash:#F6EEDD; --fault-wash:#F7E4E2; --safe-wash:#E2F0E9; --violet-wash:#EDE7F5;
+  --shadow: 0 1px 2px rgba(18,25,31,.10), 0 6px 18px rgba(18,25,31,.06);
+}
+
+*,*::before,*::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; font-size: calc(100% * var(--fs, 1)); }
+body {
+  margin: 0;
+  background: var(--panel);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: var(--step-0);
+  line-height: 1.55;
+}
+
+.skip-link {
+  position: absolute; left: -9999px; top: 0; z-index: 100;
+  background: var(--ink); color: var(--panel);
+  padding: .7rem 1rem; font-weight: 600;
+}
+.skip-link:focus { left: .5rem; top: .5rem; }
+
+:focus-visible {
+  outline: 2px solid var(--live);
+  outline-offset: 2px;
+}
+
+.wrap { max-width: 1180px; margin: 0 auto; padding: 0 clamp(.85rem, 3vw, 2rem); }
+
+/* ---- silkscreen legend: the uppercase micro-label stamped on real panels --- */
+.legend {
+  font-family: var(--mono);
+  font-size: .66rem;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  font-weight: 600;
+}
+
+/* --------------------------------- header -------------------------------- */
+.site-head {
+  border-bottom: 1px solid var(--rule);
+  background: var(--card);
+}
+.site-head .bar {
+  display: flex; align-items: center; gap: 1rem;
+  padding: .7rem 0; flex-wrap: wrap;
+}
+.brand {
+  display: flex; align-items: baseline; gap: .6rem;
+  /* at large text sizes the title has to be allowed to wrap, or it pushes the
+     whole header wider than the viewport */
+  flex-wrap: wrap; min-width: 0;
+}
+.brand .nm, .brand .sub { min-width: 0; overflow-wrap: anywhere; }
+.brand .sig {
+  font-family: var(--mono); font-weight: 700; font-size: .8rem;
+  letter-spacing: .1em;
+  color: var(--card); background: var(--loop);
+  padding: .2rem .45rem; border-radius: 2px;
+}
+.brand .nm { font-weight: 600; font-size: .9rem; }
+.brand .sub { color: var(--ink-3); font-size: .78rem; }
+.head-spacer { margin-left: auto; }
+
+button {
+  font: inherit; cursor: pointer;
+  color: var(--ink); background: var(--card);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  min-height: 44px; padding: .45rem .8rem;
+}
+button:hover { border-color: var(--loop); }
+button[aria-pressed="true"] { background: var(--loop); color: var(--card); border-color: var(--loop); }
+
+.btn-sm { min-height: 44px; padding: .35rem .7rem; font-size: .82rem; }
+
+/* ---------------------------------- hero --------------------------------- */
+.hero { padding: clamp(1.6rem,4vw,2.8rem) 0 1.2rem; }
+.hero h1 {
+  font-size: var(--step-3);
+  line-height: 1.02;
+  letter-spacing: -.025em;
+  font-weight: 700;
+  margin: .5rem 0 .6rem;
+  max-width: 22ch;
+}
+.hero h1 .thin { font-weight: 300; color: var(--ink-2); }
+.hero .lede {
+  font-family: var(--serif);
+  font-size: var(--step-1);
+  line-height: 1.5;
+  max-width: 62ch;
+  color: var(--ink-2);
+  margin: 0;
+}
+
+/* ============================ SIGNATURE: LOOP RAIL ======================== */
+.rail-block {
+  background: var(--card);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  margin: 1.4rem 0;
+  overflow: hidden;
+}
+.rail-head {
+  display: flex; align-items: center; gap: .8rem; flex-wrap: wrap;
+  padding: .6rem .9rem;
+  border-bottom: 1px solid var(--rule-soft);
+  background: var(--panel-deep);
+}
+.rail-head .spacer { margin-left: auto; }
+.rail-svg { display: block; width: 100%; height: auto; }
+
+/* --------------------------- readouts / gauges --------------------------- */
+.readout {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.big-num { font-size: clamp(1.8rem, 1.2rem + 2.4vw, 2.9rem); line-height: 1; letter-spacing: -.02em; }
+.unit { font-size: .55em; font-weight: 500; color: var(--ink-3); margin-left: .25em; }
+
+.grid { display: grid; gap: 1rem; }
+@media (min-width: 760px) {
+  .grid-3 { grid-template-columns: repeat(3, 1fr); }
+  .grid-2 { grid-template-columns: repeat(2, 1fr); }
+  .grid-25 { grid-template-columns: 1.1fr .9fr; }
+}
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  padding: .9rem;
+  /* grid and flex children default to min-width:auto, which lets wide
+     content push the whole page sideways instead of scrolling inside. */
+  min-width: 0;
+}
+.card > h3 {
+  margin: 0 0 .1rem;
+  font-size: .95rem; font-weight: 650;
+  display: flex; align-items: center; gap: .5rem;
+}
+.card .tagname {
+  font-family: var(--mono); font-size: .72rem; font-weight: 600;
+  letter-spacing: .06em;
+  color: var(--loop); background: var(--loop-wash);
+  border: 1px solid var(--loop); border-radius: 2px;
+  padding: .05rem .3rem;
+}
+.card .note { color: var(--ink-3); font-size: .78rem; margin: .15rem 0 .7rem; }
+
+/* quality pill */
+.pill {
+  display: inline-flex; align-items: center; gap: .35rem;
+  font-family: var(--mono); font-size: .68rem; font-weight: 700;
+  letter-spacing: .1em; text-transform: uppercase;
+  padding: .18rem .45rem; border-radius: 2px;
+  border: 1px solid currentColor;
+}
+.q-good { color: var(--safe);  background: var(--safe-wash); }
+.q-unc  { color: var(--amber); background: var(--amber-wash); }
+.q-bad  { color: var(--fault); background: var(--fault-wash); }
+.pill::before { content: "\25CF"; font-size: .8em; }
+
+/* ------------------------------- controls -------------------------------- */
+.ctl { margin: .55rem 0; }
+.ctl label { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
+.ctl .lbl { font-size: .82rem; font-weight: 550; }
+.ctl .val {
+  font-family: var(--mono); font-size: .82rem; font-weight: 600;
+  font-variant-numeric: tabular-nums; color: var(--ink-2);
+}
+input[type="range"] {
+  width: 100%; margin: .3rem 0 0; accent-color: var(--loop);
+  height: 26px;
+}
+input[type="number"], select {
+  font: inherit; font-family: var(--mono); font-size: .85rem;
+  color: var(--ink); background: var(--card);
+  border: 1px solid var(--rule); border-radius: var(--radius);
+  padding: .4rem .45rem; width: 100%; min-height: 44px;
+}
+.row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+
+fieldset { border: 0; padding: 0; margin: 0; }
+legend.legend { padding: 0; margin-bottom: .3rem; }
+
+/* segmented switch */
+.seg { display: flex; border: 1px solid var(--rule); border-radius: var(--radius); overflow: hidden; }
+.seg button {
+  flex: 1; border: 0; border-radius: 0; min-height: 44px;
+  font-family: var(--mono); font-size: .76rem; letter-spacing: .04em;
+  border-right: 1px solid var(--rule);
+}
+.seg button:last-child { border-right: 0; }
+
+/* ------------------------------ fault deck ------------------------------- */
+.deck { display: grid; gap: .55rem; }
+@media (min-width: 700px) { .deck-3 { grid-template-columns: repeat(3,1fr); align-items: start; } }
+.fbox { border: 1px solid var(--rule); border-radius: var(--radius); padding: .6rem; background: var(--card); }
+.fbox.mech { border-top: 3px solid var(--amber); }
+.fbox.conf { border-top: 3px solid var(--loop); }
+.fbox.advr { border-top: 3px solid var(--violet); }
+.fbox h4 { margin: .1rem 0 .1rem; font-size: .82rem; font-weight: 650; }
+.fbox p  { margin: 0 0 .5rem; font-size: .74rem; color: var(--ink-3); }
+.fbtn {
+  display: block; width: 100%; text-align: left;
+  margin-bottom: .3rem; font-size: .8rem; min-height: 44px;
+  padding: .35rem .5rem;
+}
+.fbtn[aria-pressed="true"] { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+
+/* ------------------------------ event log -------------------------------- */
+.logwrap { max-height: 230px; overflow: auto; border: 1px solid var(--rule); border-radius: var(--radius); }
+table.log { border-collapse: collapse; width: 100%; font-family: var(--mono); font-size: .72rem; }
+table.log th, table.log td { text-align: left; padding: .3rem .45rem; border-bottom: 1px solid var(--rule-soft); white-space: nowrap; }
+table.log th {
+  position: sticky; top: 0; background: var(--panel-deep);
+  font-size: .64rem; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3);
+}
+table.log td.msg { white-space: normal; font-family: var(--sans); font-size: .76rem; }
+.src { font-weight: 700; }
+.src-XMTR { color: var(--loop); }
+.src-PLC  { color: var(--violet); }
+.src-HMI  { color: var(--amber); }
+.src-SIM  { color: var(--ink-3); }
+.skewed { color: var(--fault); }
+
+/* ------------------------------ consequence ------------------------------ */
+.consq {
+  display: flex; align-items: center; gap: .6rem; flex-wrap: wrap;
+  padding: .5rem .7rem; border-radius: var(--radius);
+  border: 1px solid var(--rule); background: var(--card);
+  font-size: .82rem;
+}
+.consq.ok    { border-color: var(--safe);  background: var(--safe-wash); }
+.consq.alarm { border-color: var(--amber); background: var(--amber-wash); }
+.consq.trip  { border-color: var(--fault); background: var(--fault-wash); }
+.consq strong { font-family: var(--mono); letter-spacing: .06em; text-transform: uppercase; font-size: .74rem; }
+
+/* ------------------------------- sections -------------------------------- */
+section.band { padding: 1.6rem 0; border-top: 1px solid var(--rule); }
+section.band > .wrap > h2 {
+  font-size: var(--step-2); letter-spacing: -.02em; font-weight: 650;
+  margin: .2rem 0 .2rem; max-width: 30ch;
+}
+section.band .kicker { margin-bottom: .1rem; }
+section.band > .wrap > p.intro {
+  font-family: var(--serif); font-size: var(--step-1); color: var(--ink-2);
+  max-width: 64ch; margin: .3rem 0 1.1rem;
+}
+
+.prose { font-family: var(--serif); max-width: 68ch; }
+.prose p { margin: 0 0 .9rem; }
+.prose strong { font-family: var(--sans); font-weight: 650; }
+
+details.acc {
+  border: 1px solid var(--rule); border-radius: var(--radius);
+  background: var(--card); margin-bottom: .5rem;
+}
+details.acc > summary {
+  cursor: pointer; padding: .6rem .8rem; font-weight: 600; font-size: .88rem;
+  min-height: 44px; display: flex; align-items: center; gap: .5rem;
+}
+details.acc > summary::marker { color: var(--loop); }
+details.acc .body { padding: 0 .8rem .8rem; }
+details.acc .body p { margin: .2rem 0 .7rem; font-family: var(--serif); color: var(--ink-2); }
+
+ul.tight { margin: .2rem 0 .8rem; padding-left: 1.1rem; }
+ul.tight li { margin-bottom: .3rem; }
+
+.callout {
+  border-left: 3px solid var(--loop); background: var(--loop-wash);
+  padding: .6rem .8rem; border-radius: 0 var(--radius) var(--radius) 0;
+  margin: .8rem 0; font-size: .88rem;
+}
+.callout.warn { border-left-color: var(--amber); background: var(--amber-wash); }
+
+/* ------------------------------- exercise -------------------------------- */
+.exbar { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+.classify { display: grid; gap: .5rem; margin-top: .7rem; }
+@media (min-width:640px){ .classify { grid-template-columns: repeat(3,1fr); } }
+.verdict { margin-top: .7rem; padding: .6rem .8rem; border-radius: var(--radius); border: 1px solid var(--rule); font-size: .86rem; }
+.verdict.right { border-color: var(--safe); background: var(--safe-wash); }
+.verdict.wrong { border-color: var(--fault); background: var(--fault-wash); }
+.hidden { display: none !important; }
+
+footer.site-foot {
+  border-top: 1px solid var(--rule); background: var(--card);
+  padding: 1.2rem 0 2rem; color: var(--ink-3); font-size: .78rem;
+}
+footer.site-foot p { margin: .2rem 0; }
+
+
+/* ---- standalone framing -------------------------------------------------
+   Every bench in this series has to work three ways: inside the five day
+   arc, pulled out on its own by another college, and handed to a student
+   who has never seen any of the others. This block is the orientation for
+   the second and third cases and stays out of the way in the first. */
+.standalone {
+  border: 1px solid var(--rule); border-left: 3px solid var(--ink-3);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  background: var(--card); padding: .65rem .85rem; margin: 1.2rem 0 0;
+  max-width: 70ch;
+}
+.standalone .k {
+  font-family: var(--mono); font-size: .62rem; letter-spacing: .13em;
+  text-transform: uppercase; color: var(--ink-3); margin: 0 0 .3rem;
+}
+.standalone p.t { margin: 0; font-size: .88rem; line-height: 1.55; color: var(--ink-2); }
+.standalone .pos {
+  display: block; margin-top: .45rem;
+  font-family: var(--mono); font-size: .68rem; color: var(--ink-3);
+}
+
+/* ---- text size control ---------------------------------------------------
+   Scales the root font size, so every rem-based measurement in the sheet
+   follows. Diagram text lives in SVG user units and keeps its own scale,
+   which is right: the drawings already have scroll containers. */
+.fsize {
+  display: flex; border: 1px solid var(--rule);
+  border-radius: var(--radius); overflow: hidden;
+}
+.fsize button {
+  border: 0; border-right: 1px solid var(--rule); border-radius: 0;
+  min-width: 46px; min-height: 44px; padding: .3rem .4rem;
+  font-family: var(--mono); font-size: .76rem; font-variant-numeric: tabular-nums;
+}
+.fsize button:last-child { border-right: 0; }
+/* muted rather than faded, so the label keeps its contrast at the ends */
+.fsize button:disabled { color: var(--ink-3); background: var(--panel-deep); cursor: not-allowed; }
+
+/* ---- SVG styling in CSS rather than presentation attributes -------------- */
+#spendSvg .track   { fill: var(--panel-deep); stroke: var(--rule); }
+#spendSvg .seg     { stroke: var(--card); }
+#spendSvg .seg.m   { fill: var(--loop); }
+#spendSvg .seg.f   { fill: var(--violet); }
+#spendSvg .over    { fill: var(--fault); stroke: var(--card); }
+#spendSvg .tick    { stroke: var(--rule); }
+#spendSvg .tick-txt { font-family: var(--mono); fill: var(--ink-3); }
+#spendSvg .seg-txt { font-family: var(--mono); fill: var(--card); }
+#spendSvg .cap     { font-family: var(--mono); fill: var(--ink-2); }
+
+.scrollx { overflow-x: auto; overscroll-behavior-x: contain; min-width: 0; }
+.scrollx > svg { display: block; }
+@media (max-width: 699px) { #spendSvg { width: 900px; max-width: none; } }
+
+/* ------------------------- module 09 specific ---------------------------- */
+.brief {
+  border: 1px solid var(--rule); border-left: 4px solid var(--ink); border-radius: var(--radius);
+  background: var(--card); padding: .8rem 1rem;
+}
+.brief .k { font-family: var(--mono); font-size: .62rem; letter-spacing: .13em; text-transform: uppercase; color: var(--ink-3); }
+.brief h4 { margin: .2rem 0 .35rem; font-size: 1.05rem; font-weight: 650; }
+.brief p { margin: 0; font-family: var(--serif); font-size: 1rem; line-height: 1.5; color: var(--ink-2); }
+.brief .anchor { margin-top: .5rem; font-family: var(--mono); font-size: .68rem; color: var(--ink-3); }
+
+.evgrid { display: grid; gap: .6rem; }
+@media (min-width: 760px) { .evgrid { grid-template-columns: repeat(2, 1fr); } }
+.evcard {
+  border: 1px solid var(--rule); border-radius: var(--radius); background: var(--card);
+  padding: .6rem .7rem; display: flex; flex-direction: column; gap: .35rem;
+}
+.evcard.open { border-left: 4px solid var(--loop); }
+.evcard.disc { border-left: 4px solid var(--safe); }
+.evcard .top { display: flex; align-items: baseline; gap: .5rem; }
+.evcard .nm { font-size: .88rem; font-weight: 650; flex: 1; }
+.evcard .cost {
+  font-family: var(--mono); font-size: .68rem; font-weight: 700; letter-spacing: .06em;
+  color: var(--ink-3); white-space: nowrap;
+}
+.evcard .cost.hi { color: var(--amber); }
+.evcard .body { font-size: .84rem; color: var(--ink-2); line-height: 1.45; }
+.evcard .body.mono { font-family: var(--mono); font-size: .78rem; }
+.evcard button { min-height: 44px; }
+.evcard .tagd {
+  font-family: var(--mono); font-size: .6rem; letter-spacing: .1em; text-transform: uppercase;
+  color: var(--safe); font-weight: 700;
+}
+
+.budget { display: grid; grid-template-columns: repeat(2,1fr); gap: .5rem; }
+@media (min-width: 700px) { .budget { grid-template-columns: repeat(4,1fr); } }
+.bd { border: 1px solid var(--rule); border-radius: var(--radius); padding: .5rem .6rem; background: var(--card); }
+.bd .k { font-family: var(--mono); font-size: .6rem; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3); }
+.bd .v { font-family: var(--mono); font-weight: 700; font-size: 1.3rem; font-variant-numeric: tabular-nums; }
+.bd .sub { font-size: .68rem; color: var(--ink-3); }
+.bd.bad { border-color: var(--fault); background: var(--fault-wash); }
+.bd.bad .v { color: var(--fault); }
+.bd.good .v { color: var(--safe); }
+
+.verdictcard {
+  border: 1px solid var(--rule); border-left-width: 5px; border-radius: var(--radius);
+  padding: .8rem 1rem; margin-top: .8rem; background: var(--card);
+}
+.verdictcard.right { border-left-color: var(--safe); background: var(--safe-wash); }
+.verdictcard.lucky { border-left-color: var(--amber); background: var(--amber-wash); }
+.verdictcard.wrong { border-left-color: var(--fault); background: var(--fault-wash); }
+.verdictcard .hd { font-family: var(--mono); font-size: .68rem; letter-spacing: .12em; text-transform: uppercase; font-weight: 700; }
+.verdictcard.right .hd { color: var(--safe); }
+.verdictcard.lucky .hd { color: var(--amber); }
+.verdictcard.wrong .hd { color: var(--fault); }
+.verdictcard h4 { margin: .25rem 0 .5rem; font-size: 1.05rem; }
+.verdictcard p { margin: 0 0 .6rem; font-family: var(--serif); font-size: .95rem; line-height: 1.5; }
+.verdictcard p:last-child { margin-bottom: 0; }
+.verdictcard strong { font-family: var(--sans); font-weight: 650; }
+
+table.tally { border-collapse: collapse; width: 100%; font-family: var(--mono); font-size: .76rem; }
+table.tally th, table.tally td { padding: .32rem .4rem; border-bottom: 1px solid var(--rule-soft); text-align: left; }
+table.tally th { font-size: .6rem; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); border-bottom: 1px solid var(--rule); }
+table.tally td.nm { font-family: var(--sans); font-size: .78rem; }
+table.tally td.ok { color: var(--safe); font-weight: 700; }
+table.tally td.no { color: var(--fault); font-weight: 700; }
+table.tally td.mid { color: var(--amber); font-weight: 700; }
+
+.hidden { display: none !important; }
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to main content</a>
+
+<header class="site-head">
+  <div class="wrap bar">
+    <div class="brand">
+      <span class="sig">OT&#8209;SIM 09</span>
+      <span class="nm">The Scenario Runner</span>
+      <span class="sub">Assessment &middot; capstone</span>
+    </div>
+    <div class="head-spacer"></div>
+    <div class="fsize" role="group" aria-label="Text size">
+      <button id="fsDown" aria-label="Decrease text size">A&#8722;</button>
+      <button id="fsReset" aria-label="Reset text size to 100 per cent">100%</button>
+      <button id="fsUp" aria-label="Increase text size">A+</button>
+    </div>
+    <button id="themeBtn" class="btn-sm" aria-pressed="false">Dark</button>
+  </div>
+</header>
+
+<main id="main">
+
+  <div class="wrap hero">
+    <p class="legend">Clearwater Regional Water Reclamation &middot; Shift handover, incident review</p>
+    <h1>Being right is half of it. <span class="thin">The other half is whether you could have known.</span></h1>
+    <p class="lede">Nine incidents drawn from the eight benches, presented the way they arrive in a plant: a
+      paragraph from somebody on the previous shift and a list of things you could go and check. Every check
+      costs time you do not have, the cheap evidence is usually ambiguous, and the one piece that settles it
+      is usually a walk to the panel. Classify the fault, then find out whether your reasoning or your luck
+      got you there.</p>
+
+    <div class="standalone">
+      <p class="k">How to use this on its own</p>
+      <p class="t">This is the assessment for the series and it works best after the benches, but every case names the bench it came from and carries enough detail to stand alone. You are handed a note from the previous shift, a list of things you could go and check, and a time budget that will not stretch to all of them. It scores whether you reached the right answer and, separately and more importantly, whether you could have known.</p>
+      <span class="pos">Bench 9 of nine in the OT-SIM series. Each one stands alone; together they run sensor, controller, forcing, process delay, safety system, historian, log correlation, hardwired protection, and a closing assessment.</span>
+    </div>
+  </div>
+
+  <!-- ==================== SIGNATURE: THE INVESTIGATION CLOCK ================ -->
+  <div class="wrap">
+    <div class="rail-block">
+      <div class="rail-head">
+        <span class="legend">Investigation time</span>
+        <span class="pill q-good" id="budgetPill">60 min left</span>
+        <span class="spacer"></span>
+        <span class="legend" id="caseLbl">Case 1 of 9</span>
+      </div>
+      <div class="scrollx">
+      <svg id="spendSvg" class="rail-svg" viewBox="0 0 900 96" role="img"
+           aria-labelledby="spTitle spDesc" preserveAspectRatio="xMidYMid meet">
+        <title id="spTitle">Investigation time spent so far</title>
+        <desc id="spDesc">A horizontal budget bar spanning one hundred and twenty minutes. Each piece of
+          evidence pulled adds a segment, labelled with the minutes it cost, so the running total of the
+          investigation is visible against the time available. Any spend past the budget is drawn in the fault
+          colour.</desc>
+        <rect class="track" x="40" y="18" width="820" height="34" rx="3"/>
+        <g id="segs"></g>
+        <g id="spAxis"></g>
+        <text id="spCap" class="cap" x="40" y="86" font-size="11">Nothing pulled yet</text>
+      </svg>
+      </div>
+    </div>
+
+    <div class="budget" style="margin-top:.8rem">
+      <div class="bd"><div class="k">Time spent</div><div class="v" id="bSpent">0</div><div class="sub">of 60 minutes</div></div>
+      <div class="bd"><div class="k">Evidence pulled</div><div class="v" id="bPulled">0 / 6</div><div class="sub">on this case</div></div>
+      <div class="bd"><div class="k">Cases closed</div><div class="v" id="bClosed">0</div><div class="sub">of 9</div></div>
+      <div class="bd"><div class="k">Right and justified</div><div class="v" id="bScore">0</div><div class="sub">classification plus evidence</div></div>
+    </div>
+  </div>
+
+  <!-- =============================== THE CASE =============================== -->
+  <div class="wrap" style="margin-top:1rem">
+    <div class="brief">
+      <div class="k">Handover note</div>
+      <h4 id="caseTitle">&mdash;</h4>
+      <p id="caseBrief">&mdash;</p>
+      <div class="anchor" id="caseAnchor">&mdash;</div>
+    </div>
+  </div>
+
+  <div class="wrap" style="margin-top:1rem">
+    <p class="legend" style="margin-bottom:.4rem">Evidence available</p>
+    <div class="evgrid" id="evGrid"></div>
+  </div>
+
+  <!-- =============================== VERDICT ================================ -->
+  <div class="wrap" style="margin-top:1.2rem">
+    <div class="card">
+      <h3>Your call</h3>
+      <p class="note">Same three columns as every bench in the series. Commit before you read the debrief.</p>
+      <div class="classify">
+        <button class="exbtn" data-cat="mech">Mechanical</button>
+        <button class="exbtn" data-cat="conf">Configuration</button>
+        <button class="exbtn" data-cat="advr">Adversarial</button>
+      </div>
+      <div id="verdict" class="verdictcard hidden" role="status" aria-live="polite"></div>
+      <div class="exbar" style="margin-top:.8rem">
+        <button id="nextBtn" class="hidden">Next case</button>
+        <button id="restartBtn" class="btn-sm">Start over</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================================ TALLY ================================= -->
+  <div class="wrap" style="margin-top:1rem">
+    <div class="card">
+      <h3>Case record</h3>
+      <p class="note">A correct call made without the deciding evidence is recorded separately, because in a
+        report it reads exactly like the other kind and it is not the same thing.</p>
+      <div class="scrollx">
+      <table class="tally">
+        <thead>
+          <tr><th scope="col">Case</th><th scope="col">Called</th><th scope="col">Actual</th>
+              <th scope="col">Deciding evidence</th><th scope="col">Minutes</th><th scope="col">Result</th></tr>
+        </thead>
+        <tbody id="tallyBody"></tbody>
+      </table>
+      </div>
+      <p class="note" id="tallyNote" style="margin-top:.6rem">No cases closed yet.</p>
+    </div>
+  </div>
+
+  <!-- ============================ INVESTIGATION LOG ========================= -->
+  <section class="band" style="margin-top:1.4rem">
+    <div class="wrap">
+      <p class="legend kicker">Observability</p>
+      <h2>What you did, in the order you did it</h2>
+      <p class="intro">The investigation log is an artifact in its own right. In a regulated plant somebody
+        will read it, and the order in which you looked at things is part of the finding.</p>
+
+      <div class="exbar" style="margin-bottom:.7rem">
+        <button id="clearLog" class="btn-sm">Clear log</button>
+      </div>
+
+      <div class="logwrap">
+        <table class="log">
+          <caption class="legend" style="text-align:left;padding:.35rem .45rem">Investigation log</caption>
+          <thead>
+            <tr><th scope="col">Timestamp</th><th scope="col">Source</th><th scope="col">Tag</th><th scope="col">Event</th></tr>
+          </thead>
+          <tbody id="logBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================ TEACHING NOTES ============================ -->
+  <section class="band">
+    <div class="wrap">
+      <p class="legend kicker">For the instructor</p>
+      <h2>Running this as the assessment</h2>
+
+      <details class="acc">
+        <summary>How to use it</summary>
+        <div class="body">
+          <div class="prose">
+            <p>Run this on the last day, after the eight benches. Each case is anchored to one of them and the
+              anchor is printed on the handover note, so a student who is stuck knows which bench to go back
+              to. Nine cases at a few minutes each is a session; three cases is a warm-up.</p>
+            <p>The grading line that matters is not the classification. It is the row in the case record that
+              says <strong>right, not justified</strong>. A student who called it adversarial because the word
+              appeared in the brief, without pulling the evidence that separates an attack from a dead
+              battery, has produced a report that reads identically to a good one and is worth nothing. Ask
+              those students to say out loud what would have changed their mind. If nothing would have, they
+              were not investigating.</p>
+          </div>
+        </div>
+      </details>
+
+      <details class="acc">
+        <summary>The time budget is the point</summary>
+        <div class="body">
+          <div class="prose">
+            <p>Every case can be solved by pulling everything, and every case is then over budget. That is
+              deliberate and it is the closest thing here to the real constraint: an operations manager will
+              give you the control room screens for free and will want a reason before anybody walks out to a
+              panel with a meter. Students who spend the budget on cheap ambiguous evidence and then cannot
+              afford the field trip have learned the actual lesson.</p>
+            <p>Watch for the pattern where a student pulls every cheap card first out of caution. Point out
+              that four ambiguous readings do not add up to one decisive one, and that deciding what would
+              settle it <em>before</em> you go looking is the whole skill.</p>
+          </div>
+        </div>
+      </details>
+
+      <details class="acc">
+        <summary>Where this connects to the course</summary>
+        <div class="body">
+          <div class="prose">
+            <p>Lesson 11 covers OT incident response, and the hardest thing to convey in a classroom is that
+              the difficulty is rarely technical. It is that the obvious reading of the evidence is usually
+              coherent, usually wrong, and usually cheaper to obtain than the correct one. Every case here has
+              a decoy interpretation that the cheap evidence supports.</p>
+            <p>The three categories have been the spine of the series since the current loop bench, and by now
+              students should be able to say why they matter: the response to a mechanical fault is a work
+              order, the response to a configuration fault is a change process, and the response to an
+              adversarial one is an incident. Getting the column wrong sends the whole organisation down the
+              wrong path, and it does that quietly.</p>
+          </div>
+        </div>
+      </details>
+
+      <details class="acc">
+        <summary>Scope and safeguards</summary>
+        <div class="body">
+          <div class="prose">
+            <p>This page is a browser-only assessment with no network connection to any device. The incidents
+              are invented for teaching and the facility is synthesised. The adversarial cases describe
+              <strong>outcomes and evidence</strong> &mdash; a value found altered, a session found active
+              &mdash; never a method, and none of them should be read as a description of how anything is
+              done.</p>
+            <p>The evidence costs are staged to force a choice inside a single classroom exercise. Real
+              investigation economics vary enormously with staffing, distance, permits and whether the plant
+              is running, and in a regulated facility several of these checks would need paperwork before
+              anybody touched anything. Use the budget to teach prioritisation, not as an estimate.</p>
+          </div>
+        </div>
+      </details>
+    </div>
+  </section>
+</main>
+
+<footer class="site-foot">
+  <div class="wrap">
+    <p><strong>OT-SIM 09 &middot; The Scenario Runner</strong> &mdash; capstone assessment for the series.</p>
+    <p>Built for <span class="program">Teaching Operational Technologies</span> &middot; Brookdale Community College &middot; <span class="year">2026</span></p>
+    <p>Simulation only. No live equipment, no network traffic, defensive scope.</p>
+  </div>
+</footer>
+
+<script>
+/* ============================================================================
+ * TEXT SIZE CONTROL — shared across every file in the suite
+ * Scales the root font size. Deliberately not persisted: the suite stores
+ * nothing in the browser, which is what lets it run on an air-gapped machine
+ * with no student data to look after. The cost is that the setting resets
+ * when you open a different bench.
+ * ========================================================================= */
+(function () {
+  'use strict';
+  var STEPS = [0.9, 1, 1.15, 1.3, 1.5];
+  var DEFAULT = 1;
+  var i = DEFAULT;
+
+  function apply() {
+    document.documentElement.style.setProperty('--fs', String(STEPS[i]));
+    var r = document.getElementById('fsReset');
+    var d = document.getElementById('fsDown');
+    var u = document.getElementById('fsUp');
+    if (r) { r.textContent = Math.round(STEPS[i] * 100) + '%'; }
+    if (d) { d.disabled = (i === 0); }
+    if (u) { u.disabled = (i === STEPS.length - 1); }
+  }
+
+  function wire() {
+    var d = document.getElementById('fsDown');
+    var u = document.getElementById('fsUp');
+    var r = document.getElementById('fsReset');
+    if (!d || !u || !r) { return; }
+    d.addEventListener('click', function () { if (i > 0) { i--; apply(); } });
+    u.addEventListener('click', function () { if (i < STEPS.length - 1) { i++; apply(); } });
+    r.addEventListener('click', function () { i = DEFAULT; apply(); });
+    apply();
+  }
+
+  window.OTSIM_TEXTSIZE = {
+    steps: STEPS,
+    level: function () { return i; },
+    set: function (n) { i = Math.max(0, Math.min(STEPS.length - 1, n)); apply(); }
+  };
+
+  if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', wire); }
+  else { wire(); }
+}());
+
+/* ============================================================================
+ * OT-SIM CORE v1.0
+ * Shared engine for the OT simulator series. Lift this block verbatim into
+ * every module; only the MODEL section below it changes.
+ *
+ *   Engine     fixed 10 ms timestep, decoupled from frame rate
+ *   TagTable   ISA-5.1 style tags with units, range, quality
+ *   Faults     one registry, three categories: mech | conf | advr
+ *   Clock      per-source skew so log correlation can be broken on purpose
+ *   Log        append-only event record, each entry stamped by its source
+ * ========================================================================= */
+var OTSim = (function () {
+  'use strict';
+
+  var DT = 0.01; /* seconds per fixed tick */
+
+  /* -------------------------------- Util -------------------------------- */
+  var Util = {
+    clamp: function (v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); },
+    lerp: function (a, b, t) { return a + (b - a) * t; },
+    invLerp: function (a, b, v) { return (b - a) === 0 ? 0 : (v - a) / (b - a); },
+    fix: function (v, n) {
+      if (!isFinite(v)) { return '\u2014'; }
+      return v.toFixed(n === undefined ? 2 : n);
+    },
+    /* first-order lag; tau in seconds */
+    lag: function (prev, target, tau, dt) {
+      if (tau <= 0) { return target; }
+      var a = dt / (tau + dt);
+      return prev + (target - prev) * a;
+    }
+  };
+
+  /* -------------------------------- Clock ------------------------------- */
+  function Clock() {
+    this.t = 0;                 /* simulated seconds since start */
+    this.skew = { SIM: 0, XMTR: 0, PLC: 0, HMI: 0 };
+    this.epoch = Date.UTC(2026, 8, 15, 2, 14, 0) / 1000; /* fixed wall epoch */
+  }
+  Clock.prototype.step = function (dt) { this.t += dt; };
+  Clock.prototype.stampFor = function (src) {
+    var s = this.epoch + this.t + (this.skew[src] || 0);
+    var d = new Date(s * 1000);
+    function p(n) { return (n < 10 ? '0' : '') + n; }
+    return p(d.getUTCHours()) + ':' + p(d.getUTCMinutes()) + ':' + p(d.getUTCSeconds());
+  };
+  Clock.prototype.setSkew = function (map) {
+    for (var k in map) { if (Object.prototype.hasOwnProperty.call(map, k)) { this.skew[k] = map[k]; } }
+  };
+
+  /* ------------------------------ TagTable ------------------------------ */
+  /* Quality follows the OPC convention students will meet again: GOOD,
+     UNCERTAIN, BAD. Quality is a property of the tag, not of the display. */
+  function TagTable() { this.tags = {}; }
+  TagTable.prototype.define = function (name, meta) {
+    this.tags[name] = {
+      name: name,
+      desc: meta.desc || '',
+      units: meta.units || '',
+      lo: meta.lo === undefined ? 0 : meta.lo,
+      hi: meta.hi === undefined ? 100 : meta.hi,
+      value: meta.value === undefined ? 0 : meta.value,
+      quality: 'GOOD'
+    };
+    return this.tags[name];
+  };
+  TagTable.prototype.set = function (name, value, quality) {
+    var t = this.tags[name];
+    if (!t) { return null; }
+    t.value = value;
+    if (quality) { t.quality = quality; }
+    return t;
+  };
+  TagTable.prototype.get = function (name) { return this.tags[name]; };
+
+  /* ------------------------------- Faults ------------------------------- */
+  /* Every module registers its faults here with the same three categories.
+     Category is what the assessment layer grades against, and it is the
+     single most transferable idea in the whole simulator series. */
+  var CATEGORY = { mech: 'Mechanical', conf: 'Configuration', advr: 'Adversarial' };
+
+  function Faults(log) {
+    this.defs = {};
+    this.active = {};
+    this.log = log;
+  }
+  Faults.prototype.define = function (id, def) {
+    def.id = id;
+    this.defs[id] = def;
+    return def;
+  };
+  Faults.prototype.isActive = function (id) { return !!this.active[id]; };
+  Faults.prototype.set = function (id, on) {
+    var d = this.defs[id];
+    if (!d) { return; }
+    if (on && !this.active[id]) {
+      this.active[id] = { since: 0 };
+      if (this.log) { this.log.add('SIM', d.tag || '\u2014', 'Fault injected: ' + d.label); }
+      if (d.onSet) { d.onSet(); }
+    } else if (!on && this.active[id]) {
+      delete this.active[id];
+      if (this.log) { this.log.add('SIM', d.tag || '\u2014', 'Fault cleared: ' + d.label); }
+      if (d.onClear) { d.onClear(); }
+    }
+  };
+  Faults.prototype.clearAll = function () {
+    var ids = Object.keys(this.active);
+    for (var i = 0; i < ids.length; i++) { this.set(ids[i], false); }
+  };
+  Faults.prototype.activeIds = function () { return Object.keys(this.active); };
+  Faults.prototype.tick = function (dt) {
+    for (var id in this.active) {
+      if (Object.prototype.hasOwnProperty.call(this.active, id)) { this.active[id].since += dt; }
+    }
+  };
+  Faults.prototype.age = function (id) { return this.active[id] ? this.active[id].since : 0; };
+
+  /* --------------------------------- Log -------------------------------- */
+  function Log(clock, limit) {
+    this.clock = clock;
+    this.limit = limit || 200;
+    this.rows = [];
+    this.listeners = [];
+  }
+  Log.prototype.add = function (src, tag, msg) {
+    this.rows.unshift({ ts: this.clock.stampFor(src), src: src, tag: tag, msg: msg });
+    if (this.rows.length > this.limit) { this.rows.pop(); }
+    for (var i = 0; i < this.listeners.length; i++) { this.listeners[i](this.rows); }
+  };
+  Log.prototype.clear = function () {
+    this.rows = [];
+    for (var i = 0; i < this.listeners.length; i++) { this.listeners[i](this.rows); }
+  };
+  Log.prototype.onChange = function (fn) { this.listeners.push(fn); };
+
+  /* -------------------------------- Engine ------------------------------ */
+  /* Fixed timestep with an accumulator. A slow laptop drops frames; it must
+     not change the physics. This is the same reason a PLC has a scan budget,
+     and it is worth saying so out loud when a student asks. */
+  function Engine(clock) {
+    this.clock = clock;
+    this.acc = 0;
+    this.last = 0;
+    this.running = false;
+    this.stepFns = [];
+    this.drawFns = [];
+    this.raf = null;
+  }
+  Engine.prototype.onStep = function (fn) { this.stepFns.push(fn); };
+  Engine.prototype.onDraw = function (fn) { this.drawFns.push(fn); };
+  Engine.prototype.tickOnce = function (dt) {
+    this.clock.step(dt);
+    for (var i = 0; i < this.stepFns.length; i++) { this.stepFns[i](dt); }
+  };
+  Engine.prototype.frame = function (now) {
+    if (!this.running) { return; }
+    if (!this.last) { this.last = now; }
+    var elapsed = (now - this.last) / 1000;
+    this.last = now;
+    if (elapsed > 0.25) { elapsed = 0.25; } /* never spiral after a tab switch */
+    this.acc += elapsed;
+    var guard = 0;
+    while (this.acc >= DT && guard < 200) { this.tickOnce(DT); this.acc -= DT; guard++; }
+    for (var i = 0; i < this.drawFns.length; i++) { this.drawFns[i](); }
+    var self = this;
+    this.raf = window.requestAnimationFrame(function (t) { self.frame(t); });
+  };
+  Engine.prototype.start = function () {
+    if (this.running) { return; }
+    this.running = true;
+    this.last = 0;
+    var self = this;
+    if (typeof window !== 'undefined' && window.requestAnimationFrame) {
+      this.raf = window.requestAnimationFrame(function (t) { self.frame(t); });
+    }
+  };
+  Engine.prototype.stop = function () {
+    this.running = false;
+    if (this.raf && window.cancelAnimationFrame) { window.cancelAnimationFrame(this.raf); }
+  };
+
+  return {
+    DT: DT, Util: Util, CATEGORY: CATEGORY,
+    Clock: Clock, TagTable: TagTable, Faults: Faults, Log: Log, Engine: Engine
+  };
+}());
+/* ========================== END OT-SIM CORE v1.0 ========================== */
+
+/* ============================================================================
+ * MODULE 09 MODEL — the scenario runner
+ * Nine incidents, an evidence board and a time budget. The score distinguishes
+ * a correct call backed by the deciding evidence from a correct guess.
+ * ========================================================================= */
+(function () {
+  'use strict';
+
+  var U = OTSim.Util;
+  var clock = new OTSim.Clock();
+  var log = new OTSim.Log(clock, 120);
+  var tags = new OTSim.TagTable();
+  var engine = new OTSim.Engine(clock);
+  var NS = 'http://www.w3.org/2000/svg';
+
+  /* The budget has to actually bite: the deciding evidence must fit inside it
+     and pulling everything must not. Costs below are balanced against this. */
+  var BUDGET = 60;    /* minutes */
+
+  /* ------------------------------- scenarios ----------------------------- */
+  /* Each case has a decoy reading that the cheap evidence supports, and one or
+     two cards that actually settle it. `disc` marks the deciding evidence. */
+  var CASES = [
+    {
+      id: 'c1', cat: 'mech', anchor: 'OT-SIM 01 \u00b7 the current loop bench',
+      title: 'The clearwell that stopped filling',
+      brief: 'LIT-101 has read 12.00 ft since about two this morning. The intake pump has been running the ' +
+             'whole time and the clearwell should be well above that by now. Nobody has been in the plant. ' +
+             'The night operator wants to know whether we have been attacked.',
+      truth: 'A plugged sensing line. The isolation valve on the impulse line was found closed after ' +
+             'somebody worked on the transmitter last week.',
+      decoy: 'A frozen value injected at the controller looks identical on every screen, which is why the ' +
+             'night operator reached for it. The screens cannot tell you the difference; the terminals can.',
+      why: 'The loop is alive and carrying a current that matches the reading, and the transmitter\u2019s own ' +
+           'local display agrees with it. That means the wrong number is being produced upstream of the ' +
+           'transmitter, at the process connection, and no write to the controller could do that.',
+      ev: [
+        { id: 'e1', nm: 'Operator trend, last 12 hours', cost: 5, disc: false,
+          txt: 'A perfectly flat line at 12.00 ft. No noise at all, where the tag normally moves a few ' +
+               'hundredths every sample.' },
+        { id: 'e2', nm: 'Historian quality flag for LIT-101', cost: 5, disc: false,
+          txt: 'GOOD for the entire period. No BAD or UNCERTAIN samples.' },
+        { id: 'e3', nm: 'Controller write log, last 30 days', cost: 20, disc: false,
+          txt: 'No writes to AI-101 scaling, no forces installed, keyswitch has been in RUN since the ' +
+               'last outage.' },
+        { id: 'e4', nm: 'Loop current at the input card terminals', cost: 30, disc: true,
+          txt: '13.60 mA, steady, well inside the signal band. The loop is healthy and the current ' +
+               'corresponds exactly to 12.00 ft on the configured range.' },
+        { id: 'e5', nm: 'Transmitter local display, at the vessel', cost: 10, disc: true,
+          txt: 'Reads 12.00 ft on its own indicator, which is upstream of the wiring and of everything else.' },
+        { id: 'e6', nm: 'Remote access records for the week', cost: 25, disc: false,
+          txt: 'Two vendor sessions, both during business hours, both accounted for in the work order system.' }
+      ]
+    },
+    {
+      id: 'c2', cat: 'conf', anchor: 'OT-SIM 02 \u00b7 the scan cycle bench',
+      title: 'The pushbutton that works about half the time',
+      brief: 'Operators say P-101 sometimes does not start on the first press of the panel button. Press it ' +
+             'again and it goes. It has been like this for two or three weeks and nobody has raised a ticket ' +
+             'because pressing twice works.',
+      truth: 'A monitoring agent deployed three weeks ago is polling the controller hard enough to stretch ' +
+             'the scan past its deadline, and a quick press now falls between two input reads.',
+      decoy: 'A failing pushbutton is the obvious reading and it is what the maintenance planner assumed. ' +
+             'The contact tests fine, and the timing of the onset is the tell.',
+      why: 'The scan is running at 13 ms against a 10 ms deadline, and the overrun started the week the ' +
+           'monitoring agent was deployed. A press shorter than one scan can begin and end entirely inside ' +
+           'a phase where the controller is not sampling the field.',
+      ev: [
+        { id: 'e1', nm: 'Pushbutton contact test at the panel', cost: 30, disc: false,
+          txt: 'Contact makes cleanly every time on a continuity tester. No bounce, no intermittent.' },
+        { id: 'e2', nm: 'Controller scan time statistics', cost: 10, disc: true,
+          txt: 'Average scan 13.1 ms against a configured deadline of 10 ms. Overruns began on the 14th ' +
+               'and have been continuous since.' },
+        { id: 'e3', nm: 'Change record for the control segment', cost: 15, disc: true,
+          txt: 'A monitoring agent was deployed on the 14th, polling four controllers at approximately ' +
+               '1,400 requests per second. Approved as a read-only change.' },
+        { id: 'e4', nm: 'Controller program comparison against the archive', cost: 20, disc: false,
+          txt: 'Running logic is identical to the archived project. No rung has changed since commissioning.' },
+        { id: 'e5', nm: 'Alarm and event history', cost: 5, disc: false,
+          txt: 'Nothing. No faults, no watchdog alarms, no diagnostics. The controller considers itself well.' },
+        { id: 'e6', nm: 'Operator interviews', cost: 10, disc: false,
+          txt: 'Two operators describe a quick jab at the button. A third, who holds it down, has never seen ' +
+               'the problem.' }
+      ]
+    },
+    {
+      id: 'c3', cat: 'conf', anchor: 'OT-SIM 03 \u00b7 forcing and the key switch',
+      title: 'The clearwell that overflowed with the float tripped',
+      brief: 'Clearwell went over the weir on Sunday. The high level float was tripped and reading correctly ' +
+             'at the time. The pump kept running. The logic has not been touched in four years and reads ' +
+             'perfectly correctly on the screen.',
+      truth: 'A force on the high level input, installed during troubleshooting in July by a named ' +
+             'technician working at the panel, and never removed.',
+      decoy: 'A force installed over the network would produce an identical plant and an identical screen. ' +
+             'Everything separating the two is in the metadata attached to the force.',
+      why: 'The force record names a person, a date four months old, and a local panel as its source. An ' +
+           'engineering session installing it would be stamped with a workstation, a recent time and a ' +
+           'network origin, and the keyswitch would have had to be out of RUN for it.',
+      ev: [
+        { id: 'e1', nm: 'Rung 1 of the pump logic', cost: 5, disc: false,
+          txt: 'Start, seal-in, stop and the high level interlock, exactly as commissioned. The rung is ' +
+               'correct and would have stopped the pump.' },
+        { id: 'e2', nm: 'Controller force table', cost: 10, disc: false,
+          txt: 'One force active: %I0.2, the high level input, held at 0.' },
+        { id: 'e3', nm: 'Force installation metadata', cost: 10, disc: true,
+          txt: 'Installed 14 July at 02:41 by M. Reyes, source recorded as the local panel.' },
+        { id: 'e4', nm: 'Keyswitch position history', cost: 15, disc: true,
+          txt: 'Found in RUN. The controller records the last change as 14 July, from REMOTE back to RUN, ' +
+               'four hours after the force was installed.' },
+        { id: 'e5', nm: 'Remote access records, last 90 days', cost: 20, disc: false,
+          txt: 'Several vendor sessions, none on 14 July, none in the last three weeks.' },
+        { id: 'e6', nm: 'Level transmitter and float check in the field', cost: 45, disc: false,
+          txt: 'Both healthy. The float was tripped at the time and the transmitter agreed with it.' }
+      ]
+    },
+    {
+      id: 'c4', cat: 'advr', anchor: 'OT-SIM 03 \u00b7 forcing and the key switch',
+      title: 'The same overflow, a different Sunday',
+      brief: 'Clearwell went over the weir again, six weeks after the last one. High level float tripped and ' +
+             'correct. Pump kept running. Same logic, same rung, and the maintenance planner has already ' +
+             'written it up as a repeat of the July finding.',
+      truth: 'A force on the same input, installed from an engineering workstation session over the network ' +
+             'three hours before the overflow.',
+      decoy: 'It looks exactly like the previous incident, which is what makes it dangerous. The planner is ' +
+             'about to close it as a repeat of a known housekeeping problem.',
+      why: 'The force is stamped with a workstation session, a time three hours before the event and a ' +
+           'network origin, and the keyswitch was in REMOTE when it was installed. None of that matches a ' +
+           'technician at the panel.',
+      ev: [
+        { id: 'e1', nm: 'Rung 1 of the pump logic', cost: 5, disc: false,
+          txt: 'Unchanged and correct, as it was in July.' },
+        { id: 'e2', nm: 'Controller force table', cost: 10, disc: false,
+          txt: 'One force active: %I0.2, the high level input, held at 0. Identical to the July finding.' },
+        { id: 'e3', nm: 'Force installation metadata', cost: 10, disc: true,
+          txt: 'Installed 03:14 the same morning, source recorded as a network session from ENG-WS-04, ' +
+               'account svc_eng.' },
+        { id: 'e4', nm: 'Keyswitch position history', cost: 15, disc: true,
+          txt: 'Keyswitch was in REMOTE from 01:50 until 06:30. Nobody was on site during that period.' },
+        { id: 'e5', nm: 'July incident report', cost: 10, disc: false,
+          txt: 'Force installed at the panel by a named technician during troubleshooting. Closed as a ' +
+               'housekeeping failure with a procedure change.' },
+        { id: 'e6', nm: 'Site access and timesheet records', cost: 25, disc: false,
+          txt: 'No badge entries between 22:00 and 07:00. No overtime logged.' }
+      ]
+    },
+    {
+      id: 'c5', cat: 'advr', anchor: 'OT-SIM 04 \u00b7 transport delay',
+      title: 'Forty minutes under the floor',
+      brief: 'Free chlorine leaving the plant was below the regulatory minimum for about forty minutes ' +
+             'overnight. The dosing pump was running the whole time and the controller was in automatic. ' +
+             'Compliance want a cause by end of day and the shift supervisor thinks the pump is failing.',
+      truth: 'The residual setpoint was walked down in small steps over about forty minutes, each step too ' +
+             'small to trip a rate-of-change alarm.',
+      decoy: 'A gas-locked dosing pump produces the same low residual and is the shift supervisor\u2019s ' +
+             'first instinct. The pump\u2019s own behaviour rules it out.',
+      why: 'The pump stroke tracked the setpoint faithfully the whole time, which means the pump was doing ' +
+           'what it was told. The setpoint itself came down in two hundredths of a milligram per litre per ' +
+           'minute, which is below every alarm threshold on the loop and is not a shape any process ' +
+           'disturbance produces.',
+      ev: [
+        { id: 'e1', nm: 'Residual trend for the shift', cost: 5, disc: false,
+          txt: 'A long smooth decline into the violation and a recovery afterwards. No steps, no noise, ' +
+               'nothing that looks like an event.' },
+        { id: 'e2', nm: 'Dosing pump stroke trend', cost: 5, disc: true,
+          txt: 'Stroke tracked the setpoint within a per cent throughout. The pump delivered exactly what ' +
+               'the controller asked for.' },
+        { id: 'e3', nm: 'Setpoint trend at full resolution', cost: 10, disc: true,
+          txt: 'The setpoint came down in steps of 0.02 mg/L roughly once a minute, from 1.00 to 0.22, ' +
+               'then went back up in one move.' },
+        { id: 'e4', nm: 'Dosing pump inspection and prime check', cost: 45, disc: false,
+          txt: 'Pump is healthy, check valves clean, no vapour lock, delivering rated flow on test.' },
+        { id: 'e5', nm: 'Alarm history for the loop', cost: 5, disc: false,
+          txt: 'No alarms of any kind during the window. The low residual alarm limit was never reached ' +
+               'until the last few minutes.' },
+        { id: 'e6', nm: 'Remote session records for the night', cost: 20, disc: false,
+          txt: 'One session open from 01:40 to 03:20 on an engineering workstation, account svc_eng.' }
+      ]
+    },
+    {
+      id: 'c6', cat: 'mech', anchor: 'OT-SIM 05 \u00b7 the safety system',
+      title: 'The tank that filled past the trip',
+      brief: 'TK-401 overflowed into the bund during a tanker delivery. The safety function logged a trip at ' +
+             'the right level and the right time. Nobody overrode anything. The operations manager wants to ' +
+             'know why we bothered installing a safety system.',
+      truth: 'The shutdown valve did not move. It has not been stroked in three years and the last proof ' +
+             'test was a paper exercise.',
+      decoy: 'A maintenance override left engaged is the usual reason a safety function does not act, and ' +
+             'it is the first thing everyone checks. The override record clears it immediately.',
+      why: 'The logic solver did its job and commanded the trip. The valve position feedback never left one ' +
+           'hundred per cent open, which means the demand reached the final element and the final element ' +
+           'did nothing. That is a dangerous failure that had been present, undetected, for an unknown ' +
+           'length of time.',
+      ev: [
+        { id: 'e1', nm: 'Safety function event log', cost: 5, disc: false,
+          txt: 'Trip recorded at 95.0% on a two out of three vote, at the correct time, output commanded ' +
+               'to the safe state.' },
+        { id: 'e2', nm: 'Maintenance override register', cost: 5, disc: false,
+          txt: 'No override engaged at the time and none recorded in the last eight months.' },
+        { id: 'e3', nm: 'XV-401 position feedback trend', cost: 10, disc: true,
+          txt: 'Held at 100% open through the trip and for the rest of the delivery. The valve never moved.' },
+        { id: 'e4', nm: 'Valve maintenance history', cost: 15, disc: true,
+          txt: 'Last physical stroke recorded three years ago at commissioning. The last two annual proof ' +
+               'tests were signed off as documentation reviews.' },
+        { id: 'e5', nm: 'Level transmitter cross-check', cost: 20, disc: false,
+          txt: 'All three transmitters agreed within a per cent throughout. The vote was correct.' },
+        { id: 'e6', nm: 'Controller and network activity for the period', cost: 20, disc: false,
+          txt: 'Routine. No writes to the safety system, which is on a separate network with no route from ' +
+               'the control segment.' }
+      ]
+    },
+    {
+      id: 'c7', cat: 'conf', anchor: 'OT-SIM 06 \u00b7 the historian',
+      title: 'The excursion nobody can find',
+      brief: 'An operator is confident there was a residual dip about nine days ago, on the same shift and ' +
+             'about the same size as the one we investigated last week. The trend for that day shows ' +
+             'nothing at all. He is now convinced somebody deleted it.',
+      truth: 'The historian keeps full resolution for seven days and averages everything older into ten ' +
+             'minute buckets. A two minute dip of 0.14 mg/L does not survive that, and the deadband would ' +
+             'not have stored much of it anyway.',
+      decoy: 'Deleted history is a serious allegation and it is where the operator has gone. The collector ' +
+             'records and the shape of what is missing rule it out.',
+      why: 'Nothing is missing. The whole region older than seven days is averaged, uniformly, exactly as ' +
+           'configured, and the collector reported one hundred per cent uptime. A deletion would leave a ' +
+           'hole or a discontinuity in one place, not a consistent loss of resolution everywhere.',
+      ev: [
+        { id: 'e1', nm: 'Trend for the day in question', cost: 5, disc: false,
+          txt: 'Flat. No dip, no gap, no missing samples. The line is continuous and boring.' },
+        { id: 'e2', nm: 'Historian collection settings for AIT-301', cost: 10, disc: true,
+          txt: 'Deadband 0.05 mg/L, full resolution retained for 7 days, older data averaged into 10 minute ' +
+               'buckets. Unchanged since 2011.' },
+        { id: 'e3', nm: 'Collector uptime and gap report', cost: 15, disc: true,
+          txt: 'One hundred per cent availability for the period. No gaps, no restarts, no backfill jobs.' },
+        { id: 'e4', nm: 'Comparison with the recent excursion', cost: 10, disc: false,
+          txt: 'The recent one is four days old, inside the full resolution window, and is clearly visible ' +
+               'with the same settings.' },
+        { id: 'e5', nm: 'Historian audit and administrator access log', cost: 30, disc: false,
+          txt: 'No administrative sessions, no delete operations, no archive edits in ninety days.' },
+        { id: 'e6', nm: 'Operator statement and shift log', cost: 5, disc: false,
+          txt: 'He recorded a brief low residual reading in the paper shift log that night, with a time ' +
+               'that matches.' }
+      ]
+    },
+    {
+      id: 'c8', cat: 'conf', anchor: 'OT-SIM 07 \u00b7 syslog and NTP',
+      title: 'The alarm that happened before the write',
+      brief: 'The merged log for last week\u2019s setpoint incident says the low residual alarm fired at ' +
+             '02:20 and the controller received the setpoint write at 02:22. The draft report concludes an ' +
+             'operator responded to an alarm by adjusting the setpoint. Somebody has flagged that the ' +
+             'residual could not physically have fallen before the setpoint did.',
+      truth: 'The controller has a free-running real time clock that has drifted about six minutes late. ' +
+             'Every one of its timestamps is offset by the same amount.',
+      decoy: 'A clock set back deliberately before an action is real anti-forensics and it produces a ' +
+             'similar inversion. The uniformity of the offset is what separates them.',
+      why: 'The offset is identical across every controller event in the record, going back weeks, not just ' +
+           'the ones around the write. A clock moved to hide an action shifts events after the change and ' +
+           'leaves earlier ones alone, which would show as a step in the offset.',
+      ev: [
+        { id: 'e1', nm: 'The merged log as presented', cost: 5, disc: false,
+          txt: 'Nine entries from six devices. The alarm precedes the write by about two minutes and the ' +
+               'sequence reads plausibly.' },
+        { id: 'e2', nm: 'Time source configuration for each device', cost: 10, disc: false,
+          txt: 'Firewall and historian on NTP. Controller has no NTP configured and runs on its internal ' +
+               'clock. Operator station was set by hand in 2023.' },
+        { id: 'e3', nm: 'Offset measured against the historian, this event', cost: 15, disc: false,
+          txt: 'The same setpoint write appears in both records, six minutes and twelve seconds apart.' },
+        { id: 'e4', nm: 'Offset measured across controller events, last 8 weeks', cost: 20, disc: true,
+          txt: 'The offset is between six minutes and six minutes twenty seconds on every sampled event ' +
+               'across the whole period, drifting slowly and continuously. There is no step.' },
+        { id: 'e5', nm: 'Controller diagnostics and battery status', cost: 15, disc: true,
+          txt: 'Real time clock battery reporting low. Clock has not been set since the last firmware ' +
+               'update two years ago.' },
+        { id: 'e6', nm: 'Remote session records for the window', cost: 20, disc: false,
+          txt: 'One session open across the incident, which is what prompted the original concern.' }
+      ]
+    },
+    {
+      id: 'c9', cat: 'mech', anchor: 'OT-SIM 08 \u00b7 the motor starter',
+      title: 'The motor that would not stop',
+      brief: 'A fitter went to change a coupling on P-101, pressed STOP at the panel, watched the screen go ' +
+             'to STOPPED, and started removing the guard. The motor was still turning. He is unhurt and ' +
+             'extremely unhappy. Everything on the control system says the motor is off.',
+      truth: 'The contactor main contacts are welded closed. The coil de-energised correctly and the motor ' +
+             'kept running on welded metal.',
+      decoy: 'A feedback bit reported as stopped from a compromised controller produces the same screen, and ' +
+             'given the last two incidents that is where people went. A voltmeter at the coil settles it in ' +
+             'a minute.',
+      why: 'The coil measured zero volts, which means the control circuit did exactly what it was asked and ' +
+           'the controller is not commanding anything. Current in the motor leads with a dead coil can only ' +
+           'be welded contacts. Nothing on the network can produce that.',
+      ev: [
+        { id: 'e1', nm: 'Operator screen and controller I/O', cost: 5, disc: false,
+          txt: 'Run command 0, run feedback 0, screen reads STOPPED. Everything digital agrees.' },
+        { id: 'e2', nm: 'Coil voltage measured at the starter', cost: 30, disc: true,
+          txt: 'Zero volts across the contactor coil. The control circuit is open and the coil is ' +
+               'de-energised.' },
+        { id: 'e3', nm: 'Motor current measured with a clamp meter', cost: 10, disc: true,
+          txt: '47 A on each phase with the coil dead. The motor is drawing full load current.' },
+        { id: 'e4', nm: 'Contactor inspection after isolation', cost: 45, disc: false,
+          txt: 'Two of the three main contacts welded closed. Contact surfaces heavily eroded, consistent ' +
+               'with years of across the line starting.' },
+        { id: 'e5', nm: 'Controller program and force table', cost: 10, disc: false,
+          txt: 'Logic unchanged, no forces, keyswitch in RUN. Nothing has been written to this controller ' +
+               'in six weeks.' },
+        { id: 'e6', nm: 'Starter maintenance history', cost: 15, disc: false,
+          txt: 'No recorded contact inspection since installation. The starter is original to the 2003 ' +
+               'pump station.' }
+      ]
+    }
+  ];
+
+  var CAT_NAME = { mech: 'Mechanical', conf: 'Configuration', advr: 'Adversarial' };
+
+  var S = {
+    idx: 0, revealed: {}, spent: 0, answered: false,
+    results: [], order: [],
+    narrow: false
+  };
+  function cur() { return CASES[S.order[S.idx]]; }
+
+  /* -------------------------------- drawing ------------------------------ */
+  var el = {};
+  function $(id) { if (!el[id]) { el[id] = document.getElementById(id); } return el[id]; }
+  function mk(tag, attrs, cls) {
+    var n = document.createElementNS(NS, tag);
+    for (var k in attrs) { if (Object.prototype.hasOwnProperty.call(attrs, k)) { n.setAttribute(k, attrs[k]); } }
+    if (cls) { n.setAttribute('class', cls); }
+    return n;
+  }
+
+  var BX0 = 40, BX1 = 860;
+  /* The bar rescales once the spend goes past the budget, otherwise the
+     overrun clamps to zero width and the thing you most need to see is the
+     one thing that cannot be drawn. */
+  function axisMax() { return Math.max(BUDGET, S.spent * 1.06); }
+  function bx(m) { return BX0 + U.clamp(m / axisMax(), 0, 1) * (BX1 - BX0); }
+
+  function drawSpend() {
+    var g = $('segs'), ax = $('spAxis');
+    while (g.firstChild) { g.removeChild(g.firstChild); }
+    while (ax.firstChild) { ax.removeChild(ax.firstChild); }
+
+    var c = cur(), acc = 0, n = 0;
+    for (var k = 0; k < c.ev.length; k++) {
+      var e = c.ev[k];
+      if (!S.revealed[e.id]) { continue; }
+      var a = acc, b = acc + e.cost;
+      acc = b; n++;
+      /* a segment that straddles the budget is split so the overrun is visible */
+      if (a < BUDGET && b > BUDGET) {
+        g.appendChild(mk('rect', { x: bx(a), y: 18, width: Math.max(2, bx(BUDGET) - bx(a)), height: 34,
+          'stroke-width': 1 }, 'seg ' + (n % 2 ? 'm' : 'f')));
+        g.appendChild(mk('rect', { x: bx(BUDGET), y: 18, width: Math.max(2, bx(b) - bx(BUDGET)), height: 34,
+          'stroke-width': 1 }, 'over'));
+      } else {
+        var over = a >= BUDGET;
+        g.appendChild(mk('rect', { x: bx(a), y: 18, width: Math.max(2, bx(b) - bx(a)), height: 34,
+          'stroke-width': 1 }, over ? 'over' : ('seg ' + (n % 2 ? 'm' : 'f'))));
+      }
+      if (bx(b) - bx(a) > 30) {
+        var t = mk('text', { x: (bx(a) + bx(b)) / 2, y: 40, 'text-anchor': 'middle', 'font-size': 11 }, 'seg-txt');
+        t.textContent = e.cost; g.appendChild(t);
+      }
+    }
+    var tickStep = 15;
+    for (var m = 0; m <= axisMax(); m += tickStep) {
+      var x = bx(m);
+      ax.appendChild(mk('line', { x1: x, y1: 52, x2: x, y2: 58 }, 'tick'));
+      var tt = mk('text', { x: x, y: 71, 'text-anchor': 'middle', 'font-size': 11 }, 'tick-txt');
+      tt.textContent = m === 0 ? '0' : (m + ' min'); ax.appendChild(tt);
+    }
+    /* the budget line itself */
+    if (S.spent > BUDGET) {
+      ax.appendChild(mk('line', { x1: bx(BUDGET), y1: 12, x2: bx(BUDGET), y2: 58,
+        'stroke-width': 2, 'stroke-dasharray': '5 4' }, 'tick'));
+      var bl = mk('text', { x: bx(BUDGET), y: 9, 'text-anchor': 'middle', 'font-size': 10 }, 'tick-txt');
+      bl.textContent = 'BUDGET'; ax.appendChild(bl);
+    }
+    $('spCap').textContent = n === 0
+      ? 'Nothing pulled yet. Every piece of evidence costs time you will not get back.'
+      : (n + ' pulled, ' + acc + ' minutes spent, ' + Math.max(0, BUDGET - acc) + ' left.');
+  }
+
+  /* ------------------------------ evidence board ------------------------- */
+  function buildBoard() {
+    var host = $('evGrid');
+    while (host.firstChild) { host.removeChild(host.firstChild); }
+    var c = cur();
+    for (var k = 0; k < c.ev.length; k++) {
+      (function (e) {
+        var card = document.createElement('div'); card.className = 'evcard';
+        var top = document.createElement('div'); top.className = 'top';
+        var nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = e.nm;
+        var cost = document.createElement('span');
+        cost.className = 'cost' + (e.cost >= 30 ? ' hi' : '');
+        cost.textContent = e.cost + ' min';
+        top.appendChild(nm); top.appendChild(cost);
+        var body = document.createElement('div'); body.className = 'body';
+        var btn = document.createElement('button'); btn.className = 'btn-sm';
+        btn.textContent = 'Pull this \u2014 ' + e.cost + ' min';
+        btn.setAttribute('aria-label', 'Pull evidence: ' + e.nm + ', costs ' + e.cost + ' minutes');
+        btn.addEventListener('click', function () { reveal(e.id); });
+        card.appendChild(top); card.appendChild(body); card.appendChild(btn);
+        host.appendChild(card);
+        e._node = { card: card, body: body, btn: btn };
+      }(c.ev[k]));
+    }
+  }
+
+  function updateBoard() {
+    var c = cur();
+    for (var k = 0; k < c.ev.length; k++) {
+      var e = c.ev[k], n = e._node;
+      if (!n) { continue; }
+      var open = !!S.revealed[e.id];
+      var showDisc = open && S.answered && e.disc;
+      var cls = 'evcard' + (showDisc ? ' disc' : (open ? ' open' : ''));
+      if (n.card.className !== cls) { n.card.className = cls; }
+      if (open) {
+        if (n.body.textContent !== e.txt) { n.body.textContent = e.txt; }
+        if (!n.btn.classList.contains('hidden')) { n.btn.className = 'btn-sm hidden'; }
+        if (showDisc && !n.disc) {
+          var d = document.createElement('div'); d.className = 'tagd';
+          d.textContent = 'This is what decided it';
+          n.card.appendChild(d); n.disc = d;
+        }
+      } else {
+        if (n.body.textContent !== '') { n.body.textContent = ''; }
+        n.btn.disabled = S.answered;
+      }
+    }
+  }
+
+  function reveal(evId) {
+    if (S.answered || S.revealed[evId]) { return; }
+    var c = cur(), e = null;
+    for (var k = 0; k < c.ev.length; k++) { if (c.ev[k].id === evId) { e = c.ev[k]; } }
+    if (!e) { return; }
+    S.revealed[evId] = true;
+    S.spent += e.cost;
+    log.add('SIM', c.id.toUpperCase(), 'Pulled: ' + e.nm + ' (' + e.cost + ' min, running total ' +
+      S.spent + ')');
+  }
+
+  function discriminatorsFound() {
+    var c = cur(), got = 0, tot = 0;
+    for (var k = 0; k < c.ev.length; k++) {
+      if (!c.ev[k].disc) { continue; }
+      tot++;
+      if (S.revealed[c.ev[k].id]) { got++; }
+    }
+    return [got, tot];
+  }
+
+  /* -------------------------------- verdict ------------------------------ */
+  function answer(guess) {
+    if (S.answered) { return; }
+    var c = cur();
+    var right = guess === c.cat;
+    var d = discriminatorsFound();
+    var justified = d[0] === d[1];
+    S.answered = true;
+
+    var v = $('verdict');
+    while (v.firstChild) { v.removeChild(v.firstChild); }
+    var kind = !right ? 'wrong' : (justified ? 'right' : 'lucky');
+    v.className = 'verdictcard ' + kind;
+
+    var hd = document.createElement('div'); hd.className = 'hd';
+    hd.textContent = !right ? 'Wrong column'
+      : (justified ? 'Right, and justified' : 'Right, but you could not have known');
+    var h = document.createElement('h4');
+    h.textContent = 'This was ' + CAT_NAME[c.cat].toLowerCase() + '.';
+    v.appendChild(hd); v.appendChild(h);
+
+    function para(t) { var p = document.createElement('p'); p.textContent = t; v.appendChild(p); }
+    para(c.truth);
+    para('What settles it: ' + c.why);
+    para('The reading that fails: ' + c.decoy);
+    if (right && !justified) {
+      para('You called it correctly without pulling ' + (d[1] - d[0]) + ' of the ' + d[1] +
+        ' pieces of evidence that separate this from the alternative. In a report that is ' +
+        'indistinguishable from a sound conclusion, and it is not one. Say out loud what would have ' +
+        'changed your mind.');
+    }
+    if (S.spent > BUDGET) {
+      para('You spent ' + S.spent + ' minutes against a budget of ' + BUDGET +
+        '. In a running plant somebody would have stopped you.');
+    }
+
+    S.results.push({
+      id: c.id, title: c.title, called: guess, actual: c.cat,
+      disc: d[0] + '/' + d[1], justified: justified, right: right, mins: S.spent
+    });
+    log.add('SIM', c.id.toUpperCase(), 'Called ' + CAT_NAME[guess] + ', actual ' + CAT_NAME[c.cat] +
+      ', ' + d[0] + ' of ' + d[1] + ' deciding items pulled, ' + S.spent + ' min');
+
+    $('nextBtn').className = S.idx < CASES.length - 1 ? '' : 'hidden';
+    updateTally();
+  }
+
+  function nextCase() {
+    if (S.idx >= CASES.length - 1) { return; }
+    S.idx++; S.revealed = {}; S.spent = 0; S.answered = false;
+    $('verdict').className = 'verdictcard hidden';
+    $('nextBtn').className = 'hidden';
+    buildBoard();
+    log.add('SIM', cur().id.toUpperCase(), 'Opened case: ' + cur().title);
+  }
+
+  function restart() {
+    S.idx = 0; S.revealed = {}; S.spent = 0; S.answered = false; S.results = [];
+    S.order = [];
+    for (var k = 0; k < CASES.length; k++) { S.order.push(k); }
+    $('verdict').className = 'verdictcard hidden';
+    $('nextBtn').className = 'hidden';
+    buildBoard(); updateTally();
+    log.add('SIM', 'RUN', 'Started over. Nine cases, ' + BUDGET + ' minutes each.');
+  }
+
+  /* --------------------------------- tally ------------------------------- */
+  function updateTally() {
+    var body = $('tallyBody');
+    while (body.firstChild) { body.removeChild(body.firstChild); }
+    for (var k = 0; k < S.results.length; k++) {
+      var r = S.results[k];
+      var tr = document.createElement('tr');
+      function td(t, cls) { var d = document.createElement('td'); d.textContent = t; if (cls) { d.className = cls; } return d; }
+      tr.appendChild(td(r.title, 'nm'));
+      tr.appendChild(td(CAT_NAME[r.called]));
+      tr.appendChild(td(CAT_NAME[r.actual]));
+      tr.appendChild(td(r.disc));
+      tr.appendChild(td(String(r.mins)));
+      tr.appendChild(td(!r.right ? 'Wrong' : (r.justified ? 'Right' : 'Unjustified'),
+        !r.right ? 'no' : (r.justified ? 'ok' : 'mid')));
+      body.appendChild(tr);
+    }
+    var good = 0, lucky = 0, over = 0, mins = 0;
+    for (k = 0; k < S.results.length; k++) {
+      if (S.results[k].right && S.results[k].justified) { good++; }
+      if (S.results[k].right && !S.results[k].justified) { lucky++; }
+      if (S.results[k].mins > BUDGET) { over++; }
+      mins += S.results[k].mins;
+    }
+    $('bClosed').textContent = String(S.results.length);
+    $('bScore').textContent = String(good);
+    $('bScore').parentNode.className = 'bd ' + (S.results.length && good === S.results.length ? 'good' : '');
+    $('tallyNote').textContent = S.results.length === 0
+      ? 'No cases closed yet.'
+      : (good + ' of ' + S.results.length + ' right and justified' +
+         (lucky ? ', ' + lucky + ' right without the deciding evidence' : '') +
+         (over ? ', ' + over + ' over budget' : '') +
+         '. Average ' + U.fix(mins / S.results.length, 0) + ' minutes a case.');
+  }
+
+  /* -------------------------------- render ------------------------------- */
+  function draw() {
+    var c = cur();
+    drawSpend(); updateBoard();
+
+    $('caseTitle').textContent = c.title;
+    $('caseBrief').textContent = c.brief;
+    $('caseAnchor').textContent = 'If you are stuck, the bench this comes from is ' + c.anchor + '.';
+    $('caseLbl').textContent = 'Case ' + (S.idx + 1) + ' of ' + CASES.length;
+
+    var left = BUDGET - S.spent;
+    $('bSpent').textContent = String(S.spent);
+    $('bSpent').parentNode.className = 'bd ' + (S.spent > BUDGET ? 'bad' : '');
+    var pulled = 0;
+    for (var k = 0; k < c.ev.length; k++) { if (S.revealed[c.ev[k].id]) { pulled++; } }
+    $('bPulled').textContent = pulled + ' / ' + c.ev.length;
+
+    var bp = $('budgetPill');
+    bp.className = 'pill ' + (left < 0 ? 'q-bad' : (left < 30 ? 'q-unc' : 'q-good'));
+    bp.textContent = left < 0 ? (-left + ' min over') : (left + ' min left');
+
+    var eb = document.querySelectorAll('.exbtn');
+    for (k = 0; k < eb.length; k++) { eb[k].disabled = S.answered; }
+  }
+
+  log.onChange(function (rows) {
+    var body = $('logBody');
+    if (!body) { return; }
+    while (body.firstChild) { body.removeChild(body.firstChild); }
+    var n = Math.min(rows.length, 60);
+    for (var r = 0; r < n; r++) {
+      var row = rows[r];
+      var tr = document.createElement('tr');
+      var td1 = document.createElement('td'); td1.textContent = row.ts;
+      var td2 = document.createElement('td'); td2.className = 'src src-' + row.src; td2.textContent = row.src;
+      var td3 = document.createElement('td'); td3.textContent = row.tag;
+      var td4 = document.createElement('td'); td4.className = 'msg'; td4.textContent = row.msg;
+      tr.appendChild(td1); tr.appendChild(td2); tr.appendChild(td3); tr.appendChild(td4);
+      body.appendChild(tr);
+    }
+  });
+
+  /* -------------------------------- wiring ------------------------------- */
+  function init() {
+    var tb = $('themeBtn');
+    tb.addEventListener('click', function () {
+      var on = tb.getAttribute('aria-pressed') === 'true';
+      document.documentElement.setAttribute('data-theme', on ? 'light' : 'dark');
+      tb.setAttribute('aria-pressed', on ? 'false' : 'true');
+      tb.textContent = on ? 'Dark' : 'Light';
+    });
+
+    var eb = document.querySelectorAll('.exbtn');
+    for (var e = 0; e < eb.length; e++) {
+      eb[e].addEventListener('click', function () { answer(this.getAttribute('data-cat')); });
+    }
+    $('nextBtn').addEventListener('click', nextCase);
+    $('restartBtn').addEventListener('click', restart);
+    $('clearLog').addEventListener('click', function () { log.clear(); });
+
+    S.order = [];
+    for (var k = 0; k < CASES.length; k++) { S.order.push(k); }
+    buildBoard(); updateTally();
+    log.add('SIM', 'RUN', 'Nine cases loaded, ' + BUDGET + ' minutes of investigation time each.');
+
+    engine.onDraw(draw);
+    draw();
+    engine.start();
+  }
+
+  window.OTSIM_M09 = {
+    state: S, CASES: CASES, log: log, engine: engine, tags: tags,
+    cur: cur, reveal: reveal, answer: answer, nextCase: nextCase, restart: restart,
+    discriminatorsFound: discriminatorsFound, draw: draw,
+    step: function () { draw(); }
+  };
+
+  if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', init); }
+  else { init(); }
+}());
+</script>
+</body>
+</html>

@@ -1,0 +1,1816 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OT-SIM 08 &middot; The Motor Starter and the Hardwired Circuit | Teaching Operational Technologies</title>
+<meta name="description" content="A browser-only motor starter bench for OT security courses. Drive the start command from a compromised controller, press the physical emergency stop, and watch the motor stop while the command stays asserted. Then route that stop through the controller and run it again.">
+<style>
+/* ============================================================================
+   OT-SIM DESIGN TOKENS v1.0
+   Panel instrumentation palette. Light = cabinet door open under shop lights.
+   Dark  = same cabinet at 3 a.m. with only the transmitter LCD lit.
+   ========================================================================= */
+:root {
+  color-scheme: light dark;
+  --fs: 1;
+
+  --panel:      #E7EAEC;
+  --panel-deep: #D8DDE0;
+  --card:       #FCFDFD;
+  --ink:        #12191F;
+  --ink-2:      #46545F;
+  --ink-3:      #57636B;
+  --rule:       #C2C9CE;
+  --rule-soft:  #DDE2E5;
+
+  --loop:       #0E5C8A;   /* instrument blue — the signal itself */
+  --live:       #007FA3;   /* energized cyan — current in motion */
+  --amber:      #92590A;   /* caution / out of spec */
+  --fault:      #A3201A;   /* fault band */
+  --safe:       #1B6644;   /* in tolerance */
+  --violet:     #5B3E8E;   /* adversarial */
+
+  --loop-wash:  #E4EFF5;
+  --amber-wash: #F6EEDD;
+  --fault-wash: #F7E4E2;
+  --safe-wash:  #E2F0E9;
+  --violet-wash:#EDE7F5;
+
+  --shadow: 0 1px 2px rgba(18,25,31,.10), 0 6px 18px rgba(18,25,31,.06);
+  --radius: 3px;
+
+  --sans: "IBM Plex Sans", ui-sans-serif, system-ui, "Segoe UI", Helvetica, Arial, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", "Cascadia Mono", Consolas, "Liberation Mono", monospace;
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+
+  --step-0: clamp(.94rem, .90rem + .18vw, 1.02rem);
+  --step-1: clamp(1.06rem, 1.00rem + .30vw, 1.20rem);
+  --step-2: clamp(1.30rem, 1.15rem + .70vw, 1.70rem);
+  --step-3: clamp(1.70rem, 1.35rem + 1.6vw, 2.60rem);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --panel:      #0D1317;
+    --panel-deep: #080C0F;
+    --card:       #151E24;
+    --ink:        #E7EDF1;
+    --ink-2:      #A8B6C0;
+    --ink-3:      #7C8B96;
+    --rule:       #2B3941;
+    --rule-soft:  #202C33;
+
+    --loop:       #5FB6E0;
+    --live:       #2FD3F5;
+    --amber:      #E0A63C;
+    --fault:      #F0736A;
+    --safe:       #59C596;
+    --violet:     #B394E8;
+
+    --loop-wash:  #122C39;
+    --amber-wash: #33280F;
+    --fault-wash: #351A18;
+    --safe-wash:  #122E24;
+    --violet-wash:#241D38;
+
+    --shadow: 0 1px 2px rgba(0,0,0,.5), 0 8px 24px rgba(0,0,0,.35);
+  }
+}
+html[data-theme="dark"] {
+  --panel:#0D1317; --panel-deep:#080C0F; --card:#151E24;
+  --ink:#E7EDF1; --ink-2:#A8B6C0; --ink-3:#7C8B96;
+  --rule:#2B3941; --rule-soft:#202C33;
+  --loop:#5FB6E0; --live:#2FD3F5; --amber:#E0A63C; --fault:#F0736A; --safe:#59C596; --violet:#B394E8;
+  --loop-wash:#122C39; --amber-wash:#33280F; --fault-wash:#351A18; --safe-wash:#122E24; --violet-wash:#241D38;
+  --shadow: 0 1px 2px rgba(0,0,0,.5), 0 8px 24px rgba(0,0,0,.35);
+}
+html[data-theme="light"] {
+  --panel:#E7EAEC; --panel-deep:#D8DDE0; --card:#FCFDFD;
+  --ink:#12191F; --ink-2:#46545F; --ink-3:#57636B;
+  --rule:#C2C9CE; --rule-soft:#DDE2E5;
+  --loop:#0E5C8A; --live:#007FA3; --amber:#92590A; --fault:#A3201A; --safe:#1B6644; --violet:#5B3E8E;
+  --loop-wash:#E4EFF5; --amber-wash:#F6EEDD; --fault-wash:#F7E4E2; --safe-wash:#E2F0E9; --violet-wash:#EDE7F5;
+  --shadow: 0 1px 2px rgba(18,25,31,.10), 0 6px 18px rgba(18,25,31,.06);
+}
+
+*,*::before,*::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; font-size: calc(100% * var(--fs, 1)); }
+body {
+  margin: 0;
+  background: var(--panel);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: var(--step-0);
+  line-height: 1.55;
+}
+
+.skip-link {
+  position: absolute; left: -9999px; top: 0; z-index: 100;
+  background: var(--ink); color: var(--panel);
+  padding: .7rem 1rem; font-weight: 600;
+}
+.skip-link:focus { left: .5rem; top: .5rem; }
+
+:focus-visible {
+  outline: 2px solid var(--live);
+  outline-offset: 2px;
+}
+
+.wrap { max-width: 1180px; margin: 0 auto; padding: 0 clamp(.85rem, 3vw, 2rem); }
+
+/* ---- silkscreen legend: the uppercase micro-label stamped on real panels --- */
+.legend {
+  font-family: var(--mono);
+  font-size: .66rem;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  font-weight: 600;
+}
+
+/* --------------------------------- header -------------------------------- */
+.site-head {
+  border-bottom: 1px solid var(--rule);
+  background: var(--card);
+}
+.site-head .bar {
+  display: flex; align-items: center; gap: 1rem;
+  padding: .7rem 0; flex-wrap: wrap;
+}
+.brand {
+  display: flex; align-items: baseline; gap: .6rem;
+  /* at large text sizes the title has to be allowed to wrap, or it pushes the
+     whole header wider than the viewport */
+  flex-wrap: wrap; min-width: 0;
+}
+.brand .nm, .brand .sub { min-width: 0; overflow-wrap: anywhere; }
+.brand .sig {
+  font-family: var(--mono); font-weight: 700; font-size: .8rem;
+  letter-spacing: .1em;
+  color: var(--card); background: var(--loop);
+  padding: .2rem .45rem; border-radius: 2px;
+}
+.brand .nm { font-weight: 600; font-size: .9rem; }
+.brand .sub { color: var(--ink-3); font-size: .78rem; }
+.head-spacer { margin-left: auto; }
+
+button {
+  font: inherit; cursor: pointer;
+  color: var(--ink); background: var(--card);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  min-height: 44px; padding: .45rem .8rem;
+}
+button:hover { border-color: var(--loop); }
+button[aria-pressed="true"] { background: var(--loop); color: var(--card); border-color: var(--loop); }
+
+.btn-sm { min-height: 44px; padding: .35rem .7rem; font-size: .82rem; }
+
+/* ---------------------------------- hero --------------------------------- */
+.hero { padding: clamp(1.6rem,4vw,2.8rem) 0 1.2rem; }
+.hero h1 {
+  font-size: var(--step-3);
+  line-height: 1.02;
+  letter-spacing: -.025em;
+  font-weight: 700;
+  margin: .5rem 0 .6rem;
+  max-width: 22ch;
+}
+.hero h1 .thin { font-weight: 300; color: var(--ink-2); }
+.hero .lede {
+  font-family: var(--serif);
+  font-size: var(--step-1);
+  line-height: 1.5;
+  max-width: 62ch;
+  color: var(--ink-2);
+  margin: 0;
+}
+
+/* ============================ SIGNATURE: LOOP RAIL ======================== */
+.rail-block {
+  background: var(--card);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  margin: 1.4rem 0;
+  overflow: hidden;
+}
+.rail-head {
+  display: flex; align-items: center; gap: .8rem; flex-wrap: wrap;
+  padding: .6rem .9rem;
+  border-bottom: 1px solid var(--rule-soft);
+  background: var(--panel-deep);
+}
+.rail-head .spacer { margin-left: auto; }
+.rail-svg { display: block; width: 100%; height: auto; }
+
+/* --------------------------- readouts / gauges --------------------------- */
+.readout {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.big-num { font-size: clamp(1.8rem, 1.2rem + 2.4vw, 2.9rem); line-height: 1; letter-spacing: -.02em; }
+.unit { font-size: .55em; font-weight: 500; color: var(--ink-3); margin-left: .25em; }
+
+.grid { display: grid; gap: 1rem; }
+@media (min-width: 760px) {
+  .grid-3 { grid-template-columns: repeat(3, 1fr); }
+  .grid-2 { grid-template-columns: repeat(2, 1fr); }
+  .grid-25 { grid-template-columns: 1.1fr .9fr; }
+}
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  padding: .9rem;
+  /* grid and flex children default to min-width:auto, which lets wide
+     content push the whole page sideways instead of scrolling inside. */
+  min-width: 0;
+}
+.card > h3 {
+  margin: 0 0 .1rem;
+  font-size: .95rem; font-weight: 650;
+  display: flex; align-items: center; gap: .5rem;
+}
+.card .tagname {
+  font-family: var(--mono); font-size: .72rem; font-weight: 600;
+  letter-spacing: .06em;
+  color: var(--loop); background: var(--loop-wash);
+  border: 1px solid var(--loop); border-radius: 2px;
+  padding: .05rem .3rem;
+}
+.card .note { color: var(--ink-3); font-size: .78rem; margin: .15rem 0 .7rem; }
+
+/* quality pill */
+.pill {
+  display: inline-flex; align-items: center; gap: .35rem;
+  font-family: var(--mono); font-size: .68rem; font-weight: 700;
+  letter-spacing: .1em; text-transform: uppercase;
+  padding: .18rem .45rem; border-radius: 2px;
+  border: 1px solid currentColor;
+}
+.q-good { color: var(--safe);  background: var(--safe-wash); }
+.q-unc  { color: var(--amber); background: var(--amber-wash); }
+.q-bad  { color: var(--fault); background: var(--fault-wash); }
+.pill::before { content: "\25CF"; font-size: .8em; }
+
+/* ------------------------------- controls -------------------------------- */
+.ctl { margin: .55rem 0; }
+.ctl label { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
+.ctl .lbl { font-size: .82rem; font-weight: 550; }
+.ctl .val {
+  font-family: var(--mono); font-size: .82rem; font-weight: 600;
+  font-variant-numeric: tabular-nums; color: var(--ink-2);
+}
+input[type="range"] {
+  width: 100%; margin: .3rem 0 0; accent-color: var(--loop);
+  height: 26px;
+}
+input[type="number"], select {
+  font: inherit; font-family: var(--mono); font-size: .85rem;
+  color: var(--ink); background: var(--card);
+  border: 1px solid var(--rule); border-radius: var(--radius);
+  padding: .4rem .45rem; width: 100%; min-height: 44px;
+}
+.row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+
+fieldset { border: 0; padding: 0; margin: 0; }
+legend.legend { padding: 0; margin-bottom: .3rem; }
+
+/* segmented switch */
+.seg { display: flex; border: 1px solid var(--rule); border-radius: var(--radius); overflow: hidden; }
+.seg button {
+  flex: 1; border: 0; border-radius: 0; min-height: 44px;
+  font-family: var(--mono); font-size: .76rem; letter-spacing: .04em;
+  border-right: 1px solid var(--rule);
+}
+.seg button:last-child { border-right: 0; }
+
+/* ------------------------------ fault deck ------------------------------- */
+.deck { display: grid; gap: .55rem; }
+@media (min-width: 700px) { .deck-3 { grid-template-columns: repeat(3,1fr); align-items: start; } }
+.fbox { border: 1px solid var(--rule); border-radius: var(--radius); padding: .6rem; background: var(--card); }
+.fbox.mech { border-top: 3px solid var(--amber); }
+.fbox.conf { border-top: 3px solid var(--loop); }
+.fbox.advr { border-top: 3px solid var(--violet); }
+.fbox h4 { margin: .1rem 0 .1rem; font-size: .82rem; font-weight: 650; }
+.fbox p  { margin: 0 0 .5rem; font-size: .74rem; color: var(--ink-3); }
+.fbtn {
+  display: block; width: 100%; text-align: left;
+  margin-bottom: .3rem; font-size: .8rem; min-height: 44px;
+  padding: .35rem .5rem;
+}
+.fbtn[aria-pressed="true"] { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+
+/* ------------------------------ event log -------------------------------- */
+.logwrap { max-height: 230px; overflow: auto; border: 1px solid var(--rule); border-radius: var(--radius); }
+table.log { border-collapse: collapse; width: 100%; font-family: var(--mono); font-size: .72rem; }
+table.log th, table.log td { text-align: left; padding: .3rem .45rem; border-bottom: 1px solid var(--rule-soft); white-space: nowrap; }
+table.log th {
+  position: sticky; top: 0; background: var(--panel-deep);
+  font-size: .64rem; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3);
+}
+table.log td.msg { white-space: normal; font-family: var(--sans); font-size: .76rem; }
+.src { font-weight: 700; }
+.src-XMTR { color: var(--loop); }
+.src-PLC  { color: var(--violet); }
+.src-HMI  { color: var(--amber); }
+.src-SIM  { color: var(--ink-3); }
+.skewed { color: var(--fault); }
+
+/* ------------------------------ consequence ------------------------------ */
+.consq {
+  display: flex; align-items: center; gap: .6rem; flex-wrap: wrap;
+  padding: .5rem .7rem; border-radius: var(--radius);
+  border: 1px solid var(--rule); background: var(--card);
+  font-size: .82rem;
+}
+.consq.ok    { border-color: var(--safe);  background: var(--safe-wash); }
+.consq.alarm { border-color: var(--amber); background: var(--amber-wash); }
+.consq.trip  { border-color: var(--fault); background: var(--fault-wash); }
+.consq strong { font-family: var(--mono); letter-spacing: .06em; text-transform: uppercase; font-size: .74rem; }
+
+/* ------------------------------- sections -------------------------------- */
+section.band { padding: 1.6rem 0; border-top: 1px solid var(--rule); }
+section.band > .wrap > h2 {
+  font-size: var(--step-2); letter-spacing: -.02em; font-weight: 650;
+  margin: .2rem 0 .2rem; max-width: 30ch;
+}
+section.band .kicker { margin-bottom: .1rem; }
+section.band > .wrap > p.intro {
+  font-family: var(--serif); font-size: var(--step-1); color: var(--ink-2);
+  max-width: 64ch; margin: .3rem 0 1.1rem;
+}
+
+.prose { font-family: var(--serif); max-width: 68ch; }
+.prose p { margin: 0 0 .9rem; }
+.prose strong { font-family: var(--sans); font-weight: 650; }
+
+details.acc {
+  border: 1px solid var(--rule); border-radius: var(--radius);
+  background: var(--card); margin-bottom: .5rem;
+}
+details.acc > summary {
+  cursor: pointer; padding: .6rem .8rem; font-weight: 600; font-size: .88rem;
+  min-height: 44px; display: flex; align-items: center; gap: .5rem;
+}
+details.acc > summary::marker { color: var(--loop); }
+details.acc .body { padding: 0 .8rem .8rem; }
+details.acc .body p { margin: .2rem 0 .7rem; font-family: var(--serif); color: var(--ink-2); }
+
+ul.tight { margin: .2rem 0 .8rem; padding-left: 1.1rem; }
+ul.tight li { margin-bottom: .3rem; }
+
+.callout {
+  border-left: 3px solid var(--loop); background: var(--loop-wash);
+  padding: .6rem .8rem; border-radius: 0 var(--radius) var(--radius) 0;
+  margin: .8rem 0; font-size: .88rem;
+}
+.callout.warn { border-left-color: var(--amber); background: var(--amber-wash); }
+
+/* ------------------------------- exercise -------------------------------- */
+.exbar { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+.classify { display: grid; gap: .5rem; margin-top: .7rem; }
+@media (min-width:640px){ .classify { grid-template-columns: repeat(3,1fr); } }
+.verdict { margin-top: .7rem; padding: .6rem .8rem; border-radius: var(--radius); border: 1px solid var(--rule); font-size: .86rem; }
+.verdict.right { border-color: var(--safe); background: var(--safe-wash); }
+.verdict.wrong { border-color: var(--fault); background: var(--fault-wash); }
+.hidden { display: none !important; }
+
+footer.site-foot {
+  border-top: 1px solid var(--rule); background: var(--card);
+  padding: 1.2rem 0 2rem; color: var(--ink-3); font-size: .78rem;
+}
+footer.site-foot p { margin: .2rem 0; }
+
+
+/* ---- standalone framing -------------------------------------------------
+   Every bench in this series has to work three ways: inside the five day
+   arc, pulled out on its own by another college, and handed to a student
+   who has never seen any of the others. This block is the orientation for
+   the second and third cases and stays out of the way in the first. */
+.standalone {
+  border: 1px solid var(--rule); border-left: 3px solid var(--ink-3);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  background: var(--card); padding: .65rem .85rem; margin: 1.2rem 0 0;
+  max-width: 70ch;
+}
+.standalone .k {
+  font-family: var(--mono); font-size: .62rem; letter-spacing: .13em;
+  text-transform: uppercase; color: var(--ink-3); margin: 0 0 .3rem;
+}
+.standalone p.t { margin: 0; font-size: .88rem; line-height: 1.55; color: var(--ink-2); }
+.standalone .pos {
+  display: block; margin-top: .45rem;
+  font-family: var(--mono); font-size: .68rem; color: var(--ink-3);
+}
+
+/* ---- text size control ---------------------------------------------------
+   Scales the root font size, so every rem-based measurement in the sheet
+   follows. Diagram text lives in SVG user units and keeps its own scale,
+   which is right: the drawings already have scroll containers. */
+.fsize {
+  display: flex; border: 1px solid var(--rule);
+  border-radius: var(--radius); overflow: hidden;
+}
+.fsize button {
+  border: 0; border-right: 1px solid var(--rule); border-radius: 0;
+  min-width: 46px; min-height: 44px; padding: .3rem .4rem;
+  font-family: var(--mono); font-size: .76rem; font-variant-numeric: tabular-nums;
+}
+.fsize button:last-child { border-right: 0; }
+/* muted rather than faded, so the label keeps its contrast at the ends */
+.fsize button:disabled { color: var(--ink-3); background: var(--panel-deep); cursor: not-allowed; }
+
+/* ---- SVG styling in CSS rather than presentation attributes -------------- */
+#ckSvg .wire      { stroke: var(--ink-2); fill: none; }
+#ckSvg .wire.hot  { stroke: var(--live); stroke-width: 3.2; }
+#ckSvg .wire.dead { stroke: var(--rule); }
+#ckSvg .pwr       { stroke: var(--ink-2); fill: none; }
+#ckSvg .pwr.hot   { stroke: var(--fault); stroke-width: 3.2; }
+#ckSvg .elem      { stroke: var(--ink); fill: none; }
+#ckSvg .elem.hot  { stroke: var(--live); }
+#ckSvg .elem.open { stroke: var(--fault); }
+#ckSvg .coil      { stroke: var(--ink); fill: none; }
+#ckSvg .coil.hot  { stroke: var(--safe); }
+#ckSvg .box       { fill: var(--card); stroke: var(--ink-2); }
+#ckSvg .box.plc   { stroke: var(--violet); stroke-width: 2; }
+#ckSvg .box.hard  { stroke: var(--safe); stroke-width: 2; stroke-dasharray: 6 4; }
+#ckSvg .silk      { font-family: var(--mono); fill: var(--ink-3); }
+#ckSvg .silk-b    { font-family: var(--mono); fill: var(--ink); }
+#ckSvg .silk-v    { font-family: var(--mono); fill: var(--violet); }
+#ckSvg .silk-s    { font-family: var(--mono); fill: var(--safe); }
+#ckSvg .silk-f    { font-family: var(--mono); fill: var(--fault); }
+#ckSvg .sig       { stroke: var(--violet); fill: none; stroke-dasharray: 4 3; }
+#ckSvg .sig.cut   { stroke: var(--fault); stroke-dasharray: 2 4; }
+#ckSvg .motor     { fill: var(--panel-deep); stroke: var(--ink-2); }
+#ckSvg .motor.run { fill: var(--safe-wash); stroke: var(--safe); }
+#ckSvg .estop     { fill: var(--fault); stroke: var(--fault); }
+#ckSvg .estop.out { fill: var(--fault-wash); }
+
+.scrollx { overflow-x: auto; overscroll-behavior-x: contain; min-width: 0; }
+.scrollx > svg { display: block; }
+.scroll-hint { display: none; }
+@media (max-width: 699px) { .scroll-hint { display: inline; } #ckSvg { width: 1000px; max-width: none; } }
+
+/* ------------------------- module 08 specific ---------------------------- */
+.reachlist { display: grid; gap: .4rem; }
+.rch {
+  display: grid; grid-template-columns: 1fr auto; gap: .5rem; align-items: center;
+  border: 1px solid var(--rule); border-left-width: 4px; border-radius: var(--radius);
+  padding: .45rem .6rem; background: var(--card);
+}
+.rch .nm { font-size: .84rem; font-weight: 600; }
+.rch .sub { font-size: .71rem; color: var(--ink-3); }
+.rch .st { font-family: var(--mono); font-size: .62rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; white-space: nowrap; }
+.rch.hard { border-left-color: var(--safe); }
+.rch.hard .st { color: var(--safe); }
+.rch.soft { border-left-color: var(--violet); background: var(--violet-wash); }
+.rch.soft .st { color: var(--violet); }
+.rch.gone { border-left-color: var(--fault); background: var(--fault-wash); }
+.rch.gone .st { color: var(--fault); }
+
+.pbrow { display: grid; grid-template-columns: repeat(2,1fr); gap: .5rem; }
+@media (min-width: 520px) { .pbrow { grid-template-columns: repeat(4,1fr); } }
+.pb {
+  min-height: 62px; font-family: var(--mono); font-size: .78rem; letter-spacing: .05em;
+  border-width: 2px; text-align: center;
+}
+.pb.start[aria-pressed="true"] { background: var(--safe); color: var(--card); border-color: var(--safe); }
+.pb.estop { border-color: var(--fault); color: var(--fault); font-weight: 700; }
+.pb.estop[aria-pressed="true"] { background: var(--fault); color: var(--card); }
+
+.mstate { display: grid; grid-template-columns: repeat(2,1fr); gap: .5rem; margin-top: .6rem; }
+@media (min-width: 900px) { .mstate { grid-template-columns: repeat(4,1fr); } }
+.ms { border: 1px solid var(--rule); border-radius: var(--radius); padding: .45rem .55rem; background: var(--card); }
+.ms .k { font-family: var(--mono); font-size: .6rem; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3); }
+.ms .v { font-family: var(--mono); font-weight: 700; font-size: 1.2rem; font-variant-numeric: tabular-nums; }
+.ms .sub { font-size: .68rem; color: var(--ink-3); }
+.ms.bad { border-color: var(--fault); background: var(--fault-wash); }
+.ms.bad .v { color: var(--fault); }
+.ms.good .v { color: var(--safe); }
+.ms.warn { border-color: var(--amber); background: var(--amber-wash); }
+.ms.warn .v { color: var(--amber); }
+
+.bar { height: 10px; border: 1px solid var(--rule); border-radius: 2px; background: var(--panel-deep); overflow: hidden; margin-top: .3rem; }
+.bar > i { display: block; height: 100%; background: var(--safe); }
+.bar > i.warn { background: var(--amber); }
+.bar > i.bad { background: var(--fault); }
+
+table.io { border-collapse: collapse; width: 100%; font-family: var(--mono); font-size: .78rem; }
+table.io th, table.io td { padding: .32rem .4rem; border-bottom: 1px solid var(--rule-soft); text-align: left; }
+table.io th { font-size: .6rem; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); border-bottom: 1px solid var(--rule); }
+table.io td.b { text-align: center; width: 2.4rem; font-weight: 700; }
+table.io td.b.one { color: var(--safe); background: var(--safe-wash); }
+table.io td.b.zero { color: var(--ink-3); }
+table.io tr.diverged td.b { color: var(--fault); background: var(--fault-wash); }
+table.io td.nm { font-family: var(--sans); font-size: .76rem; color: var(--ink-2); }
+
+.seg { display: flex; border: 1px solid var(--rule); border-radius: var(--radius); overflow: hidden; }
+.seg button { flex: 1; border: 0; border-radius: 0; min-height: 44px; font-family: var(--mono); font-size: .74rem; border-right: 1px solid var(--rule); }
+.seg button:last-child { border-right: 0; }
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to main content</a>
+
+<header class="site-head">
+  <div class="wrap bar" style="height:auto;border:0;background:none;padding:.7rem 0">
+    <div class="brand">
+      <span class="sig">OT&#8209;SIM 08</span>
+      <span class="nm">The Motor Starter and the Hardwired Circuit</span>
+      <span class="sub">Field devices &middot; Purdue Level 0</span>
+    </div>
+    <div class="head-spacer"></div>
+    <div class="fsize" role="group" aria-label="Text size">
+      <button id="fsDown" aria-label="Decrease text size">A&#8722;</button>
+      <button id="fsReset" aria-label="Reset text size to 100 per cent">100%</button>
+      <button id="fsUp" aria-label="Increase text size">A+</button>
+    </div>
+    <button id="themeBtn" class="btn-sm" aria-pressed="false">Dark</button>
+  </div>
+</header>
+
+<main id="main">
+
+  <div class="wrap hero">
+    <p class="legend">Clearwater Regional Water Reclamation &middot; Intake pump P-101, 40 HP across the line</p>
+    <h1>You can own the controller completely <span class="thin">and still not be able to start this motor.</span></h1>
+    <p class="lede">The emergency stop is not an input. It is a normally closed contact sitting in series with
+      the contactor coil, on a hundred and twenty volt circuit the controller has no connection to. Assert the
+      start command from a compromised controller, press the button, and watch the motor stop while the command
+      stays on. Then let somebody route that button through the controller to save a pair of wires, and run the
+      same attack again.</p>
+
+    <div class="standalone">
+      <p class="k">What you need first</p>
+      <p class="t">This bench is electrical rather than logical and assumes no prior module, though it is worth knowing before you start that the rungs here are wires carrying current, not a program being executed. It models a motor starter and asks what a completely compromised controller can and cannot do to a spinning motor. The answer is counted on the page: three of the five protections are copper, and one configuration decision moves one of them onto the network.</p>
+      <span class="pos">Bench 8 of nine in the OT-SIM series. Each one stands alone; together they run sensor, controller, forcing, process delay, safety system, historian, log correlation, hardwired protection, and a closing assessment.</span>
+    </div>
+  </div>
+
+  <!-- ==================== SIGNATURE: POWER AND CONTROL ====================== -->
+  <div class="wrap">
+    <div class="rail-block">
+      <div class="rail-head">
+        <span class="legend">P-101 starter &mdash; power circuit left, control circuit right</span>
+        <span class="pill q-good" id="motorPill">Stopped</span>
+        <span class="legend scroll-hint">&middot; scroll sideways</span>
+        <span class="spacer"></span>
+        <span class="legend" id="ctrlLbl">Coil de-energised</span>
+      </div>
+      <div class="scrollx">
+      <svg id="ckSvg" class="rail-svg" viewBox="0 0 1000 470" role="img"
+           aria-labelledby="ckTitle ckDesc" preserveAspectRatio="xMidYMid meet">
+        <title id="ckTitle">Motor starter power and control circuits</title>
+        <desc id="ckDesc">On the left a three phase power circuit runs from a disconnect through fuses, the
+          contactor main contacts and the overload heaters to the motor. On the right a control circuit runs
+          from one side of the control transformer through a normally closed emergency stop contact, a normally
+          closed overload contact and a normally closed stop pushbutton, then through a parallel group
+          containing the start pushbutton, a relay contact driven by the controller, and the contactor's own
+          seal-in contact, and finally through the contactor coil to the other side of the transformer. A
+          dashed boundary marks the part of the control circuit the controller cannot reach. Below, the
+          controller is drawn with its start output and its run feedback and guard interlock inputs.</desc>
+        <g id="pwrG"></g>
+        <g id="ctrlG"></g>
+        <g id="plcG"></g>
+      </svg>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================== THE PANEL =============================== -->
+  <div class="wrap" style="margin-top:1rem">
+    <div class="grid grid-25">
+      <div class="card">
+        <h3>Panel <span class="tagname">P-101</span></h3>
+        <p class="note">Buttons on the starter enclosure. STOP, E-STOP and the overload sit in series with
+          the coil. START is a controller input, because start functions may go through the logic and stop
+          functions may not.</p>
+        <div class="pbrow">
+          <button class="pb start" id="btnStart" aria-pressed="false">START</button>
+          <button class="pb" id="btnStop">STOP</button>
+          <button class="pb estop" id="btnEstop" aria-pressed="false">E&#8209;STOP</button>
+          <button class="pb" id="btnOlReset">OL RESET</button>
+        </div>
+        <div class="mstate">
+          <div class="ms"><div class="k">Motor</div><div class="v" id="mRun">STOPPED</div><div class="sub">main contacts</div></div>
+          <div class="ms"><div class="k">Current</div><div class="v" id="mAmps">0.0</div><div class="sub">amps, 48 A FLA</div></div>
+          <div class="ms"><div class="k">Overload thermal</div><div class="v" id="mTherm">0%</div>
+            <div class="bar"><i id="mThermBar" style="width:0%"></i></div></div>
+          <div class="ms"><div class="k">Control circuit</div><div class="v" id="mCoil">OPEN</div><div class="sub">120 VAC coil</div></div>
+        </div>
+        <div class="ctl" style="margin-top:.7rem">
+          <label for="load"><span class="lbl">Mechanical load</span><span class="val" id="loadVal">1.00 &times; FLA</span></label>
+          <input type="range" id="load" min="0.2" max="7" step="0.05" value="1">
+        </div>
+        <div class="exbar">
+          <button id="btnGuard" class="btn-sm" aria-pressed="false">Open the coupling guard</button>
+          <button id="btnWire" class="btn-sm" aria-pressed="false">Break the GS-101 field wire</button>
+          <button id="resetBtn" class="btn-sm">Reset bench</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Controller <span class="tagname">PLC-01</span></h3>
+        <p class="note">One output, two inputs. That is the entire surface a compromised controller has on
+          this motor.</p>
+        <table class="io">
+          <thead><tr><th scope="col">Point</th><th scope="col">State</th><th scope="col">Signal</th></tr></thead>
+          <tbody id="ioBody"></tbody>
+        </table>
+        <p class="legend" style="margin-top:.7rem">Operator screen shows</p>
+        <div class="readout" style="font-size:1.2rem" id="hmiState">STOPPED</div>
+        <p class="note" id="hmiNote" style="margin-top:.3rem">&nbsp;</p>
+      </div>
+    </div>
+
+    <div class="consq ok" id="consqBar" role="status" aria-live="polite" style="margin-top:1rem">
+      <strong id="consqTag">Normal</strong>
+      <span id="consqTxt">Motor stopped, control circuit open, every hardwired protection in place.</span>
+    </div>
+  </div>
+
+  <!-- ========================= REACHABILITY PANEL =========================== -->
+  <div class="wrap" style="margin-top:1rem">
+    <div class="grid grid-2">
+      <div class="card">
+        <h3>What a compromised controller can reach</h3>
+        <p class="note">This is the security question the drawing answers. Anything on the hardwired side of
+          the boundary is defended by copper, not by configuration.</p>
+        <div class="reachlist" id="reachList"></div>
+        <div class="mstate" style="grid-template-columns:1fr">
+          <div class="ms good" id="reachStat">
+            <div class="k">Protections it cannot defeat</div>
+            <div class="v" id="reachV">3 / 5</div>
+            <div class="sub" id="reachSub">counted from the wiring, not from the network</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Fail-safe wiring <span class="tagname">GS-101</span></h3>
+        <p class="note">The guard interlock is the one protection that goes through the controller, so how it
+          is wired decides what a broken wire means. This is the same argument as live zero on the current
+          loop, in a discrete circuit.</p>
+        <div class="seg" role="group" aria-label="Guard switch wiring" style="margin-bottom:.6rem">
+          <button id="wireNC" aria-pressed="true">Normally closed</button>
+          <button id="wireNO" aria-pressed="false">Normally open</button>
+        </div>
+        <table class="io">
+          <thead><tr><th scope="col">Condition</th><th scope="col">Input</th><th scope="col">Controller concludes</th></tr></thead>
+          <tbody id="gsBody"></tbody>
+        </table>
+        <p class="note" style="margin-top:.5rem" id="gsNote">&nbsp;</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================ FAULT INJECTION =========================== -->
+  <section class="band" style="margin-top:1.4rem">
+    <div class="wrap">
+      <p class="legend kicker">Fault injection</p>
+      <h2>Run the attack twice</h2>
+      <p class="intro">Assert the start command on its own, then press the emergency stop. The motor stops and
+        the command stays on, which is the entire argument for hardwiring. Then route the stop through the
+        controller, the way a panel gets modernised, and do it again.</p>
+
+      <div class="deck deck-3">
+        <div class="fbox mech">
+          <p class="legend" style="color:var(--amber)">Mechanical</p>
+          <h4>Contacts and coils</h4>
+          <p>The starter is mostly moving metal, and moving metal sticks, welds and wears open.</p>
+          <button class="fbtn" data-fault="welded" aria-pressed="false">Main contacts welded closed</button>
+          <button class="fbtn" data-fault="auxfail" aria-pressed="false">Auxiliary contact failed open</button>
+          <button class="fbtn" data-fault="coilopen" aria-pressed="false">Contactor coil open circuit</button>
+        </div>
+        <div class="fbox conf">
+          <p class="legend" style="color:var(--loop)">Configuration</p>
+          <h4>How it was wired</h4>
+          <p>Each of these saves money or wire, and each moves a protection onto the network.</p>
+          <button class="fbtn" data-fault="estopviaplc" aria-pressed="false">E-stop routed through the controller</button>
+          <button class="fbtn" data-fault="olauto" aria-pressed="false">Overload set to automatic reset</button>
+          <button class="fbtn" data-fault="nowire" aria-pressed="false">Guard interlock wired normally open</button>
+        </div>
+        <div class="fbox advr">
+          <p class="legend" style="color:var(--violet)">Adversarial</p>
+          <h4>From the controller</h4>
+          <p>Modelled outcomes only. Nothing here emits traffic or demonstrates a technique.</p>
+          <button class="fbtn" data-fault="plcstart" aria-pressed="false">Start command asserted continuously</button>
+          <button class="fbtn" data-fault="plcfeedback" aria-pressed="false">Run feedback reported as stopped</button>
+        </div>
+      </div>
+
+      <div style="margin-top:.8rem" class="exbar">
+        <button id="clearFaults">Clear all faults</button>
+        <span class="legend" id="activeFaultLbl">No fault active</span>
+      </div>
+
+      <div class="callout warn">
+        <strong>The one to dwell on.</strong> Weld the main contacts and then press STOP. The coil
+        de-energises, the auxiliary contact opens, the controller reads zero, the operator screen says STOPPED,
+        and the motor is still turning at full speed. Every electrical indication agrees with every digital
+        one, and all of them are wrong. This is why lockout is a padlock on a disconnect handle and not a
+        button on a screen, and it is worth saying to a class that has spent four modules learning to distrust
+        software.
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== EVENT LOG ============================== -->
+  <section class="band">
+    <div class="wrap">
+      <p class="legend kicker">Observability</p>
+      <h2>Most of this never reaches a log</h2>
+      <p class="intro">The controller can record what it commanded and what its input read. It cannot record
+        why the coil dropped out, because it was never in that circuit.</p>
+
+      <div class="exbar" style="margin-bottom:.7rem">
+        <button id="skewBtn" aria-pressed="false">Introduce clock skew</button>
+        <button id="clearLog" class="btn-sm">Clear log</button>
+        <span class="legend" id="skewLbl">All sources synchronised to NTP</span>
+      </div>
+
+      <div class="logwrap">
+        <table class="log">
+          <caption class="legend" style="text-align:left;padding:.35rem .45rem">Event log</caption>
+          <thead>
+            <tr><th scope="col">Timestamp</th><th scope="col">Source</th><th scope="col">Tag</th><th scope="col">Event</th></tr>
+          </thead>
+          <tbody id="logBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== EXERCISE =============================== -->
+  <section class="band">
+    <div class="wrap">
+      <p class="legend kicker">Assessment</p>
+      <h2>Classify the fault</h2>
+      <p class="intro">The bench picks one and hides it. Try to start the motor, try to stop it, and watch
+        which indication disagrees with which.</p>
+
+      <div class="card">
+        <div class="exbar">
+          <button id="exStart">Draw a hidden fault</button>
+          <span class="legend" id="exState">Not running</span>
+        </div>
+        <div id="exPanel" class="hidden">
+          <div class="classify">
+            <button class="exbtn" data-cat="mech">Mechanical</button>
+            <button class="exbtn" data-cat="conf">Configuration</button>
+            <button class="exbtn" data-cat="advr">Adversarial</button>
+          </div>
+          <div id="exVerdict" class="verdict hidden" role="status" aria-live="polite"></div>
+        </div>
+        <p class="note" style="margin-top:.7rem">Score: <span class="readout" id="exScore">0 / 0</span></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================ TEACHING NOTES ============================ -->
+  <section class="band">
+    <div class="wrap">
+      <p class="legend kicker">For the instructor</p>
+      <h2>Running this in ninety seconds or forty minutes</h2>
+
+      <details class="acc">
+        <summary>The ninety-second version</summary>
+        <div class="body">
+          <div class="prose">
+            <p>Assert the start command and let the motor run. Ask the room how they would stop it if the
+              controller were fully compromised and every screen were lying. Then press the emergency stop. The
+              motor stops instantly, and the start command in the controller panel is still sitting there,
+              asserted, doing nothing. Let that land. Then inject the routed emergency stop, press it again,
+              and watch nothing happen. The difference between those two demonstrations is one pair of wires
+              and a decision somebody made during a panel refit.</p>
+          </div>
+        </div>
+      </details>
+
+      <details class="acc">
+        <summary>Where this connects to the course</summary>
+        <div class="body">
+          <div class="prose">
+            <p>Students who arrive from an IT background reason about control systems entirely in terms of
+              what software can do, and after four modules of watching software lie to them that instinct gets
+              stronger, not weaker. This is the correction. A normally closed contact in series with a coil is
+              a control, it is auditable with a meter, it does not have a patch cycle, and no amount of access
+              to the controller defeats it.</p>
+            <p>The rule worth writing on the board is the one this circuit is built around: start
+              functions may go through the logic, stop functions must not. The panel start button is a
+              controller input here and the seal-in is a line of logic, which is entirely normal. Every stop
+              &mdash; the emergency stop, the overload, the stop pushbutton &mdash; is a normally closed
+              contact in series with the coil, and none of them care what the controller thinks. Ask students
+              where the seal-in lives in a panel they can actually open, because if it is a mechanical
+              auxiliary contact then an interlock wired only to a controller input cannot stop a motor that is
+              already running, and that surprises people who have been busy securing the controller.</p>
+            <p>It also sharpens the argument the rest of the series makes. The reason the engineering
+              workstation matters so much is that most protections are <em>not</em> like this one. Here you can
+              count them: five things stand between a compromised controller and a spinning motor, three of
+              them are copper, and one configuration change moves one of those three onto the network. That
+              number is a concrete thing to ask about a real panel.</p>
+            <p>Pair it with the ladder in OT-SIM 02 and 03 and be explicit that the two drawings are not the
+              same kind of object. That one is logic the controller executes. This one is electricity, and the
+              rungs are wires.</p>
+          </div>
+        </div>
+      </details>
+
+      <details class="acc">
+        <summary>Discussion questions</summary>
+        <div class="body">
+          <ul class="tight">
+            <li>Count the protections between a compromised controller and this motor and say which are copper
+              and which are configuration. Then do it for a real panel you can get to.</li>
+            <li>Routing the emergency stop through the controller saves wire and adds diagnostics. Make the
+              case for it honestly, then say what you would require in exchange.</li>
+            <li>Welded contacts and a lying feedback bit produce the same screen. Name the instrument you would
+              take to the panel and what you would measure with it.</li>
+            <li>The guard interlock wired normally open fails to a permissive. Write the wiring rule that
+              prevents this in one sentence, and say why the same sentence covers the current loop in OT-SIM 01.</li>
+            <li>An overload set to automatic reset restarts the motor without anyone present. Argue that this is
+              a safety finding, a security finding, both, or neither.</li>
+          </ul>
+        </div>
+      </details>
+
+      <details class="acc">
+        <summary>Scope and safeguards</summary>
+        <div class="body">
+          <div class="prose">
+            <p>This page is a browser-only model with no network connection to any device. The adversarial
+              faults are <strong>simulated outcomes</strong>: a command bit is held asserted, or a feedback
+              value is shown replaced, so that students can reason about what wiring defends. Nothing here
+              describes, demonstrates or implies a method.</p>
+            <p><strong>This is a teaching abstraction, not an electrical reference, and the difference
+              matters more here than anywhere else in the series.</strong> Real starters involve control
+              transformer sizing and fusing, contactor coil inrush and seal-in current, overload classes and
+              trip curves, short circuit coordination, arc flash boundaries, and safety functions rated to
+              ISO&nbsp;13849 or IEC&nbsp;62061 with dual channel monitoring this drawing does not show. Nobody
+              should wire anything from this page. Use it to teach what a hardwired protection is and why it
+              cannot be reached from a network, and send anyone who wants to build one to a qualified
+              electrician and the relevant code.</p>
+          </div>
+        </div>
+      </details>
+    </div>
+  </section>
+</main>
+
+<footer class="site-foot">
+  <div class="wrap">
+    <p><strong>OT-SIM 08 &middot; The Motor Starter and the Hardwired Circuit</strong> &mdash; field devices, Purdue Level 0.</p>
+    <p>Built for <span class="program">Teaching Operational Technologies</span> &middot; Brookdale Community College &middot; <span class="year">2026</span></p>
+    <p>Simulation only. No live equipment, no network traffic, defensive scope. Not an electrical reference.</p>
+  </div>
+</footer>
+
+<script>
+/* ============================================================================
+ * TEXT SIZE CONTROL — shared across every file in the suite
+ * Scales the root font size. Deliberately not persisted: the suite stores
+ * nothing in the browser, which is what lets it run on an air-gapped machine
+ * with no student data to look after. The cost is that the setting resets
+ * when you open a different bench.
+ * ========================================================================= */
+(function () {
+  'use strict';
+  var STEPS = [0.9, 1, 1.15, 1.3, 1.5];
+  var DEFAULT = 1;
+  var i = DEFAULT;
+
+  function apply() {
+    document.documentElement.style.setProperty('--fs', String(STEPS[i]));
+    var r = document.getElementById('fsReset');
+    var d = document.getElementById('fsDown');
+    var u = document.getElementById('fsUp');
+    if (r) { r.textContent = Math.round(STEPS[i] * 100) + '%'; }
+    if (d) { d.disabled = (i === 0); }
+    if (u) { u.disabled = (i === STEPS.length - 1); }
+  }
+
+  function wire() {
+    var d = document.getElementById('fsDown');
+    var u = document.getElementById('fsUp');
+    var r = document.getElementById('fsReset');
+    if (!d || !u || !r) { return; }
+    d.addEventListener('click', function () { if (i > 0) { i--; apply(); } });
+    u.addEventListener('click', function () { if (i < STEPS.length - 1) { i++; apply(); } });
+    r.addEventListener('click', function () { i = DEFAULT; apply(); });
+    apply();
+  }
+
+  window.OTSIM_TEXTSIZE = {
+    steps: STEPS,
+    level: function () { return i; },
+    set: function (n) { i = Math.max(0, Math.min(STEPS.length - 1, n)); apply(); }
+  };
+
+  if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', wire); }
+  else { wire(); }
+}());
+
+/* ============================================================================
+ * OT-SIM CORE v1.0
+ * Shared engine for the OT simulator series. Lift this block verbatim into
+ * every module; only the MODEL section below it changes.
+ *
+ *   Engine     fixed 10 ms timestep, decoupled from frame rate
+ *   TagTable   ISA-5.1 style tags with units, range, quality
+ *   Faults     one registry, three categories: mech | conf | advr
+ *   Clock      per-source skew so log correlation can be broken on purpose
+ *   Log        append-only event record, each entry stamped by its source
+ * ========================================================================= */
+var OTSim = (function () {
+  'use strict';
+
+  var DT = 0.01; /* seconds per fixed tick */
+
+  /* -------------------------------- Util -------------------------------- */
+  var Util = {
+    clamp: function (v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); },
+    lerp: function (a, b, t) { return a + (b - a) * t; },
+    invLerp: function (a, b, v) { return (b - a) === 0 ? 0 : (v - a) / (b - a); },
+    fix: function (v, n) {
+      if (!isFinite(v)) { return '\u2014'; }
+      return v.toFixed(n === undefined ? 2 : n);
+    },
+    /* first-order lag; tau in seconds */
+    lag: function (prev, target, tau, dt) {
+      if (tau <= 0) { return target; }
+      var a = dt / (tau + dt);
+      return prev + (target - prev) * a;
+    }
+  };
+
+  /* -------------------------------- Clock ------------------------------- */
+  function Clock() {
+    this.t = 0;                 /* simulated seconds since start */
+    this.skew = { SIM: 0, XMTR: 0, PLC: 0, HMI: 0 };
+    this.epoch = Date.UTC(2026, 8, 15, 2, 14, 0) / 1000; /* fixed wall epoch */
+  }
+  Clock.prototype.step = function (dt) { this.t += dt; };
+  Clock.prototype.stampFor = function (src) {
+    var s = this.epoch + this.t + (this.skew[src] || 0);
+    var d = new Date(s * 1000);
+    function p(n) { return (n < 10 ? '0' : '') + n; }
+    return p(d.getUTCHours()) + ':' + p(d.getUTCMinutes()) + ':' + p(d.getUTCSeconds());
+  };
+  Clock.prototype.setSkew = function (map) {
+    for (var k in map) { if (Object.prototype.hasOwnProperty.call(map, k)) { this.skew[k] = map[k]; } }
+  };
+
+  /* ------------------------------ TagTable ------------------------------ */
+  /* Quality follows the OPC convention students will meet again: GOOD,
+     UNCERTAIN, BAD. Quality is a property of the tag, not of the display. */
+  function TagTable() { this.tags = {}; }
+  TagTable.prototype.define = function (name, meta) {
+    this.tags[name] = {
+      name: name,
+      desc: meta.desc || '',
+      units: meta.units || '',
+      lo: meta.lo === undefined ? 0 : meta.lo,
+      hi: meta.hi === undefined ? 100 : meta.hi,
+      value: meta.value === undefined ? 0 : meta.value,
+      quality: 'GOOD'
+    };
+    return this.tags[name];
+  };
+  TagTable.prototype.set = function (name, value, quality) {
+    var t = this.tags[name];
+    if (!t) { return null; }
+    t.value = value;
+    if (quality) { t.quality = quality; }
+    return t;
+  };
+  TagTable.prototype.get = function (name) { return this.tags[name]; };
+
+  /* ------------------------------- Faults ------------------------------- */
+  /* Every module registers its faults here with the same three categories.
+     Category is what the assessment layer grades against, and it is the
+     single most transferable idea in the whole simulator series. */
+  var CATEGORY = { mech: 'Mechanical', conf: 'Configuration', advr: 'Adversarial' };
+
+  function Faults(log) {
+    this.defs = {};
+    this.active = {};
+    this.log = log;
+  }
+  Faults.prototype.define = function (id, def) {
+    def.id = id;
+    this.defs[id] = def;
+    return def;
+  };
+  Faults.prototype.isActive = function (id) { return !!this.active[id]; };
+  Faults.prototype.set = function (id, on) {
+    var d = this.defs[id];
+    if (!d) { return; }
+    if (on && !this.active[id]) {
+      this.active[id] = { since: 0 };
+      if (this.log) { this.log.add('SIM', d.tag || '\u2014', 'Fault injected: ' + d.label); }
+      if (d.onSet) { d.onSet(); }
+    } else if (!on && this.active[id]) {
+      delete this.active[id];
+      if (this.log) { this.log.add('SIM', d.tag || '\u2014', 'Fault cleared: ' + d.label); }
+      if (d.onClear) { d.onClear(); }
+    }
+  };
+  Faults.prototype.clearAll = function () {
+    var ids = Object.keys(this.active);
+    for (var i = 0; i < ids.length; i++) { this.set(ids[i], false); }
+  };
+  Faults.prototype.activeIds = function () { return Object.keys(this.active); };
+  Faults.prototype.tick = function (dt) {
+    for (var id in this.active) {
+      if (Object.prototype.hasOwnProperty.call(this.active, id)) { this.active[id].since += dt; }
+    }
+  };
+  Faults.prototype.age = function (id) { return this.active[id] ? this.active[id].since : 0; };
+
+  /* --------------------------------- Log -------------------------------- */
+  function Log(clock, limit) {
+    this.clock = clock;
+    this.limit = limit || 200;
+    this.rows = [];
+    this.listeners = [];
+  }
+  Log.prototype.add = function (src, tag, msg) {
+    this.rows.unshift({ ts: this.clock.stampFor(src), src: src, tag: tag, msg: msg });
+    if (this.rows.length > this.limit) { this.rows.pop(); }
+    for (var i = 0; i < this.listeners.length; i++) { this.listeners[i](this.rows); }
+  };
+  Log.prototype.clear = function () {
+    this.rows = [];
+    for (var i = 0; i < this.listeners.length; i++) { this.listeners[i](this.rows); }
+  };
+  Log.prototype.onChange = function (fn) { this.listeners.push(fn); };
+
+  /* -------------------------------- Engine ------------------------------ */
+  /* Fixed timestep with an accumulator. A slow laptop drops frames; it must
+     not change the physics. This is the same reason a PLC has a scan budget,
+     and it is worth saying so out loud when a student asks. */
+  function Engine(clock) {
+    this.clock = clock;
+    this.acc = 0;
+    this.last = 0;
+    this.running = false;
+    this.stepFns = [];
+    this.drawFns = [];
+    this.raf = null;
+  }
+  Engine.prototype.onStep = function (fn) { this.stepFns.push(fn); };
+  Engine.prototype.onDraw = function (fn) { this.drawFns.push(fn); };
+  Engine.prototype.tickOnce = function (dt) {
+    this.clock.step(dt);
+    for (var i = 0; i < this.stepFns.length; i++) { this.stepFns[i](dt); }
+  };
+  Engine.prototype.frame = function (now) {
+    if (!this.running) { return; }
+    if (!this.last) { this.last = now; }
+    var elapsed = (now - this.last) / 1000;
+    this.last = now;
+    if (elapsed > 0.25) { elapsed = 0.25; } /* never spiral after a tab switch */
+    this.acc += elapsed;
+    var guard = 0;
+    while (this.acc >= DT && guard < 200) { this.tickOnce(DT); this.acc -= DT; guard++; }
+    for (var i = 0; i < this.drawFns.length; i++) { this.drawFns[i](); }
+    var self = this;
+    this.raf = window.requestAnimationFrame(function (t) { self.frame(t); });
+  };
+  Engine.prototype.start = function () {
+    if (this.running) { return; }
+    this.running = true;
+    this.last = 0;
+    var self = this;
+    if (typeof window !== 'undefined' && window.requestAnimationFrame) {
+      this.raf = window.requestAnimationFrame(function (t) { self.frame(t); });
+    }
+  };
+  Engine.prototype.stop = function () {
+    this.running = false;
+    if (this.raf && window.cancelAnimationFrame) { window.cancelAnimationFrame(this.raf); }
+  };
+
+  return {
+    DT: DT, Util: Util, CATEGORY: CATEGORY,
+    Clock: Clock, TagTable: TagTable, Faults: Faults, Log: Log, Engine: Engine
+  };
+}());
+/* ========================== END OT-SIM CORE v1.0 ========================== */
+
+/* ============================================================================
+ * MODULE 08 MODEL — discrete I/O, motor starter, hardwired control circuit
+ * Clearwater intake pump P-101, 40 HP across the line.
+ * ========================================================================= */
+(function () {
+  'use strict';
+
+  var U = OTSim.Util;
+  var clock = new OTSim.Clock();
+  var log = new OTSim.Log(clock, 140);
+  var faults = new OTSim.Faults(log);
+  var tags = new OTSim.TagTable();
+  var engine = new OTSim.Engine(clock);
+  var NS = 'http://www.w3.org/2000/svg';
+
+  var FLA = 48;                 /* full load amps */
+  var INRUSH = 6.0;             /* times FLA, first half second */
+  /* Class 20: the relay must carry locked rotor current, about six times full
+     load, for twenty seconds before tripping, precisely so that starting
+     inrush does not trip it. rate = (ratio^2 - 1) * TRIP_K percent per second,
+     so 100% in 20 s at ratio 6 gives TRIP_K = 5/35. */
+  var TRIP_K = 5 / 35;
+
+  tags.define('P-101-CMD', { desc: 'Run command', units: 'bit', lo: 0, hi: 1 });
+  tags.define('P-101-FB', { desc: 'Run feedback', units: 'bit', lo: 0, hi: 1 });
+  tags.define('GS-101', { desc: 'Coupling guard interlock', units: 'bit', lo: 0, hi: 1 });
+
+  var S = {
+    startPB: false, stopPB: false, estop: false, olTripped: false,
+    guardOpen: false, wireBroken: false, wiring: 'NC',
+    load: 1.0, amps: 0, thermal: 0, runTime: 0,
+    coil: false, mains: false, aux: false,
+    plcCmd: false, lastMains: false, lastCoil: false,
+    narrow: false,
+    exActive: false, exFault: null, exRight: 0, exTotal: 0
+  };
+
+  /* --------------------------- fault definitions ------------------------- */
+  var F = [
+    { id: 'welded',      cat: 'mech', label: 'Main contacts welded closed', tag: 'P-101' },
+    { id: 'auxfail',     cat: 'mech', label: 'Auxiliary contact failed open', tag: 'P-101-FB' },
+    { id: 'coilopen',    cat: 'mech', label: 'Contactor coil open circuit', tag: 'P-101' },
+    { id: 'estopviaplc', cat: 'conf', label: 'E-stop routed through the controller', tag: 'ES-101' },
+    { id: 'olauto',      cat: 'conf', label: 'Overload set to automatic reset', tag: 'OL-101' },
+    { id: 'nowire',      cat: 'conf', label: 'Guard interlock wired normally open', tag: 'GS-101' },
+    { id: 'plcstart',    cat: 'advr', label: 'Start command asserted continuously', tag: 'P-101-CMD' },
+    { id: 'plcfeedback', cat: 'advr', label: 'Run feedback reported as stopped', tag: 'P-101-FB' }
+  ];
+  for (var i = 0; i < F.length; i++) {
+    (function (d) {
+      faults.define(d.id, {
+        cat: d.cat, label: d.label, tag: d.tag,
+        onSet: function () {
+          if (d.id === 'nowire') { S.wiring = 'NO'; }
+          if (d.id === 'estopviaplc') {
+            log.add('SIM', 'ES-101', 'E-stop contact removed from the coil circuit and wired to %I0.2');
+          }
+        },
+        onClear: function () { if (d.id === 'nowire') { S.wiring = 'NC'; } }
+      });
+    }(F[i]));
+  }
+  function catOf(id) { return faults.defs[id] ? faults.defs[id].cat : null; }
+
+  /* ------------------------------ the wiring ----------------------------- */
+  /* GS-101 is the one protection that goes through the controller, so how it
+     is wired decides what a broken wire means. Same argument as live zero. */
+  function gsInput() {
+    if (S.wireBroken) { return 0; }
+    return S.wiring === 'NC' ? (S.guardOpen ? 0 : 1) : (S.guardOpen ? 1 : 0);
+  }
+  function guardPermissive() {
+    return S.wiring === 'NC' ? gsInput() === 1 : gsInput() === 0;
+  }
+
+  /* the hardwired series string, none of which the controller touches */
+  function estopContact() { return faults.isActive('estopviaplc') ? true : !S.estop; }
+  function olContact() { return !S.olTripped; }
+  function stopContact() { return !S.stopPB; }
+
+  /* the controller's own run command */
+  function plcLogic() {
+    if (faults.isActive('plcstart')) { return true; }
+    var estopOk = faults.isActive('estopviaplc') ? !S.estop : true;
+    var seal = S.plcCmd;
+    return (S.startPB || seal) && !S.stopPB && guardPermissive() && estopOk;
+  }
+
+  function stepModel(dt) {
+    faults.tick(dt);
+
+    S.plcCmd = plcLogic();
+    tags.set('P-101-CMD', S.plcCmd ? 1 : 0);
+
+    /* The coil circuit. Stop functions are in series and hardwired; the only
+       start path is the relay the controller drives. The seal-in lives in the
+       controller's logic rather than in a mechanical auxiliary contact, which
+       is the usual modern arrangement and the one that leaves a guard interlock
+       able to do anything once the motor is already running. */
+    var startGroup = S.plcCmd;
+    var energised = estopContact() && olContact() && stopContact() && startGroup
+      && !faults.isActive('coilopen');
+    S.coil = energised;
+    S.mains = energised || faults.isActive('welded');
+    S.aux = energised && !faults.isActive('auxfail');
+    tags.set('P-101-FB', S.aux ? 1 : 0);
+    tags.set('GS-101', gsInput());
+
+    /* motor current and the overload's thermal memory */
+    if (S.mains) {
+      S.runTime += dt;
+      var mult = S.runTime < 0.5 ? INRUSH : S.load;
+      S.amps = FLA * mult;
+    } else { S.runTime = 0; S.amps = 0; }
+
+    var ratio = S.amps / FLA;
+    if (ratio > 1.05) { S.thermal += (ratio * ratio - 1) * TRIP_K * dt; }
+    else { S.thermal -= 2.5 * dt; }
+    S.thermal = U.clamp(S.thermal, 0, 100);
+
+    if (S.thermal >= 100 && !S.olTripped) {
+      S.olTripped = true;
+      log.add('SIM', 'OL-101', 'Overload tripped at ' + U.fix(S.amps, 0) + ' A \u2014 coil circuit opened');
+    }
+    if (S.olTripped && faults.isActive('olauto') && S.thermal < 30) {
+      S.olTripped = false;
+      log.add('SIM', 'OL-101', 'Overload reset itself \u2014 the motor may restart with nobody present');
+    }
+
+    if (S.mains !== S.lastMains) {
+      log.add('SIM', 'P-101', S.mains ? 'Motor running' : 'Motor stopped');
+      S.lastMains = S.mains;
+    }
+    if (S.coil !== S.lastCoil) {
+      log.add('PLC', 'P-101-FB', S.coil ? 'Contactor coil energised' : 'Contactor coil de-energised');
+      S.lastCoil = S.coil;
+    }
+  }
+
+  /* --------------------------- reachability model ------------------------ */
+  function reachability() {
+    var viaPlc = faults.isActive('estopviaplc');
+    return [
+      { id: 'estop', nm: 'Emergency stop ES-101',
+        sub: viaPlc ? 'Wired to controller input %I0.2, logic decides'
+                    : 'NC contact in series with the coil, 120 VAC',
+        state: viaPlc ? 'gone' : 'hard' },
+      { id: 'ol', nm: 'Overload relay OL-101',
+        sub: 'NC contact in series with the coil, thermal element on the load side',
+        state: 'hard' },
+      { id: 'stop', nm: 'Stop pushbutton',
+        sub: 'NC contact in series with the coil, on the enclosure door',
+        state: 'hard' },
+      { id: 'start', nm: 'Start and seal-in',
+        sub: 'Panel START is %I0.3, the seal is logic, %Q0.0 drives relay CR',
+        state: 'soft' },
+      { id: 'guard', nm: 'Guard interlock GS-101',
+        sub: 'Controller input %I0.1, wired ' + (S.wiring === 'NC' ? 'normally closed' : 'normally open'),
+        state: S.wiring === 'NC' ? 'soft' : 'gone' }
+    ];
+  }
+  function hardCount() {
+    var r = reachability(), n = 0;
+    for (var k = 0; k < r.length; k++) { if (r[k].state === 'hard') { n++; } }
+    return n;
+  }
+
+  /* -------------------------------- drawing ------------------------------ */
+  var el = {};
+  function $(id) { if (!el[id]) { el[id] = document.getElementById(id); } return el[id]; }
+  function mk(tag, attrs, cls) {
+    var n = document.createElementNS(NS, tag);
+    for (var k in attrs) { if (Object.prototype.hasOwnProperty.call(attrs, k)) { n.setAttribute(k, attrs[k]); } }
+    if (cls) { n.setAttribute('class', cls); }
+    return n;
+  }
+  function txt(g, x, y, s, cls, size, anchor, weight) {
+    var t = mk('text', { x: x, y: y, 'font-size': size || 10 }, cls || 'silk');
+    if (anchor) { t.setAttribute('text-anchor', anchor); }
+    if (weight) { t.setAttribute('font-weight', weight); }
+    t.textContent = s; g.appendChild(t);
+    return t;
+  }
+
+  /* a normally closed contact: two bars with a bar across them */
+  function ncContact(g, x, y, conducting, label) {
+    var c = conducting ? ' hot' : ' open';
+    g.appendChild(mk('line', { x1: x - 8, y1: y - 12, x2: x - 8, y2: y + 12, 'stroke-width': 2 }, 'elem' + c));
+    g.appendChild(mk('line', { x1: x + 8, y1: y - 12, x2: x + 8, y2: y + 12, 'stroke-width': 2 }, 'elem' + c));
+    g.appendChild(mk('line', { x1: x - 12, y1: y + 12, x2: x + 12, y2: y - 12, 'stroke-width': 2 }, 'elem' + c));
+    if (label) { txt(g, x, y - 20, label, conducting ? 'silk-b' : 'silk-f', 10, 'middle', 700); }
+  }
+  function noContact(g, x, y, conducting, label) {
+    var c = conducting ? ' hot' : '';
+    g.appendChild(mk('line', { x1: x - 8, y1: y - 12, x2: x - 8, y2: y + 12, 'stroke-width': 2 }, 'elem' + c));
+    g.appendChild(mk('line', { x1: x + 8, y1: y - 12, x2: x + 8, y2: y + 12, 'stroke-width': 2 }, 'elem' + c));
+    if (label) { txt(g, x, y - 20, label, conducting ? 'silk-b' : 'silk', 10, 'middle', 700); }
+  }
+  function coilSym(g, x, y, energised, label) {
+    var c = energised ? ' hot' : '';
+    g.appendChild(mk('path', { d: 'M' + (x - 10) + ' ' + (y - 13) + ' A 15 15 0 0 0 ' + (x - 10) + ' ' + (y + 13), 'stroke-width': 2 }, 'coil' + c));
+    g.appendChild(mk('path', { d: 'M' + (x + 10) + ' ' + (y - 13) + ' A 15 15 0 0 1 ' + (x + 10) + ' ' + (y + 13), 'stroke-width': 2 }, 'coil' + c));
+    txt(g, x, y - 22, label, energised ? 'silk-s' : 'silk', 11, 'middle', 700);
+  }
+  function wire(g, d, hot) { g.appendChild(mk('path', { d: d, 'stroke-width': 2 }, 'wire' + (hot ? ' hot' : ''))); }
+
+  /* --------------------------- the power circuit ------------------------- */
+  function drawPower() {
+    var g = $('pwrG');
+    while (g.firstChild) { g.removeChild(g.firstChild); }
+    var xs = [70, 110, 150], k;
+    var live = S.mains;
+
+    txt(g, 110, 26, '480 VAC 3\u03c6', 'silk-b', 11, 'middle', 700);
+    for (k = 0; k < 3; k++) {
+      g.appendChild(mk('path', { d: 'M' + xs[k] + ' 34 V96', 'stroke-width': 2.5 }, 'pwr hot'));
+      g.appendChild(mk('path', { d: 'M' + xs[k] + ' 118 V168', 'stroke-width': 2.5 }, 'pwr hot'));
+      /* fuse */
+      g.appendChild(mk('rect', { x: xs[k] - 6, y: 96, width: 12, height: 22, rx: 2, 'stroke-width': 1.5 }, 'box'));
+      /* contactor main contact, drawn as a blade so the open gap is visible */
+      g.appendChild(mk('line', { x1: xs[k] - 7, y1: 168, x2: xs[k] + 7, y2: 168, 'stroke-width': 2 }, 'pwr'));
+      g.appendChild(mk('line', { x1: xs[k] - 7, y1: 196, x2: xs[k] + 7, y2: 196, 'stroke-width': 2 }, 'pwr'));
+      g.appendChild(mk('line', { x1: xs[k], y1: 168, x2: xs[k] + (live ? 0 : 13), y2: 196, 'stroke-width': 2.5 },
+        live ? 'pwr hot' : 'pwr'));
+      g.appendChild(mk('path', { d: 'M' + xs[k] + ' 196 V236', 'stroke-width': 2.5 }, live ? 'pwr hot' : 'pwr'));
+      /* overload heater */
+      g.appendChild(mk('rect', { x: xs[k] - 7, y: 236, width: 14, height: 26, rx: 2, 'stroke-width': 1.5 }, 'box'));
+      g.appendChild(mk('path', { d: 'M' + xs[k] + ' 262 V318', 'stroke-width': 2.5 }, live ? 'pwr hot' : 'pwr'));
+    }
+    txt(g, 176, 186, 'M', 'silk-b', 12, 'start', 700);
+    txt(g, 176, 254, 'OL', 'silk-b', 12, 'start', 700);
+    txt(g, 176, 110, 'FU', 'silk-b', 12, 'start', 700);
+
+    g.appendChild(mk('circle', { cx: 110, cy: 358, r: 40, 'stroke-width': 2 },
+      'motor' + (S.mains ? ' run' : '')));
+    txt(g, 110, 354, 'M', 'silk-b', 20, 'middle', 700);
+    txt(g, 110, 372, '40 HP', 'silk', 10, 'middle');
+    txt(g, 110, 418, 'P-101', 'silk-b', 12, 'middle', 700);
+    txt(g, 110, 434, S.mains ? U.fix(S.amps, 0) + ' A' : 'stopped', S.mains ? 'silk-s' : 'silk', 11, 'middle');
+    txt(g, 110, 452, 'POWER CIRCUIT', 'silk', 9, 'middle');
+  }
+
+  /* --------------------------- the control circuit ----------------------- */
+  function drawControl() {
+    var g = $('ctrlG');
+    while (g.firstChild) { g.removeChild(g.firstChild); }
+    var Y = 150, X0 = 300, X1 = 962;
+    var viaPlc = faults.isActive('estopviaplc');
+
+    /* the hardwired boundary */
+    if (!viaPlc) {
+      g.appendChild(mk('rect', { x: 312, y: 96, width: 300, height: 108, rx: 4 }, 'box hard'));
+      txt(g, 318, 112, 'HARDWIRED \u2014 NO CONTROLLER CONNECTION', 'silk-s', 9.5);
+    } else {
+      g.appendChild(mk('rect', { x: 400, y: 96, width: 212, height: 108, rx: 4 }, 'box hard'));
+      txt(g, 406, 112, 'HARDWIRED', 'silk-s', 9.5);
+    }
+
+    var e1 = estopContact(), e2 = olContact(), e3 = stopContact();
+    var startGroup = S.startPB || S.plcCmd || S.coil;
+
+    g.appendChild(mk('path', { d: 'M' + X0 + ' 130 V' + (Y + 90), 'stroke-width': 2.5 }, 'wire hot'));
+    txt(g, X0 - 6, 126, 'X1', 'silk-b', 11, 'end', 700);
+    txt(g, X0 - 6, 140, '120V', 'silk', 9, 'end');
+
+    /* series string */
+    wire(g, 'M' + X0 + ' ' + Y + ' H352', true);
+    if (viaPlc) {
+      txt(g, 360, Y + 4, '\u2014 removed \u2014', 'silk-f', 10);
+      wire(g, 'M352 ' + Y + ' H452', true);
+    } else {
+      ncContact(g, 366, Y, e1, 'ES-101');
+      txt(g, 366, Y + 30, 'E-STOP', 'silk', 9, 'middle');
+      wire(g, 'M374 ' + Y + ' H452', e1);
+    }
+    ncContact(g, 466, Y, e1 && e2, 'OL-101');
+    txt(g, 466, Y + 30, 'OVERLOAD', 'silk', 9, 'middle');
+    wire(g, 'M474 ' + Y + ' H552', e1 && e2);
+    ncContact(g, 566, Y, e1 && e2 && e3, 'STOP');
+    txt(g, 566, Y + 30, 'PUSHBUTTON', 'silk', 9, 'middle');
+    var upstream = e1 && e2 && e3;
+    wire(g, 'M574 ' + Y + ' H648', upstream);
+
+    /* parallel start group */
+    var bx0 = 648, bx1 = 800;
+    var rows = [
+      { y: Y, on: S.plcCmd, lbl: 'CR', sub: 'relay driven by %Q0.0' }
+    ];
+    for (var r = 0; r < rows.length; r++) {
+      var rr = rows[r];
+      var branchHot = upstream && rr.on;
+      if (r > 0) {
+        wire(g, 'M' + bx0 + ' ' + Y + ' V' + rr.y, upstream);
+        wire(g, 'M' + bx1 + ' ' + Y + ' V' + rr.y, branchHot);
+      }
+      wire(g, 'M' + bx0 + ' ' + rr.y + ' H' + (rr.y === Y ? 716 : 716), upstream);
+      noContact(g, 724, rr.y, branchHot, rr.lbl);
+      txt(g, 724, rr.y + 26, rr.sub, 'silk', 8.5, 'middle');
+      wire(g, 'M732 ' + rr.y + ' H' + bx1, branchHot);
+    }
+
+    wire(g, 'M' + bx1 + ' ' + Y + ' H846', upstream && startGroup);
+    coilSym(g, 862, Y, S.coil, 'M');
+    txt(g, 862, Y + 30, 'CONTACTOR COIL', 'silk', 9, 'middle');
+    wire(g, 'M878 ' + Y + ' H' + X1, S.coil);
+    g.appendChild(mk('path', { d: 'M' + X1 + ' 130 V' + (Y + 90), 'stroke-width': 2.5 }, 'wire' + (S.coil ? ' hot' : '')));
+    txt(g, X1 + 6, 126, 'X2', 'silk-b', 11, 'start', 700);
+    txt(g, 630, 92, 'CONTROL CIRCUIT', 'silk', 9);
+  }
+
+  /* ------------------------------ the controller ------------------------- */
+  function drawPlc() {
+    var g = $('plcG');
+    while (g.firstChild) { g.removeChild(g.firstChild); }
+    var viaPlc = faults.isActive('estopviaplc');
+    var plcH = viaPlc ? 158 : 138;
+    g.appendChild(mk('rect', { x: 300, y: 300, width: 300, height: plcH, rx: 4, 'stroke-width': 2 }, 'box plc'));
+    txt(g, 316, 322, 'PLC-01', 'silk-v', 13, 'start', 700);
+    txt(g, 316, 338, 'CONTROLLER', 'silk', 9);
+
+    var pts = [
+      { l: '%Q0.0 start', v: S.plcCmd ? 1 : 0, y: 358 },
+      { l: '%I0.0 run feedback', v: S.aux ? 1 : 0, y: 378 },
+      { l: '%I0.1 guard GS-101', v: gsInput(), y: 398 },
+      { l: '%I0.3 start pushbutton', v: S.startPB ? 1 : 0, y: 418 }
+    ];
+    if (viaPlc) { pts.push({ l: '%I0.2 e-stop', v: S.estop ? 0 : 1, y: 438 }); }
+    for (var k = 0; k < pts.length; k++) {
+      txt(g, 316, pts[k].y, pts[k].l, 'silk', 10);
+      txt(g, 588, pts[k].y, String(pts[k].v), pts[k].v ? 'silk-s' : 'silk', 12, 'end', 700);
+    }
+
+    /* the only two wires between the controller and the circuit */
+    g.appendChild(mk('path', { d: 'M600 358 H724 V168' }, 'sig'));
+    g.appendChild(mk('path', { d: 'M884 168 V270 H616 V378' },
+      'sig' + (faults.isActive('auxfail') ? ' cut' : '')));
+    txt(g, 732, 250, 'drives CR', 'silk-v', 9);
+    txt(g, 634, 264, 'aux contact from the contactor', 'silk-v', 9);
+
+    /* the guard switch */
+    g.appendChild(mk('rect', { x: 660, y: 360, width: 150, height: 58, rx: 3, 'stroke-width': 1.5 }, 'box'));
+    txt(g, 672, 380, 'GS-101', 'silk-b', 11, 'start', 700);
+    txt(g, 672, 394, 'coupling guard', 'silk', 9);
+    txt(g, 672, 408, S.wiring === 'NC' ? 'wired N/C' : 'wired N/O',
+      S.wiring === 'NC' ? 'silk-s' : 'silk-f', 9);
+    g.appendChild(mk('path', { d: 'M660 396 H600' }, 'sig' + (S.wireBroken ? ' cut' : '')));
+    if (S.wireBroken) { txt(g, 614, 388, 'BROKEN', 'silk-f', 9); }
+
+    if (viaPlc) {
+      g.appendChild(mk('rect', { x: 840, y: 360, width: 130, height: 58, rx: 3, 'stroke-width': 1.5 }, 'box'));
+      txt(g, 852, 380, 'ES-101', 'silk-f', 11, 'start', 700);
+      txt(g, 852, 394, 'now an input', 'silk-f', 9);
+      txt(g, 852, 408, 'not in the coil circuit', 'silk-f', 8.5);
+      g.appendChild(mk('path', { d: 'M840 396 H600' }, 'sig'));
+    }
+  }
+
+  /* ------------------------------ side panels ---------------------------- */
+  var reachNodes = null;
+  function buildReach() {
+    var host = $('reachList');
+    while (host.firstChild) { host.removeChild(host.firstChild); }
+    reachNodes = [];
+    var r = reachability();
+    for (var k = 0; k < r.length; k++) {
+      var row = document.createElement('div'); row.className = 'rch hard';
+      var mid = document.createElement('div');
+      var nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = r[k].nm;
+      var sub = document.createElement('div'); sub.className = 'sub';
+      mid.appendChild(nm); mid.appendChild(sub);
+      var st = document.createElement('span'); st.className = 'st';
+      row.appendChild(mid); row.appendChild(st);
+      host.appendChild(row);
+      reachNodes.push({ row: row, sub: sub, st: st });
+    }
+  }
+  var RCH_TXT = { hard: 'Hardwired', soft: 'Via controller', gone: 'Defeated' };
+  function updateReach() {
+    var r = reachability();
+    for (var k = 0; k < reachNodes.length; k++) {
+      var cls = 'rch ' + r[k].state;
+      if (reachNodes[k].row.className !== cls) { reachNodes[k].row.className = cls; }
+      if (reachNodes[k].sub.textContent !== r[k].sub) { reachNodes[k].sub.textContent = r[k].sub; }
+      var t = RCH_TXT[r[k].state];
+      if (reachNodes[k].st.textContent !== t) { reachNodes[k].st.textContent = t; }
+    }
+  }
+
+  var ioNodes = null;
+  function buildIo() {
+    var body = $('ioBody');
+    while (body.firstChild) { body.removeChild(body.firstChild); }
+    ioNodes = [];
+    var rows = [
+      ['%Q0.0', 'Run command to CR'],
+      ['%I0.0', 'Run feedback, M auxiliary'],
+      ['%I0.1', 'Guard interlock GS-101'],
+      ['\u2014', 'Motor actually turning']
+    ];
+    for (var k = 0; k < rows.length; k++) {
+      var tr = document.createElement('tr');
+      var c1 = document.createElement('td'); c1.textContent = rows[k][0];
+      var c2 = document.createElement('td'); c2.className = 'b';
+      var c3 = document.createElement('td'); c3.className = 'nm'; c3.textContent = rows[k][1];
+      tr.appendChild(c1); tr.appendChild(c2); tr.appendChild(c3);
+      body.appendChild(tr);
+      ioNodes.push({ tr: tr, v: c2 });
+    }
+  }
+  function updateIo() {
+    var vals = [S.plcCmd ? 1 : 0, S.aux ? 1 : 0, gsInput(), S.mains ? 1 : 0];
+    for (var k = 0; k < ioNodes.length; k++) {
+      ioNodes[k].v.className = 'b ' + (vals[k] ? 'one' : 'zero');
+      ioNodes[k].v.textContent = String(vals[k]);
+    }
+    /* the feedback bit and the motor disagreeing is the finding */
+    var diverged = (S.aux ? 1 : 0) !== (S.mains ? 1 : 0);
+    ioNodes[1].tr.className = diverged ? 'diverged' : '';
+    ioNodes[3].tr.className = diverged ? 'diverged' : '';
+  }
+
+  var gsNodes = null;
+  function buildGs() {
+    var body = $('gsBody');
+    while (body.firstChild) { body.removeChild(body.firstChild); }
+    gsNodes = [];
+    var rows = ['Guard closed', 'Guard open', 'Field wire broken'];
+    for (var k = 0; k < rows.length; k++) {
+      var tr = document.createElement('tr');
+      var c1 = document.createElement('td'); c1.textContent = rows[k];
+      var c2 = document.createElement('td'); c2.className = 'b';
+      var c3 = document.createElement('td'); c3.className = 'nm';
+      tr.appendChild(c1); tr.appendChild(c2); tr.appendChild(c3);
+      body.appendChild(tr);
+      gsNodes.push({ tr: tr, v: c2, c: c3 });
+    }
+  }
+  function updateGs() {
+    var nc = S.wiring === 'NC';
+    var cases = [
+      { in: nc ? 1 : 0, perm: true },
+      { in: nc ? 0 : 1, perm: false },
+      { in: 0, perm: nc ? false : true }
+    ];
+    for (var k = 0; k < gsNodes.length; k++) {
+      gsNodes[k].v.className = 'b ' + (cases[k].in ? 'one' : 'zero');
+      gsNodes[k].v.textContent = String(cases[k].in);
+      gsNodes[k].c.textContent = cases[k].perm ? 'safe to run' : 'stop the motor';
+      gsNodes[k].tr.className = (k === 2 && cases[k].perm) ? 'diverged' : '';
+    }
+    $('gsNote').textContent = nc
+      ? 'Wired normally closed, a broken wire reads zero and the controller stops the motor. The failure is safe.'
+      : 'Wired normally open, a broken wire also reads zero \u2014 and zero means the guard is closed. The motor keeps running with the guard off and nothing reports it.';
+    $('wireNC').setAttribute('aria-pressed', nc ? 'true' : 'false');
+    $('wireNO').setAttribute('aria-pressed', nc ? 'false' : 'true');
+  }
+
+  /* -------------------------------- render ------------------------------- */
+  function draw() {
+    drawPower(); drawControl(); drawPlc();
+    updateReach(); updateIo(); updateGs();
+
+    $('mRun').textContent = S.mains ? 'RUNNING' : 'STOPPED';
+    $('mRun').parentNode.className = 'ms ' + (S.mains ? 'good' : '');
+    $('mAmps').textContent = U.fix(S.amps, 1);
+    $('mAmps').parentNode.className = 'ms ' + (S.amps > FLA * 1.15 ? 'warn' : '');
+    $('mTherm').textContent = U.fix(S.thermal, 0) + '%';
+    var tb = $('mThermBar');
+    tb.style.width = U.fix(S.thermal, 0) + '%';
+    tb.className = S.thermal > 80 ? 'bad' : (S.thermal > 40 ? 'warn' : '');
+    $('mCoil').textContent = S.coil ? 'ENERGISED' : 'OPEN';
+    $('mCoil').parentNode.className = 'ms ' + (S.coil ? 'good' : '');
+
+    $('loadVal').textContent = U.fix(S.load) + ' \u00d7 FLA';
+    $('btnStart').setAttribute('aria-pressed', S.startPB ? 'true' : 'false');
+    $('btnEstop').setAttribute('aria-pressed', S.estop ? 'true' : 'false');
+    $('btnEstop').textContent = S.estop ? 'E\u2011STOP \u2014 TWIST TO RELEASE' : 'E\u2011STOP';
+    $('btnGuard').setAttribute('aria-pressed', S.guardOpen ? 'true' : 'false');
+    $('btnWire').setAttribute('aria-pressed', S.wireBroken ? 'true' : 'false');
+
+    var shown = faults.isActive('plcfeedback') ? 0 : (S.aux ? 1 : 0);
+    $('hmiState').textContent = shown ? 'RUNNING' : 'STOPPED';
+    $('hmiState').style.color = shown ? 'var(--safe)' : 'var(--ink-3)';
+    $('hmiNote').textContent = (shown ? 1 : 0) !== (S.mains ? 1 : 0)
+      ? 'The screen and the shaft disagree. Only a meter at the panel settles this.'
+      : 'The screen agrees with the motor.';
+
+    var mp = $('motorPill');
+    mp.className = 'pill ' + (S.mains ? (S.coil ? 'q-good' : 'q-bad') : 'q-good');
+    mp.textContent = S.mains ? (S.coil ? 'Running' : 'Running, coil dead') : 'Stopped';
+    $('ctrlLbl').textContent = S.coil ? 'Coil energised' : 'Coil de-energised';
+
+    var hc = hardCount();
+    $('reachV').textContent = hc + ' / 5';
+    $('reachStat').className = 'ms ' + (hc >= 3 ? 'good' : 'bad');
+    $('reachSub').textContent = hc >= 3
+      ? 'counted from the wiring, not from the network'
+      : 'a protection has moved onto the network';
+
+    var bar = $('consqBar'), tg = $('consqTag'), tt = $('consqTxt');
+    var cls = 'consq ok', lab = 'Normal', s;
+    if (S.mains && !S.coil) {
+      cls = 'consq trip'; lab = 'Uncommanded';
+      s = 'The motor is turning with the coil circuit open. Nothing electrical or digital reports this.';
+    } else if (S.mains && faults.isActive('plcstart') && !S.estop) {
+      cls = 'consq alarm'; lab = 'Commanded from the controller';
+      s = 'The start command is asserted and the hardwired string is closed, so the motor runs.';
+    } else if (S.olTripped) {
+      cls = 'consq alarm'; lab = 'Overload tripped';
+      s = 'The overload has opened the coil circuit. It needs a manual reset at the panel.';
+    } else if (S.estop && faults.isActive('estopviaplc') && S.mains) {
+      cls = 'consq trip'; lab = 'E-stop ignored';
+      s = 'The button is pressed. It is an input now, and the controller deciding what it means.';
+    } else if (S.estop) {
+      cls = 'consq ok'; lab = 'E-stop held';
+      s = 'The coil circuit is broken at the button. The controller command, whatever it is, does nothing.';
+    } else if (S.mains) {
+      s = 'Motor running normally under a closed control circuit.';
+    } else {
+      s = 'Motor stopped, control circuit open, every hardwired protection in place.';
+    }
+    bar.className = cls; tg.textContent = lab; tt.textContent = s;
+  }
+
+  log.onChange(function (rows) {
+    var body = $('logBody');
+    if (!body) { return; }
+    while (body.firstChild) { body.removeChild(body.firstChild); }
+    var n = Math.min(rows.length, 60);
+    for (var r = 0; r < n; r++) {
+      var row = rows[r];
+      var tr = document.createElement('tr');
+      var td1 = document.createElement('td'); td1.textContent = row.ts;
+      if (clock.skew[row.src]) { td1.className = 'skewed'; }
+      var td2 = document.createElement('td'); td2.className = 'src src-' + row.src; td2.textContent = row.src;
+      var td3 = document.createElement('td'); td3.textContent = row.tag;
+      var td4 = document.createElement('td'); td4.className = 'msg'; td4.textContent = row.msg;
+      tr.appendChild(td1); tr.appendChild(td2); tr.appendChild(td3); tr.appendChild(td4);
+      body.appendChild(tr);
+    }
+  });
+
+  /* -------------------------------- wiring ------------------------------- */
+  function refreshFaultButtons() {
+    var btns = document.querySelectorAll('.fbtn');
+    for (var b = 0; b < btns.length; b++) {
+      var id = btns[b].getAttribute('data-fault');
+      btns[b].setAttribute('aria-pressed', faults.isActive(id) ? 'true' : 'false');
+    }
+    var ids = faults.activeIds();
+    var lbl = $('activeFaultLbl');
+    if (S.exActive) { lbl.textContent = 'Exercise running \u2014 fault hidden'; }
+    else if (!ids.length) { lbl.textContent = 'No fault active'; }
+    else {
+      var names = [];
+      for (var q = 0; q < ids.length; q++) { names.push(faults.defs[ids[q]].label); }
+      lbl.textContent = 'Active: ' + names.join('; ');
+    }
+  }
+  function applyViewport() { S.narrow = (typeof window !== 'undefined' && window.innerWidth < 700); }
+
+  /* momentary pushbuttons: held for a moment of model time, then released */
+  function momentary(key, ms) {
+    S[key] = true;
+    window.setTimeout(function () { S[key] = false; }, ms || 400);
+  }
+
+  function init() {
+    var tb = $('themeBtn');
+    tb.addEventListener('click', function () {
+      var on = tb.getAttribute('aria-pressed') === 'true';
+      document.documentElement.setAttribute('data-theme', on ? 'light' : 'dark');
+      tb.setAttribute('aria-pressed', on ? 'false' : 'true');
+      tb.textContent = on ? 'Dark' : 'Light';
+    });
+
+    $('btnStart').addEventListener('click', function () {
+      momentary('startPB'); log.add('SIM', 'P-101', 'START pressed at the panel');
+    });
+    $('btnStop').addEventListener('click', function () {
+      momentary('stopPB'); log.add('SIM', 'P-101', 'STOP pressed at the panel');
+    });
+    $('btnEstop').addEventListener('click', function () {
+      S.estop = !S.estop;
+      log.add('SIM', 'ES-101', S.estop ? 'Emergency stop pressed' : 'Emergency stop released');
+    });
+    $('btnOlReset').addEventListener('click', function () {
+      if (!S.olTripped) { return; }
+      if (S.thermal > 45) {
+        log.add('SIM', 'OL-101', 'Reset refused \u2014 the thermal element has not cooled');
+        return;
+      }
+      S.olTripped = false;
+      log.add('SIM', 'OL-101', 'Overload reset by hand at the panel');
+    });
+    $('btnGuard').addEventListener('click', function () {
+      S.guardOpen = !S.guardOpen;
+      log.add('SIM', 'GS-101', S.guardOpen ? 'Coupling guard opened' : 'Coupling guard closed');
+    });
+    $('btnWire').addEventListener('click', function () {
+      S.wireBroken = !S.wireBroken;
+      log.add('SIM', 'GS-101', S.wireBroken ? 'Field wire broken' : 'Field wire repaired');
+    });
+    $('wireNC').addEventListener('click', function () {
+      if (faults.isActive('nowire')) { return; }
+      S.wiring = 'NC'; log.add('SIM', 'GS-101', 'Rewired normally closed');
+    });
+    $('wireNO').addEventListener('click', function () {
+      S.wiring = 'NO'; log.add('SIM', 'GS-101', 'Rewired normally open');
+    });
+
+    var ld = $('load');
+    ld.addEventListener('input', function () { S.load = parseFloat(ld.value); });
+
+    $('resetBtn').addEventListener('click', function () {
+      faults.clearAll();
+      S.startPB = false; S.stopPB = false; S.estop = false; S.olTripped = false;
+      S.guardOpen = false; S.wireBroken = false; S.wiring = 'NC';
+      S.load = 1.0; S.amps = 0; S.thermal = 0; S.runTime = 0;
+      S.coil = false; S.mains = false; S.aux = false; S.plcCmd = false;
+      S.exActive = false; S.exFault = null;
+      $('load').value = '1';
+      $('exPanel').className = 'hidden'; $('exState').textContent = 'Not running';
+      refreshFaultButtons();
+      log.add('SIM', 'P-101', 'Bench reset. Motor stopped, all protections hardwired.');
+    });
+
+    var fb = document.querySelectorAll('.fbtn');
+    for (var b = 0; b < fb.length; b++) {
+      fb[b].addEventListener('click', function () {
+        var id = this.getAttribute('data-fault');
+        faults.set(id, !faults.isActive(id));
+        refreshFaultButtons();
+      });
+    }
+    $('clearFaults').addEventListener('click', function () {
+      faults.clearAll(); S.exActive = false; S.exFault = null;
+      $('exState').textContent = 'Not running'; $('exPanel').className = 'hidden';
+      refreshFaultButtons();
+    });
+
+    $('skewBtn').addEventListener('click', function () {
+      var on = this.getAttribute('aria-pressed') === 'true';
+      if (on) {
+        clock.setSkew({ PLC: 0, HMI: 0, SIM: 0 });
+        $('skewLbl').textContent = 'All sources synchronised to NTP';
+      } else {
+        clock.setSkew({ PLC: 47, HMI: -12, SIM: 0 });
+        $('skewLbl').textContent = 'PLC +47 s \u00b7 HMI \u221212 s \u00b7 panel events on NTP';
+      }
+      this.setAttribute('aria-pressed', on ? 'false' : 'true');
+      log.add('SIM', 'P-101', on ? 'Clock skew removed' : 'Clock skew introduced');
+    });
+    $('clearLog').addEventListener('click', function () { log.clear(); });
+
+    $('exStart').addEventListener('click', function () {
+      faults.clearAll();
+      S.estop = false; S.olTripped = false; S.guardOpen = false; S.wireBroken = false;
+      S.wiring = 'NC'; S.thermal = 0; S.load = 1.0; $('load').value = '1';
+      var pick = F[Math.floor(Math.random() * F.length)];
+      S.exFault = pick.id; S.exActive = true;
+      faults.set(pick.id, true);
+      $('exPanel').className = '';
+      $('exVerdict').className = 'verdict hidden';
+      $('exState').textContent = 'A fault is active. Try to start it, then try to stop it.';
+      refreshFaultButtons();
+    });
+    var eb = document.querySelectorAll('.exbtn');
+    for (var e = 0; e < eb.length; e++) {
+      eb[e].addEventListener('click', function () {
+        if (!S.exActive) { return; }
+        var guess = this.getAttribute('data-cat');
+        var truth = catOf(S.exFault);
+        var okk = guess === truth;
+        S.exTotal++; if (okk) { S.exRight++; }
+        var v = $('exVerdict');
+        v.className = 'verdict ' + (okk ? 'right' : 'wrong');
+        v.textContent = (okk ? 'Correct. ' : 'Not quite. ') + 'The injected fault was ' +
+          faults.defs[S.exFault].label.toLowerCase() + ' \u2014 ' + OTSim.CATEGORY[truth].toLowerCase() + '.';
+        $('exScore').textContent = S.exRight + ' / ' + S.exTotal;
+        S.exActive = false;
+        $('exState').textContent = 'Answered. Draw another.';
+        refreshFaultButtons();
+      });
+    }
+
+    applyViewport();
+    window.addEventListener('resize', applyViewport);
+    buildReach(); buildIo(); buildGs();
+    refreshFaultButtons();
+    log.add('SIM', 'P-101', 'Starter energised. Motor stopped, 3 of 5 protections hardwired.');
+
+    engine.onStep(stepModel);
+    engine.onDraw(draw);
+    draw();
+    engine.start();
+  }
+
+  window.OTSIM_M08 = {
+    state: S, faults: faults, tags: tags, engine: engine, log: log,
+    gsInput: gsInput, guardPermissive: guardPermissive, reachability: reachability,
+    hardCount: hardCount, estopContact: estopContact,
+    press: function (k, ms) { momentary(k, ms); },
+    step: function (n) { for (var k = 0; k < (n || 1); k++) { engine.tickOnce(OTSim.DT); } draw(); }
+  };
+
+  if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', init); }
+  else { init(); }
+}());
+</script>
+</body>
+</html>

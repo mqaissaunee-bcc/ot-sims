@@ -1,0 +1,1778 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OT-SIM 05 &middot; The Safety Instrumented System | Teaching Operational Technologies</title>
+<meta name="description" content="A read-only browser bench showing why the safety system is a separate system. Watch an attack on the control system get caught by an independent trip, then watch the same attack succeed once that independence is gone. Layers of protection, 2oo3 voting, proof testing and SIL.">
+<style>
+/* ============================================================================
+   OT-SIM DESIGN TOKENS v1.0
+   Panel instrumentation palette. Light = cabinet door open under shop lights.
+   Dark  = same cabinet at 3 a.m. with only the transmitter LCD lit.
+   ========================================================================= */
+:root {
+  color-scheme: light dark;
+  --fs: 1;
+
+  --panel:      #E7EAEC;
+  --panel-deep: #D8DDE0;
+  --card:       #FCFDFD;
+  --ink:        #12191F;
+  --ink-2:      #46545F;
+  --ink-3:      #57636B;
+  --rule:       #C2C9CE;
+  --rule-soft:  #DDE2E5;
+
+  --loop:       #0E5C8A;   /* instrument blue — the signal itself */
+  --live:       #007FA3;   /* energized cyan — current in motion */
+  --amber:      #92590A;   /* caution / out of spec */
+  --fault:      #A3201A;   /* fault band */
+  --safe:       #1B6644;   /* in tolerance */
+  --violet:     #5B3E8E;   /* adversarial */
+
+  --loop-wash:  #E4EFF5;
+  --amber-wash: #F6EEDD;
+  --fault-wash: #F7E4E2;
+  --safe-wash:  #E2F0E9;
+  --violet-wash:#EDE7F5;
+
+  --shadow: 0 1px 2px rgba(18,25,31,.10), 0 6px 18px rgba(18,25,31,.06);
+  --radius: 3px;
+
+  --sans: "IBM Plex Sans", ui-sans-serif, system-ui, "Segoe UI", Helvetica, Arial, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", "Cascadia Mono", Consolas, "Liberation Mono", monospace;
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+
+  --step-0: clamp(.94rem, .90rem + .18vw, 1.02rem);
+  --step-1: clamp(1.06rem, 1.00rem + .30vw, 1.20rem);
+  --step-2: clamp(1.30rem, 1.15rem + .70vw, 1.70rem);
+  --step-3: clamp(1.70rem, 1.35rem + 1.6vw, 2.60rem);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --panel:      #0D1317;
+    --panel-deep: #080C0F;
+    --card:       #151E24;
+    --ink:        #E7EDF1;
+    --ink-2:      #A8B6C0;
+    --ink-3:      #7C8B96;
+    --rule:       #2B3941;
+    --rule-soft:  #202C33;
+
+    --loop:       #5FB6E0;
+    --live:       #2FD3F5;
+    --amber:      #E0A63C;
+    --fault:      #F0736A;
+    --safe:       #59C596;
+    --violet:     #B394E8;
+
+    --loop-wash:  #122C39;
+    --amber-wash: #33280F;
+    --fault-wash: #351A18;
+    --safe-wash:  #122E24;
+    --violet-wash:#241D38;
+
+    --shadow: 0 1px 2px rgba(0,0,0,.5), 0 8px 24px rgba(0,0,0,.35);
+  }
+}
+html[data-theme="dark"] {
+  --panel:#0D1317; --panel-deep:#080C0F; --card:#151E24;
+  --ink:#E7EDF1; --ink-2:#A8B6C0; --ink-3:#7C8B96;
+  --rule:#2B3941; --rule-soft:#202C33;
+  --loop:#5FB6E0; --live:#2FD3F5; --amber:#E0A63C; --fault:#F0736A; --safe:#59C596; --violet:#B394E8;
+  --loop-wash:#122C39; --amber-wash:#33280F; --fault-wash:#351A18; --safe-wash:#122E24; --violet-wash:#241D38;
+  --shadow: 0 1px 2px rgba(0,0,0,.5), 0 8px 24px rgba(0,0,0,.35);
+}
+html[data-theme="light"] {
+  --panel:#E7EAEC; --panel-deep:#D8DDE0; --card:#FCFDFD;
+  --ink:#12191F; --ink-2:#46545F; --ink-3:#57636B;
+  --rule:#C2C9CE; --rule-soft:#DDE2E5;
+  --loop:#0E5C8A; --live:#007FA3; --amber:#92590A; --fault:#A3201A; --safe:#1B6644; --violet:#5B3E8E;
+  --loop-wash:#E4EFF5; --amber-wash:#F6EEDD; --fault-wash:#F7E4E2; --safe-wash:#E2F0E9; --violet-wash:#EDE7F5;
+  --shadow: 0 1px 2px rgba(18,25,31,.10), 0 6px 18px rgba(18,25,31,.06);
+}
+
+*,*::before,*::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; font-size: calc(100% * var(--fs, 1)); }
+body {
+  margin: 0;
+  background: var(--panel);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: var(--step-0);
+  line-height: 1.55;
+}
+
+.skip-link {
+  position: absolute; left: -9999px; top: 0; z-index: 100;
+  background: var(--ink); color: var(--panel);
+  padding: .7rem 1rem; font-weight: 600;
+}
+.skip-link:focus { left: .5rem; top: .5rem; }
+
+:focus-visible {
+  outline: 2px solid var(--live);
+  outline-offset: 2px;
+}
+
+.wrap { max-width: 1180px; margin: 0 auto; padding: 0 clamp(.85rem, 3vw, 2rem); }
+
+/* ---- silkscreen legend: the uppercase micro-label stamped on real panels --- */
+.legend {
+  font-family: var(--mono);
+  font-size: .66rem;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  font-weight: 600;
+}
+
+/* --------------------------------- header -------------------------------- */
+.site-head {
+  border-bottom: 1px solid var(--rule);
+  background: var(--card);
+}
+.site-head .bar {
+  display: flex; align-items: center; gap: 1rem;
+  padding: .7rem 0; flex-wrap: wrap;
+}
+.brand {
+  display: flex; align-items: baseline; gap: .6rem;
+  /* at large text sizes the title has to be allowed to wrap, or it pushes the
+     whole header wider than the viewport */
+  flex-wrap: wrap; min-width: 0;
+}
+.brand .nm, .brand .sub { min-width: 0; overflow-wrap: anywhere; }
+.brand .sig {
+  font-family: var(--mono); font-weight: 700; font-size: .8rem;
+  letter-spacing: .1em;
+  color: var(--card); background: var(--loop);
+  padding: .2rem .45rem; border-radius: 2px;
+}
+.brand .nm { font-weight: 600; font-size: .9rem; }
+.brand .sub { color: var(--ink-3); font-size: .78rem; }
+.head-spacer { margin-left: auto; }
+
+button {
+  font: inherit; cursor: pointer;
+  color: var(--ink); background: var(--card);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  min-height: 44px; padding: .45rem .8rem;
+}
+button:hover { border-color: var(--loop); }
+button[aria-pressed="true"] { background: var(--loop); color: var(--card); border-color: var(--loop); }
+
+.btn-sm { min-height: 44px; padding: .35rem .7rem; font-size: .82rem; }
+
+/* ---------------------------------- hero --------------------------------- */
+.hero { padding: clamp(1.6rem,4vw,2.8rem) 0 1.2rem; }
+.hero h1 {
+  font-size: var(--step-3);
+  line-height: 1.02;
+  letter-spacing: -.025em;
+  font-weight: 700;
+  margin: .5rem 0 .6rem;
+  max-width: 22ch;
+}
+.hero h1 .thin { font-weight: 300; color: var(--ink-2); }
+.hero .lede {
+  font-family: var(--serif);
+  font-size: var(--step-1);
+  line-height: 1.5;
+  max-width: 62ch;
+  color: var(--ink-2);
+  margin: 0;
+}
+
+/* ============================ SIGNATURE: LOOP RAIL ======================== */
+.rail-block {
+  background: var(--card);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  margin: 1.4rem 0;
+  overflow: hidden;
+}
+.rail-head {
+  display: flex; align-items: center; gap: .8rem; flex-wrap: wrap;
+  padding: .6rem .9rem;
+  border-bottom: 1px solid var(--rule-soft);
+  background: var(--panel-deep);
+}
+.rail-head .spacer { margin-left: auto; }
+.rail-svg { display: block; width: 100%; height: auto; }
+
+/* --------------------------- readouts / gauges --------------------------- */
+.readout {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.big-num { font-size: clamp(1.8rem, 1.2rem + 2.4vw, 2.9rem); line-height: 1; letter-spacing: -.02em; }
+.unit { font-size: .55em; font-weight: 500; color: var(--ink-3); margin-left: .25em; }
+
+.grid { display: grid; gap: 1rem; }
+@media (min-width: 760px) {
+  .grid-3 { grid-template-columns: repeat(3, 1fr); }
+  .grid-2 { grid-template-columns: repeat(2, 1fr); }
+  .grid-25 { grid-template-columns: 1.1fr .9fr; }
+}
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  padding: .9rem;
+  /* grid and flex children default to min-width:auto, which lets wide
+     content push the whole page sideways instead of scrolling inside. */
+  min-width: 0;
+}
+.card > h3 {
+  margin: 0 0 .1rem;
+  font-size: .95rem; font-weight: 650;
+  display: flex; align-items: center; gap: .5rem;
+}
+.card .tagname {
+  font-family: var(--mono); font-size: .72rem; font-weight: 600;
+  letter-spacing: .06em;
+  color: var(--loop); background: var(--loop-wash);
+  border: 1px solid var(--loop); border-radius: 2px;
+  padding: .05rem .3rem;
+}
+.card .note { color: var(--ink-3); font-size: .78rem; margin: .15rem 0 .7rem; }
+
+/* quality pill */
+.pill {
+  display: inline-flex; align-items: center; gap: .35rem;
+  font-family: var(--mono); font-size: .68rem; font-weight: 700;
+  letter-spacing: .1em; text-transform: uppercase;
+  padding: .18rem .45rem; border-radius: 2px;
+  border: 1px solid currentColor;
+}
+.q-good { color: var(--safe);  background: var(--safe-wash); }
+.q-unc  { color: var(--amber); background: var(--amber-wash); }
+.q-bad  { color: var(--fault); background: var(--fault-wash); }
+.pill::before { content: "\25CF"; font-size: .8em; }
+
+/* ------------------------------- controls -------------------------------- */
+.ctl { margin: .55rem 0; }
+.ctl label { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
+.ctl .lbl { font-size: .82rem; font-weight: 550; }
+.ctl .val {
+  font-family: var(--mono); font-size: .82rem; font-weight: 600;
+  font-variant-numeric: tabular-nums; color: var(--ink-2);
+}
+input[type="range"] {
+  width: 100%; margin: .3rem 0 0; accent-color: var(--loop);
+  height: 26px;
+}
+input[type="number"], select {
+  font: inherit; font-family: var(--mono); font-size: .85rem;
+  color: var(--ink); background: var(--card);
+  border: 1px solid var(--rule); border-radius: var(--radius);
+  padding: .4rem .45rem; width: 100%; min-height: 44px;
+}
+.row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+
+fieldset { border: 0; padding: 0; margin: 0; }
+legend.legend { padding: 0; margin-bottom: .3rem; }
+
+/* segmented switch */
+.seg { display: flex; border: 1px solid var(--rule); border-radius: var(--radius); overflow: hidden; }
+.seg button {
+  flex: 1; border: 0; border-radius: 0; min-height: 44px;
+  font-family: var(--mono); font-size: .76rem; letter-spacing: .04em;
+  border-right: 1px solid var(--rule);
+}
+.seg button:last-child { border-right: 0; }
+
+/* ------------------------------ fault deck ------------------------------- */
+.deck { display: grid; gap: .55rem; }
+@media (min-width: 700px) { .deck-3 { grid-template-columns: repeat(3,1fr); align-items: start; } }
+.fbox { border: 1px solid var(--rule); border-radius: var(--radius); padding: .6rem; background: var(--card); }
+.fbox.mech { border-top: 3px solid var(--amber); }
+.fbox.conf { border-top: 3px solid var(--loop); }
+.fbox.advr { border-top: 3px solid var(--violet); }
+.fbox h4 { margin: .1rem 0 .1rem; font-size: .82rem; font-weight: 650; }
+.fbox p  { margin: 0 0 .5rem; font-size: .74rem; color: var(--ink-3); }
+.fbtn {
+  display: block; width: 100%; text-align: left;
+  margin-bottom: .3rem; font-size: .8rem; min-height: 44px;
+  padding: .35rem .5rem;
+}
+.fbtn[aria-pressed="true"] { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+
+/* ------------------------------ event log -------------------------------- */
+.logwrap { max-height: 230px; overflow: auto; border: 1px solid var(--rule); border-radius: var(--radius); }
+table.log { border-collapse: collapse; width: 100%; font-family: var(--mono); font-size: .72rem; }
+table.log th, table.log td { text-align: left; padding: .3rem .45rem; border-bottom: 1px solid var(--rule-soft); white-space: nowrap; }
+table.log th {
+  position: sticky; top: 0; background: var(--panel-deep);
+  font-size: .64rem; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3);
+}
+table.log td.msg { white-space: normal; font-family: var(--sans); font-size: .76rem; }
+.src { font-weight: 700; }
+.src-XMTR { color: var(--loop); }
+.src-PLC  { color: var(--violet); }
+.src-HMI  { color: var(--amber); }
+.src-SIM  { color: var(--ink-3); }
+.skewed { color: var(--fault); }
+
+/* ------------------------------ consequence ------------------------------ */
+.consq {
+  display: flex; align-items: center; gap: .6rem; flex-wrap: wrap;
+  padding: .5rem .7rem; border-radius: var(--radius);
+  border: 1px solid var(--rule); background: var(--card);
+  font-size: .82rem;
+}
+.consq.ok    { border-color: var(--safe);  background: var(--safe-wash); }
+.consq.alarm { border-color: var(--amber); background: var(--amber-wash); }
+.consq.trip  { border-color: var(--fault); background: var(--fault-wash); }
+.consq strong { font-family: var(--mono); letter-spacing: .06em; text-transform: uppercase; font-size: .74rem; }
+
+/* ------------------------------- sections -------------------------------- */
+section.band { padding: 1.6rem 0; border-top: 1px solid var(--rule); }
+section.band > .wrap > h2 {
+  font-size: var(--step-2); letter-spacing: -.02em; font-weight: 650;
+  margin: .2rem 0 .2rem; max-width: 30ch;
+}
+section.band .kicker { margin-bottom: .1rem; }
+section.band > .wrap > p.intro {
+  font-family: var(--serif); font-size: var(--step-1); color: var(--ink-2);
+  max-width: 64ch; margin: .3rem 0 1.1rem;
+}
+
+.prose { font-family: var(--serif); max-width: 68ch; }
+.prose p { margin: 0 0 .9rem; }
+.prose strong { font-family: var(--sans); font-weight: 650; }
+
+details.acc {
+  border: 1px solid var(--rule); border-radius: var(--radius);
+  background: var(--card); margin-bottom: .5rem;
+}
+details.acc > summary {
+  cursor: pointer; padding: .6rem .8rem; font-weight: 600; font-size: .88rem;
+  min-height: 44px; display: flex; align-items: center; gap: .5rem;
+}
+details.acc > summary::marker { color: var(--loop); }
+details.acc .body { padding: 0 .8rem .8rem; }
+details.acc .body p { margin: .2rem 0 .7rem; font-family: var(--serif); color: var(--ink-2); }
+
+ul.tight { margin: .2rem 0 .8rem; padding-left: 1.1rem; }
+ul.tight li { margin-bottom: .3rem; }
+
+.callout {
+  border-left: 3px solid var(--loop); background: var(--loop-wash);
+  padding: .6rem .8rem; border-radius: 0 var(--radius) var(--radius) 0;
+  margin: .8rem 0; font-size: .88rem;
+}
+.callout.warn { border-left-color: var(--amber); background: var(--amber-wash); }
+
+/* ------------------------------- exercise -------------------------------- */
+.exbar { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+.classify { display: grid; gap: .5rem; margin-top: .7rem; }
+@media (min-width:640px){ .classify { grid-template-columns: repeat(3,1fr); } }
+.verdict { margin-top: .7rem; padding: .6rem .8rem; border-radius: var(--radius); border: 1px solid var(--rule); font-size: .86rem; }
+.verdict.right { border-color: var(--safe); background: var(--safe-wash); }
+.verdict.wrong { border-color: var(--fault); background: var(--fault-wash); }
+.hidden { display: none !important; }
+
+footer.site-foot {
+  border-top: 1px solid var(--rule); background: var(--card);
+  padding: 1.2rem 0 2rem; color: var(--ink-3); font-size: .78rem;
+}
+footer.site-foot p { margin: .2rem 0; }
+
+
+/* ---- standalone framing -------------------------------------------------
+   Every bench in this series has to work three ways: inside the five day
+   arc, pulled out on its own by another college, and handed to a student
+   who has never seen any of the others. This block is the orientation for
+   the second and third cases and stays out of the way in the first. */
+.standalone {
+  border: 1px solid var(--rule); border-left: 3px solid var(--ink-3);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  background: var(--card); padding: .65rem .85rem; margin: 1.2rem 0 0;
+  max-width: 70ch;
+}
+.standalone .k {
+  font-family: var(--mono); font-size: .62rem; letter-spacing: .13em;
+  text-transform: uppercase; color: var(--ink-3); margin: 0 0 .3rem;
+}
+.standalone p.t { margin: 0; font-size: .88rem; line-height: 1.55; color: var(--ink-2); }
+.standalone .pos {
+  display: block; margin-top: .45rem;
+  font-family: var(--mono); font-size: .68rem; color: var(--ink-3);
+}
+
+/* ---- text size control ---------------------------------------------------
+   Scales the root font size, so every rem-based measurement in the sheet
+   follows. Diagram text lives in SVG user units and keeps its own scale,
+   which is right: the drawings already have scroll containers. */
+.fsize {
+  display: flex; border: 1px solid var(--rule);
+  border-radius: var(--radius); overflow: hidden;
+}
+.fsize button {
+  border: 0; border-right: 1px solid var(--rule); border-radius: 0;
+  min-width: 46px; min-height: 44px; padding: .3rem .4rem;
+  font-family: var(--mono); font-size: .76rem; font-variant-numeric: tabular-nums;
+}
+.fsize button:last-child { border-right: 0; }
+/* muted rather than faded, so the label keeps its contrast at the ends */
+.fsize button:disabled { color: var(--ink-3); background: var(--panel-deep); cursor: not-allowed; }
+
+/* ---- SVG styling in CSS rather than presentation attributes -------------- */
+#lopaSvg .tank      { fill: var(--panel-deep); stroke: var(--ink-2); }
+#lopaSvg .liquid    { fill: var(--loop); fill-opacity: .55; }
+#lopaSvg .liquid.spill { fill: var(--fault); fill-opacity: .55; }
+#lopaSvg .bund      { fill: none; stroke: var(--ink-3); stroke-dasharray: 5 4; }
+#lopaSvg .bundfill  { fill: var(--amber); fill-opacity: .35; }
+#lopaSvg .pipe      { stroke: var(--ink-2); fill: none; }
+#lopaSvg .pipe.flow { stroke: var(--live); }
+#lopaSvg .sigline   { stroke: var(--ink-3); fill: none; stroke-dasharray: 4 3; }
+#lopaSvg .sigline.sis { stroke: var(--violet); }
+#lopaSvg .bubble    { fill: var(--card); stroke: var(--ink-2); }
+#lopaSvg .bubble.sis { stroke: var(--violet); }
+#lopaSvg .bubble.bad { stroke: var(--fault); stroke-width: 2.5; }
+#lopaSvg .box       { fill: var(--card); stroke: var(--ink-2); }
+#lopaSvg .box.sis   { stroke: var(--violet); stroke-width: 2; }
+#lopaSvg .silk      { font-family: var(--mono); fill: var(--ink-3); }
+#lopaSvg .silk-b    { font-family: var(--mono); fill: var(--ink); }
+#lopaSvg .silk-v    { font-family: var(--mono); fill: var(--violet); }
+#lopaSvg .silk-f    { font-family: var(--mono); fill: var(--fault); }
+#lopaSvg .band      { stroke-width: 1.5; }
+#lopaSvg .band.armed    { stroke: var(--ink-3); stroke-dasharray: 6 4; }
+#lopaSvg .band.acted    { stroke: var(--safe); stroke-dasharray: none; stroke-width: 2.5; }
+#lopaSvg .band.breached { stroke: var(--fault); stroke-dasharray: none; stroke-width: 2.5; }
+#lopaSvg .bandlbl        { font-family: var(--mono); fill: var(--ink-3); }
+#lopaSvg .leader         { stroke: var(--rule); fill: none; }
+#lopaSvg .leader.acted    { stroke: var(--safe); }
+#lopaSvg .leader.breached { stroke: var(--fault); }
+#lopaSvg .bandlbl.acted    { fill: var(--safe); font-weight: 700; }
+#lopaSvg .bandlbl.breached { fill: var(--fault); font-weight: 700; }
+#lopaSvg .valve     { fill: var(--card); stroke: var(--ink-2); }
+#lopaSvg .valve.open   { fill: var(--safe-wash); stroke: var(--safe); }
+#lopaSvg .valve.shut   { fill: var(--fault-wash); stroke: var(--fault); }
+#lopaSvg .valve.moving { fill: var(--amber-wash); stroke: var(--amber); }
+#lopaSvg .divider   { stroke: var(--violet); stroke-dasharray: 3 5; }
+
+.scrollx { overflow-x: auto; overscroll-behavior-x: contain; min-width: 0; }
+.scrollx > svg { display: block; }
+.scroll-hint { display: none; }
+@media (max-width: 699px) { .scroll-hint { display: inline; } #lopaSvg { width: 1000px; max-width: none; } }
+
+/* ------------------------- module 05 specific ---------------------------- */
+.layerlist { display: grid; gap: .4rem; }
+.layer {
+  display: grid; grid-template-columns: auto 1fr auto; gap: .55rem; align-items: center;
+  border: 1px solid var(--rule); border-left-width: 4px; border-radius: var(--radius);
+  padding: .45rem .6rem; background: var(--card); min-width: 0;
+}
+.layer > div { min-width: 0; }
+.layer .n {
+  font-family: var(--mono); font-size: .68rem; font-weight: 700;
+  color: var(--ink-3); min-width: 2.4rem;
+}
+.layer .nm { font-size: .84rem; font-weight: 600; }
+.layer .sub { font-size: .72rem; color: var(--ink-3); }
+.layer .st {
+  font-family: var(--mono); font-size: .64rem; font-weight: 700;
+  letter-spacing: .1em; text-transform: uppercase; white-space: nowrap;
+}
+.layer.armed    { border-left-color: var(--rule); }
+.layer.armed .st { color: var(--ink-3); }
+.layer.acted    { border-left-color: var(--safe); background: var(--safe-wash); }
+.layer.acted .st { color: var(--safe); }
+.layer.breached { border-left-color: var(--fault); background: var(--fault-wash); }
+.layer.breached .st { color: var(--fault); }
+.layer.bypassed { border-left-color: var(--amber); background: var(--amber-wash); }
+.layer.bypassed .st { color: var(--amber); }
+
+.votebox { display: grid; grid-template-columns: repeat(3, 1fr); gap: .4rem; margin: .5rem 0; }
+.vt {
+  border: 1px solid var(--rule); border-radius: var(--radius); padding: .4rem .35rem; text-align: center;
+  font-family: var(--mono);
+}
+.vt .id { font-size: .64rem; letter-spacing: .08em; color: var(--ink-3); }
+.vt .v { font-size: 1.05rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.vt .s { font-size: .6rem; letter-spacing: .08em; text-transform: uppercase; }
+.vt.trip { border-color: var(--fault); background: var(--fault-wash); }
+.vt.trip .s { color: var(--fault); }
+.vt.ok .s { color: var(--ink-3); }
+.vt.faulty { border-color: var(--amber); background: var(--amber-wash); }
+.vt.faulty .s { color: var(--amber); }
+
+.silbar { display: grid; grid-template-columns: repeat(2, 1fr); gap: .5rem; }
+@media (min-width: 560px) { .silbar { grid-template-columns: repeat(4, 1fr); } }
+.sil { border: 1px solid var(--rule); border-radius: var(--radius); padding: .45rem .55rem; background: var(--card); }
+.sil .k { font-family: var(--mono); font-size: .6rem; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3); }
+.sil .v { font-family: var(--mono); font-weight: 700; font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.sil.bad { border-color: var(--fault); background: var(--fault-wash); }
+.sil.bad .v { color: var(--fault); }
+.sil.good .v { color: var(--safe); }
+
+.locked {
+  border: 1px solid var(--violet); border-radius: var(--radius);
+  background: var(--violet-wash); padding: .5rem .65rem; margin-top: .6rem;
+  font-size: .8rem;
+}
+.locked strong { font-family: var(--mono); font-size: .68rem; letter-spacing: .1em; text-transform: uppercase; color: var(--violet); display: block; margin-bottom: .15rem; }
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to main content</a>
+
+<header class="site-head">
+  <div class="wrap bar">
+    <div class="brand">
+      <span class="sig">OT&#8209;SIM 05</span>
+      <span class="nm">The Safety Instrumented System</span>
+      <span class="sub">Protection layers &middot; read-only by design</span>
+    </div>
+    <div class="head-spacer"></div>
+    <div class="fsize" role="group" aria-label="Text size">
+      <button id="fsDown" aria-label="Decrease text size">A&#8722;</button>
+      <button id="fsReset" aria-label="Reset text size to 100 per cent">100%</button>
+      <button id="fsUp" aria-label="Increase text size">A+</button>
+    </div>
+    <button id="themeBtn" class="btn-sm" aria-pressed="false">Dark</button>
+  </div>
+</header>
+
+<main id="main">
+
+  <div class="wrap hero">
+    <p class="legend">Clearwater Regional Water Reclamation &middot; Bulk hypochlorite storage TK-401, fill from tanker</p>
+    <h1>The control system is <span class="thin">not allowed to be the thing that saves you.</span></h1>
+    <p class="lede">Drive the fill valve open from the control system and the tank does not overflow, because a
+      separate set of transmitters, a separate logic solver and a separate valve are watching and none of them
+      answer to the system you just compromised. Then take that independence away, one plausible step at a
+      time, and run exactly the same attack. Nothing on this page can be edited, and that is the lesson.</p>
+
+    <div class="standalone">
+      <p class="k">Nothing before this one</p>
+      <p class="t">This bench assumes no prior module and is deliberately read only: you can watch the safety system and injure it, but you cannot edit it. It models a bulk chemical tank protected by a control loop, an operator alarm, an independent safety function and a bund, and it lets you run the same attack twice — once against the full set, and once with a single protection quietly moved onto the network. It is the only reassuring bench in the series, and then it stops being one.</p>
+      <span class="pos">Bench 5 of nine in the OT-SIM series. Each one stands alone; together they run sensor, controller, forcing, process delay, safety system, historian, log correlation, hardwired protection, and a closing assessment.</span>
+    </div>
+  </div>
+
+  <!-- ==================== SIGNATURE: TWO SYSTEMS, ONE TANK ================== -->
+  <div class="wrap">
+    <div class="rail-block">
+      <div class="rail-head">
+        <span class="legend">TK-401 &mdash; control system left, safety system right</span>
+        <span class="legend scroll-hint">&middot; scroll sideways for the full drawing</span>
+        <span class="spacer"></span>
+        <span class="pill q-good" id="statePill">Normal</span>
+      </div>
+      <div class="scrollx">
+      <svg class="rail-svg" id="lopaSvg" viewBox="0 0 1000 400" role="img"
+           aria-labelledby="lopaTitle lopaDesc" preserveAspectRatio="xMidYMid meet">
+        <title id="lopaTitle">Storage tank with independent control and safety systems</title>
+        <desc id="lopaDesc">A bulk storage tank in the centre, inside a bund. A fill line runs across the top
+          through two valves in series: a control valve driven by the basic process control system on the
+          left, and a shutdown valve driven by the safety system on the right. The control system has its own
+          level transmitter and controller on the left of the tank. The safety system has three separate level
+          transmitters on the right, feeding a logic solver that trips on a two out of three vote. Horizontal
+          bands across the tank mark the level at which each protection layer is called on: control at ninety
+          per cent, operator alarm at ninety three, safety trip at ninety five, and overflow to the bund at
+          ninety nine. A dashed vertical line down the middle marks the separation between the two systems.</desc>
+
+        <!-- fill line -->
+        <path class="pipe" id="fillPipe" d="M40 44 H500 V94" stroke-width="4"/>
+        <text class="silk" x="40" y="28" font-size="10" letter-spacing="1.2">TANKER FILL</text>
+        <g id="valves"></g>
+
+        <!-- tank + bund -->
+        <rect class="bund" x="366" y="188" width="268" height="176" rx="2" stroke-width="1.5"/>
+        <rect class="bundfill" id="bundFill" x="368" y="362" width="264" height="0"/>
+        <text class="silk" x="366" y="380" font-size="10" letter-spacing="1.2">BUND / CONTAINMENT</text>
+        <clipPath id="tankClip"><rect x="402" y="96" width="196" height="252" rx="3"/></clipPath>
+        <rect class="tank" x="400" y="94" width="200" height="256" rx="3" stroke-width="2"/>
+        <g clip-path="url(#tankClip)"><rect class="liquid" id="liquid" x="402" y="348" width="196" height="0"/></g>
+        <text class="silk-b" x="500" y="86" text-anchor="middle" font-size="13" font-weight="700">TK-401</text>
+        <g id="bands"></g>
+        <text class="silk-b" id="levelLcd" x="500" y="228" text-anchor="middle" font-size="20"
+              font-weight="700">70.0 %</text>
+
+        <!-- separation marker -->
+        <line class="divider" x1="660" y1="40" x2="660" y2="384" stroke-width="2"/>
+        <text class="silk-v" x="668" y="54" font-size="10" letter-spacing="1.2">SEPARATE SYSTEM</text>
+
+        <!-- BPCS chain -->
+        <g id="bpcsG"></g>
+        <!-- SIS chain -->
+        <g id="sisG"></g>
+      </svg>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================ LAYERS + STATE ============================ -->
+  <div class="wrap" style="margin-top:1rem">
+    <div class="grid grid-25">
+      <div class="card">
+        <h3>Layers of protection</h3>
+        <p class="note">Each layer has its own setpoint, its own equipment, and its own way of failing. A layer
+          only counts if it is independent of the one before it.</p>
+        <div class="layerlist" id="layerList"></div>
+      </div>
+
+      <div class="card">
+        <h3>The demand <span class="tagname">TK-401</span></h3>
+        <p class="note">A tanker is unloading. Everything below is a routine fill until something stops
+          working.</p>
+        <div class="ctl">
+          <label for="fillRate"><span class="lbl">Fill rate</span><span class="val" id="fillVal">1.20 %/s</span></label>
+          <input type="range" id="fillRate" min="0.4" max="3" step="0.1" value="1.2">
+        </div>
+        <div class="exbar" style="margin-bottom:.6rem">
+          <button id="fillBtn" aria-pressed="false">Start the fill</button>
+          <button id="ackBtn" class="btn-sm">Operator closes the valve</button>
+        </div>
+        <div class="exbar" style="margin-bottom:.6rem">
+          <button id="sisResetBtn" class="btn-sm">Reset SIF-401</button>
+          <button id="resetBtn" class="btn-sm">Reset bench</button>
+        </div>
+        <p class="legend">Tank level</p>
+        <div class="readout big-num" id="levelBig">70.0<span class="unit">%</span></div>
+        <p class="legend" style="margin-top:.4rem">Released to the bund</p>
+        <div class="readout" style="font-size:1.05rem" id="spillBig">0.0<span class="unit">%</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================ SIS DETAIL ================================ -->
+  <div class="wrap" style="margin-top:1rem">
+    <div class="grid grid-2">
+      <div class="card">
+        <h3>SIF-401 &mdash; voting <span class="tagname">2oo3</span></h3>
+        <p class="note">Three transmitters on three separate taps. Two must agree before the trip fires, which
+          survives one failure without tripping the plant for no reason.</p>
+        <div class="votebox" id="voteBox"></div>
+        <p class="legend">Vote result</p>
+        <div class="readout" style="font-size:1.1rem" id="voteResult">2 of 3 below trip &mdash; no demand</div>
+        <div class="locked">
+          <strong>Read only</strong>
+          Nothing on this page changes the safety function. Under IEC&nbsp;61511 a change to a certified
+          safety function requires re-validation, and an unvalidated safety function is worse than an
+          unpatched one. Faults can be injected to see what a degraded system does; the design cannot be
+          edited.
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Integrity <span class="tagname">SIL 2 required</span></h3>
+        <p class="note">Probability of failure on demand is a design number that decays with time since the
+          last proof test. It says nothing about faults that have already happened.</p>
+        <div class="silbar">
+          <div class="sil"><div class="k">PFD avg</div><div class="v" id="silPfd">4.9e-3</div></div>
+          <div class="sil"><div class="k">Risk reduction</div><div class="v" id="silRrf">204</div></div>
+          <div class="sil"><div class="k">Achieved</div><div class="v" id="silLevel">SIL 2</div></div>
+          <div class="sil"><div class="k">Since proof test</div><div class="v" id="silProof">12 mo</div></div>
+        </div>
+        <p class="legend" style="margin-top:.8rem">Reported health</p>
+        <div class="readout" style="font-size:1.05rem" id="sifHealth">Healthy &mdash; no detected faults</div>
+        <p class="note" style="margin-top:.3rem">A dangerous <em>undetected</em> failure does not appear here.
+          It appears on the day of the demand, or on the day somebody proof tests.</p>
+        <div class="exbar" style="margin-top:.6rem">
+          <button id="proofBtn">Run a proof test</button>
+        </div>
+        <div id="proofOut" class="verdict hidden" role="status" aria-live="polite"></div>
+      </div>
+    </div>
+
+    <div class="consq ok" id="consqBar" role="status" aria-live="polite" style="margin-top:1rem">
+      <strong id="consqTag">Normal</strong>
+      <span id="consqTxt">Level is inside the operating band. All protection layers armed.</span>
+    </div>
+  </div>
+
+  <!-- ============================ FAULT INJECTION =========================== -->
+  <section class="band" style="margin-top:1.4rem">
+    <div class="wrap">
+      <p class="legend kicker">Fault injection</p>
+      <h2>Run the attack twice</h2>
+      <p class="intro">Start with the control system attack on its own. The tank does not overflow, because the
+        safety system does not answer to the thing that was compromised &mdash; and that result is worth sitting
+        with before anything else is injected. Then take the independence away and run it again.</p>
+
+      <div class="deck deck-3">
+        <div class="fbox mech">
+          <p class="legend" style="color:var(--amber)">Mechanical</p>
+          <h4>Instruments and valves</h4>
+          <p>Two of these are dangerous <em>undetected</em> failures. Nothing reports them until a demand.</p>
+          <button class="fbtn" data-fault="ltfail" aria-pressed="false">Level transmitter fails low</button>
+          <button class="fbtn" data-fault="xvstuck" aria-pressed="false">XV-401 shutdown valve stuck open</button>
+          <button class="fbtn" data-fault="bpcsvalve" aria-pressed="false">FV-401 control valve stuck open</button>
+        </div>
+        <div class="fbox conf">
+          <p class="legend" style="color:var(--loop)">Configuration</p>
+          <h4>Paperwork and wiring</h4>
+          <p>Decisions that were reasonable at the time and were never revisited.</p>
+          <button class="fbtn" data-fault="mosleft" aria-pressed="false">Maintenance override left engaged</button>
+          <button class="fbtn" data-fault="proofoverdue" aria-pressed="false">Proof test 50 months overdue</button>
+          <button class="fbtn" data-fault="commonsensor" aria-pressed="false">SIS wired to the BPCS transmitter</button>
+        </div>
+        <div class="fbox advr">
+          <p class="legend" style="color:var(--violet)">Adversarial</p>
+          <h4>Against each system in turn</h4>
+          <p>Modelled outcomes only. Nothing here emits traffic or demonstrates a technique.</p>
+          <button class="fbtn" data-fault="bpcsattack" aria-pressed="false">Fill valve driven open from the BPCS</button>
+          <button class="fbtn" data-fault="sisdisable" aria-pressed="false">SIF-401 trip output does not act</button>
+        </div>
+      </div>
+
+      <div style="margin-top:.8rem" class="exbar">
+        <button id="clearFaults">Clear all faults</button>
+        <span class="legend" id="activeFaultLbl">No fault active</span>
+      </div>
+
+      <div class="callout warn">
+        <strong>The pair to dwell on.</strong> Inject the level transmitter failure on its own and start the
+        fill: two of the three still agree, the trip fires on time, and the vote panel shows exactly which
+        instrument was outvoted. Clear it. Now inject the common transmitter wiring on its own and fill again:
+        still fine, because nothing has actually failed yet. Now inject both. Neither fault is new, neither was
+        alarming, and the tank goes over the side. Independence is not a property you can see working; it is
+        only ever visible on the day it is missing.
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== EVENT LOG ============================== -->
+  <section class="band">
+    <div class="wrap">
+      <p class="legend kicker">Observability</p>
+      <h2>Two systems, two logs, and only one of them is watched</h2>
+      <p class="intro">Trips, overrides and proof tests are all recorded by the safety system. In most plants
+        that record lives somewhere the security team has never been given access to.</p>
+
+      <div class="exbar" style="margin-bottom:.7rem">
+        <button id="skewBtn" aria-pressed="false">Introduce clock skew</button>
+        <button id="clearLog" class="btn-sm">Clear log</button>
+        <span class="legend" id="skewLbl">All sources synchronised to NTP</span>
+      </div>
+
+      <div class="logwrap">
+        <table class="log">
+          <caption class="legend" style="text-align:left;padding:.35rem .45rem">Event log</caption>
+          <thead>
+            <tr><th scope="col">Timestamp</th><th scope="col">Source</th><th scope="col">Tag</th><th scope="col">Event</th></tr>
+          </thead>
+          <tbody id="logBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== EXERCISE =============================== -->
+  <section class="band">
+    <div class="wrap">
+      <p class="legend kicker">Assessment</p>
+      <h2>Classify the fault</h2>
+      <p class="intro">The bench picks one and hides it. Start a fill and watch which layer answers &mdash;
+        several of these are invisible until the demand arrives.</p>
+
+      <div class="card">
+        <div class="exbar">
+          <button id="exStart">Draw a hidden fault</button>
+          <span class="legend" id="exState">Not running</span>
+        </div>
+        <div id="exPanel" class="hidden">
+          <div class="classify">
+            <button class="exbtn" data-cat="mech">Mechanical</button>
+            <button class="exbtn" data-cat="conf">Configuration</button>
+            <button class="exbtn" data-cat="advr">Adversarial</button>
+          </div>
+          <div id="exVerdict" class="verdict hidden" role="status" aria-live="polite"></div>
+        </div>
+        <p class="note" style="margin-top:.7rem">Score: <span class="readout" id="exScore">0 / 0</span></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================ TEACHING NOTES ============================ -->
+  <section class="band">
+    <div class="wrap">
+      <p class="legend kicker">For the instructor</p>
+      <h2>Running this in ninety seconds or forty minutes</h2>
+
+      <details class="acc">
+        <summary>The ninety-second version</summary>
+        <div class="body">
+          <div class="prose">
+            <p>Inject the control system attack and start the fill without saying anything. The control valve
+              is driven wide open, the level climbs straight through the control setpoint and the alarm, and
+              then the trip fires and the tank stops at ninety seven per cent. Let the room feel that, because
+              it is the only cheerful moment in the whole simulator series: the architecture worked, and it
+              worked without anybody noticing the attack. Then engage the maintenance override and run the
+              identical attack. Same tank, same attacker, same everything, and now it goes over the side.</p>
+          </div>
+        </div>
+      </details>
+
+      <details class="acc">
+        <summary>Where this connects to the course</summary>
+        <div class="body">
+          <div class="prose">
+            <p>Lesson 1 tells students to keep the safety instrumented system visually and conceptually
+              separate from the moment it is introduced, and Lesson 2 explains why: safety is the constraint
+              the triad is optimised under, not a fourth property competing with it. This bench is where that
+              stops being an assertion. The SIS has its own transmitters on its own taps, its own logic solver,
+              its own final element in series with the control valve, and it does not answer to the control
+              network at all.</p>
+            <p>It is also the right place to make the argument about why a security team does not simply harden
+              the SIS the way it hardens everything else. A change to a certified safety function requires
+              re-validation, and an unvalidated safety function is worse than an unpatched one. That is not an
+              excuse and students should not hear it as one &mdash; it is a constraint that changes which
+              controls are available, exactly like the twenty-year asset and the seven-month patch window.</p>
+            <p>Across the series this is the counterweight. OT-SIM 01 through 04 are four different ways for a
+              plant to be quietly wrong. This one shows the architecture that was designed on the assumption
+              that all four of those would eventually happen.</p>
+          </div>
+        </div>
+      </details>
+
+      <details class="acc">
+        <summary>Discussion questions</summary>
+        <div class="body">
+          <ul class="tight">
+            <li>The stuck shutdown valve and the maintenance override put the plant in the same condition. One
+              is reported and one is not. Which is which, and what would you change so that both were?</li>
+            <li>A proof test is the only thing that finds a dangerous undetected failure. Write the argument
+              for treating an overdue proof test as a security finding, and then the argument against.</li>
+            <li>Two of the layers here are engineered and one is a person. In a layer of protection analysis
+              the operator is normally worth a factor of ten at most. Defend that number using what you just
+              watched.</li>
+            <li>The maintenance override exists because maintenance genuinely needs it. Design the control
+              around it &mdash; who authorises it, how long it lasts, what tells somebody it is still on.</li>
+            <li>If you could add exactly one piece of monitoring to this plant and it had to be defensible to
+              an operations manager, what would it watch, and why that rather than the tank level?</li>
+          </ul>
+        </div>
+      </details>
+
+      <details class="acc">
+        <summary>Scope and safeguards</summary>
+        <div class="body">
+          <div class="prose">
+            <p>This page is a browser-only model with no network connection to any device, and it is
+              deliberately read-only: the safety function cannot be edited, only observed under injected
+              faults. The adversarial faults are <strong>simulated outcomes</strong> &mdash; a trip output is
+              modelled as not acting so that students can reason about layers and detection. Nothing here
+              describes, demonstrates or implies a method, and the real incidents that resemble it are read in
+              this course as case studies at the level of conditions and control gaps, never as procedures.</p>
+            <p><strong>Time is compressed.</strong> The gap between the operator alarm and the safety trip is
+              a couple of seconds here so that the escalation is watchable on a projector. A real operator
+              protection layer has to allow enough time to notice the alarm, diagnose it, decide and act
+              &mdash; usually ten minutes or more &mdash; and even then a layer of protection analysis credits
+              it at a factor of ten at most, because the person may be busy, absent or wrong. If you use this
+              in a process safety course, say that out loud before a student concludes that an operator is
+              worth as much as an engineered layer.</p>
+            <p>The integrity numbers are a simplified teaching calculation over a sensor subsystem, a logic
+              solver and a final element, with a single common cause factor. Real verification follows
+              IEC&nbsp;61508 and IEC&nbsp;61511 with vendor failure data, architectural constraints and proof
+              test coverage that this deliberately omits. Use it to teach why the number moves, never as a
+              basis for a safety claim.</p>
+          </div>
+        </div>
+      </details>
+    </div>
+  </section>
+</main>
+
+<footer class="site-foot">
+  <div class="wrap">
+    <p><strong>OT-SIM 05 &middot; The Safety Instrumented System</strong> &mdash; protection layers, read-only by design.</p>
+    <p>Built for <span class="program">Teaching Operational Technologies</span> &middot; Brookdale Community College &middot; <span class="year">2026</span></p>
+    <p>Simulation only. No live equipment, no network traffic, defensive scope.</p>
+  </div>
+</footer>
+
+<script>
+/* ============================================================================
+ * TEXT SIZE CONTROL — shared across every file in the suite
+ * Scales the root font size. Deliberately not persisted: the suite stores
+ * nothing in the browser, which is what lets it run on an air-gapped machine
+ * with no student data to look after. The cost is that the setting resets
+ * when you open a different bench.
+ * ========================================================================= */
+(function () {
+  'use strict';
+  var STEPS = [0.9, 1, 1.15, 1.3, 1.5];
+  var DEFAULT = 1;
+  var i = DEFAULT;
+
+  function apply() {
+    document.documentElement.style.setProperty('--fs', String(STEPS[i]));
+    var r = document.getElementById('fsReset');
+    var d = document.getElementById('fsDown');
+    var u = document.getElementById('fsUp');
+    if (r) { r.textContent = Math.round(STEPS[i] * 100) + '%'; }
+    if (d) { d.disabled = (i === 0); }
+    if (u) { u.disabled = (i === STEPS.length - 1); }
+  }
+
+  function wire() {
+    var d = document.getElementById('fsDown');
+    var u = document.getElementById('fsUp');
+    var r = document.getElementById('fsReset');
+    if (!d || !u || !r) { return; }
+    d.addEventListener('click', function () { if (i > 0) { i--; apply(); } });
+    u.addEventListener('click', function () { if (i < STEPS.length - 1) { i++; apply(); } });
+    r.addEventListener('click', function () { i = DEFAULT; apply(); });
+    apply();
+  }
+
+  window.OTSIM_TEXTSIZE = {
+    steps: STEPS,
+    level: function () { return i; },
+    set: function (n) { i = Math.max(0, Math.min(STEPS.length - 1, n)); apply(); }
+  };
+
+  if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', wire); }
+  else { wire(); }
+}());
+
+/* ============================================================================
+ * OT-SIM CORE v1.0
+ * Shared engine for the OT simulator series. Lift this block verbatim into
+ * every module; only the MODEL section below it changes.
+ *
+ *   Engine     fixed 10 ms timestep, decoupled from frame rate
+ *   TagTable   ISA-5.1 style tags with units, range, quality
+ *   Faults     one registry, three categories: mech | conf | advr
+ *   Clock      per-source skew so log correlation can be broken on purpose
+ *   Log        append-only event record, each entry stamped by its source
+ * ========================================================================= */
+var OTSim = (function () {
+  'use strict';
+
+  var DT = 0.01; /* seconds per fixed tick */
+
+  /* -------------------------------- Util -------------------------------- */
+  var Util = {
+    clamp: function (v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); },
+    lerp: function (a, b, t) { return a + (b - a) * t; },
+    invLerp: function (a, b, v) { return (b - a) === 0 ? 0 : (v - a) / (b - a); },
+    fix: function (v, n) {
+      if (!isFinite(v)) { return '\u2014'; }
+      return v.toFixed(n === undefined ? 2 : n);
+    },
+    /* first-order lag; tau in seconds */
+    lag: function (prev, target, tau, dt) {
+      if (tau <= 0) { return target; }
+      var a = dt / (tau + dt);
+      return prev + (target - prev) * a;
+    }
+  };
+
+  /* -------------------------------- Clock ------------------------------- */
+  function Clock() {
+    this.t = 0;                 /* simulated seconds since start */
+    this.skew = { SIM: 0, XMTR: 0, PLC: 0, HMI: 0 };
+    this.epoch = Date.UTC(2026, 8, 15, 2, 14, 0) / 1000; /* fixed wall epoch */
+  }
+  Clock.prototype.step = function (dt) { this.t += dt; };
+  Clock.prototype.stampFor = function (src) {
+    var s = this.epoch + this.t + (this.skew[src] || 0);
+    var d = new Date(s * 1000);
+    function p(n) { return (n < 10 ? '0' : '') + n; }
+    return p(d.getUTCHours()) + ':' + p(d.getUTCMinutes()) + ':' + p(d.getUTCSeconds());
+  };
+  Clock.prototype.setSkew = function (map) {
+    for (var k in map) { if (Object.prototype.hasOwnProperty.call(map, k)) { this.skew[k] = map[k]; } }
+  };
+
+  /* ------------------------------ TagTable ------------------------------ */
+  /* Quality follows the OPC convention students will meet again: GOOD,
+     UNCERTAIN, BAD. Quality is a property of the tag, not of the display. */
+  function TagTable() { this.tags = {}; }
+  TagTable.prototype.define = function (name, meta) {
+    this.tags[name] = {
+      name: name,
+      desc: meta.desc || '',
+      units: meta.units || '',
+      lo: meta.lo === undefined ? 0 : meta.lo,
+      hi: meta.hi === undefined ? 100 : meta.hi,
+      value: meta.value === undefined ? 0 : meta.value,
+      quality: 'GOOD'
+    };
+    return this.tags[name];
+  };
+  TagTable.prototype.set = function (name, value, quality) {
+    var t = this.tags[name];
+    if (!t) { return null; }
+    t.value = value;
+    if (quality) { t.quality = quality; }
+    return t;
+  };
+  TagTable.prototype.get = function (name) { return this.tags[name]; };
+
+  /* ------------------------------- Faults ------------------------------- */
+  /* Every module registers its faults here with the same three categories.
+     Category is what the assessment layer grades against, and it is the
+     single most transferable idea in the whole simulator series. */
+  var CATEGORY = { mech: 'Mechanical', conf: 'Configuration', advr: 'Adversarial' };
+
+  function Faults(log) {
+    this.defs = {};
+    this.active = {};
+    this.log = log;
+  }
+  Faults.prototype.define = function (id, def) {
+    def.id = id;
+    this.defs[id] = def;
+    return def;
+  };
+  Faults.prototype.isActive = function (id) { return !!this.active[id]; };
+  Faults.prototype.set = function (id, on) {
+    var d = this.defs[id];
+    if (!d) { return; }
+    if (on && !this.active[id]) {
+      this.active[id] = { since: 0 };
+      if (this.log) { this.log.add('SIM', d.tag || '\u2014', 'Fault injected: ' + d.label); }
+      if (d.onSet) { d.onSet(); }
+    } else if (!on && this.active[id]) {
+      delete this.active[id];
+      if (this.log) { this.log.add('SIM', d.tag || '\u2014', 'Fault cleared: ' + d.label); }
+      if (d.onClear) { d.onClear(); }
+    }
+  };
+  Faults.prototype.clearAll = function () {
+    var ids = Object.keys(this.active);
+    for (var i = 0; i < ids.length; i++) { this.set(ids[i], false); }
+  };
+  Faults.prototype.activeIds = function () { return Object.keys(this.active); };
+  Faults.prototype.tick = function (dt) {
+    for (var id in this.active) {
+      if (Object.prototype.hasOwnProperty.call(this.active, id)) { this.active[id].since += dt; }
+    }
+  };
+  Faults.prototype.age = function (id) { return this.active[id] ? this.active[id].since : 0; };
+
+  /* --------------------------------- Log -------------------------------- */
+  function Log(clock, limit) {
+    this.clock = clock;
+    this.limit = limit || 200;
+    this.rows = [];
+    this.listeners = [];
+  }
+  Log.prototype.add = function (src, tag, msg) {
+    this.rows.unshift({ ts: this.clock.stampFor(src), src: src, tag: tag, msg: msg });
+    if (this.rows.length > this.limit) { this.rows.pop(); }
+    for (var i = 0; i < this.listeners.length; i++) { this.listeners[i](this.rows); }
+  };
+  Log.prototype.clear = function () {
+    this.rows = [];
+    for (var i = 0; i < this.listeners.length; i++) { this.listeners[i](this.rows); }
+  };
+  Log.prototype.onChange = function (fn) { this.listeners.push(fn); };
+
+  /* -------------------------------- Engine ------------------------------ */
+  /* Fixed timestep with an accumulator. A slow laptop drops frames; it must
+     not change the physics. This is the same reason a PLC has a scan budget,
+     and it is worth saying so out loud when a student asks. */
+  function Engine(clock) {
+    this.clock = clock;
+    this.acc = 0;
+    this.last = 0;
+    this.running = false;
+    this.stepFns = [];
+    this.drawFns = [];
+    this.raf = null;
+  }
+  Engine.prototype.onStep = function (fn) { this.stepFns.push(fn); };
+  Engine.prototype.onDraw = function (fn) { this.drawFns.push(fn); };
+  Engine.prototype.tickOnce = function (dt) {
+    this.clock.step(dt);
+    for (var i = 0; i < this.stepFns.length; i++) { this.stepFns[i](dt); }
+  };
+  Engine.prototype.frame = function (now) {
+    if (!this.running) { return; }
+    if (!this.last) { this.last = now; }
+    var elapsed = (now - this.last) / 1000;
+    this.last = now;
+    if (elapsed > 0.25) { elapsed = 0.25; } /* never spiral after a tab switch */
+    this.acc += elapsed;
+    var guard = 0;
+    while (this.acc >= DT && guard < 200) { this.tickOnce(DT); this.acc -= DT; guard++; }
+    for (var i = 0; i < this.drawFns.length; i++) { this.drawFns[i](); }
+    var self = this;
+    this.raf = window.requestAnimationFrame(function (t) { self.frame(t); });
+  };
+  Engine.prototype.start = function () {
+    if (this.running) { return; }
+    this.running = true;
+    this.last = 0;
+    var self = this;
+    if (typeof window !== 'undefined' && window.requestAnimationFrame) {
+      this.raf = window.requestAnimationFrame(function (t) { self.frame(t); });
+    }
+  };
+  Engine.prototype.stop = function () {
+    this.running = false;
+    if (this.raf && window.cancelAnimationFrame) { window.cancelAnimationFrame(this.raf); }
+  };
+
+  return {
+    DT: DT, Util: Util, CATEGORY: CATEGORY,
+    Clock: Clock, TagTable: TagTable, Faults: Faults, Log: Log, Engine: Engine
+  };
+}());
+/* ========================== END OT-SIM CORE v1.0 ========================== */
+
+/* ============================================================================
+ * MODULE 05 MODEL — layers of protection, 2oo3 voting, SIL and proof testing
+ * Clearwater bulk hypochlorite storage TK-401.
+ * ========================================================================= */
+(function () {
+  'use strict';
+
+  var U = OTSim.Util;
+  var clock = new OTSim.Clock();
+  var log = new OTSim.Log(clock, 150);
+  var faults = new OTSim.Faults(log);
+  var tags = new OTSim.TagTable();
+  var engine = new OTSim.Engine(clock);
+  var NS = 'http://www.w3.org/2000/svg';
+
+  /* ------------------------------- constants ----------------------------- */
+  var SP_CTRL = 90, SP_ALARM = 93, SP_TRIP = 95, SP_OVER = 99;
+  var XV_STROKE = 2.0;          /* seconds, closed from fully open */
+  var FV_STROKE = 1.5;
+  var BUND_CAP = 12;            /* percent of tank volume the bund will hold */
+  var LAM_S = 2.0e-6, LAM_FE = 1.0e-6, PFD_LS = 1.0e-4, BETA = 0.02;
+
+  tags.define('LT-400', { desc: 'BPCS level transmitter', units: '%', lo: 0, hi: 100, value: 70 });
+  tags.define('LT-401A', { desc: 'SIS level transmitter A', units: '%', lo: 0, hi: 100, value: 70 });
+  tags.define('LT-401B', { desc: 'SIS level transmitter B', units: '%', lo: 0, hi: 100, value: 70 });
+  tags.define('LT-401C', { desc: 'SIS level transmitter C', units: '%', lo: 0, hi: 100, value: 70 });
+
+  var S = {
+    level: 70, filling: false, fillRate: 1.2,
+    fv: 1, fvTarget: 1,          /* BPCS control valve position, 1 = open */
+    xv: 1, xvTarget: 1,          /* SIS shutdown valve position */
+    tripped: false, latched: false,
+    acked: false,
+    bundVol: 0, spilled: false,
+    proofMonths: 12,
+    lt: [70, 70, 70], ltNames: ['LT-401A', 'LT-401B', 'LT-401C'],
+    layers: {},                  /* id -> 'armed' | 'acted' | 'breached' | 'bypassed' */
+    narrow: false,
+    exActive: false, exFault: null, exRight: 0, exTotal: 0
+  };
+
+  var LAYERS = [
+    { id: 'bpcs',  n: 'IPL 1', nm: 'Basic process control',  sub: 'LIC-401 closes FV-401 at ' + SP_CTRL + '%' },
+    { id: 'alarm', n: 'IPL 2', nm: 'Operator alarm and response', sub: 'LAH-401 at ' + SP_ALARM + '%, human action' },
+    { id: 'sis',   n: 'IPL 3', nm: 'Safety instrumented function', sub: 'SIF-401 2oo3 trips XV-401 at ' + SP_TRIP + '%' },
+    { id: 'bund',  n: 'IPL 4', nm: 'Overflow to containment', sub: 'Passive. Bund holds ' + BUND_CAP + '% of tank volume' },
+    { id: 'env',   n: '\u2014', nm: 'Release outside containment', sub: 'The consequence the layers exist to prevent' }
+  ];
+
+  /* --------------------------- fault definitions ------------------------- */
+  var F = [
+    { id: 'ltfail',       cat: 'mech', label: 'Level transmitter fails low', tag: 'LT-401B' },
+    { id: 'xvstuck',      cat: 'mech', label: 'XV-401 shutdown valve stuck open', tag: 'XV-401' },
+    { id: 'bpcsvalve',    cat: 'mech', label: 'FV-401 control valve stuck open', tag: 'FV-401' },
+    { id: 'mosleft',      cat: 'conf', label: 'Maintenance override left engaged', tag: 'SIF-401' },
+    { id: 'proofoverdue', cat: 'conf', label: 'Proof test 50 months overdue', tag: 'SIF-401' },
+    { id: 'commonsensor', cat: 'conf', label: 'SIS wired to the BPCS transmitter', tag: 'SIF-401' },
+    { id: 'bpcsattack',   cat: 'advr', label: 'Fill valve driven open from the BPCS', tag: 'FV-401' },
+    { id: 'sisdisable',   cat: 'advr', label: 'SIF-401 trip output does not act', tag: 'SIF-401' }
+  ];
+  for (var i = 0; i < F.length; i++) {
+    (function (d) {
+      faults.define(d.id, {
+        cat: d.cat, label: d.label, tag: d.tag,
+        onSet: function () {
+          if (d.id === 'proofoverdue') { S.proofMonths = 50; }
+          if (d.id === 'mosleft') {
+            log.add('PLC', 'SIF-401', 'Maintenance override switch ENGAGED \u2014 trip inhibited');
+          }
+          if (d.id === 'commonsensor') {
+            log.add('SIM', 'SIF-401', 'All three vote inputs are reading the same transmitter, LT-400');
+          }
+        },
+        onClear: function () {
+          if (d.id === 'proofoverdue') { S.proofMonths = 12; }
+          if (d.id === 'mosleft') { log.add('PLC', 'SIF-401', 'Maintenance override switch cleared'); }
+        }
+      });
+    }(F[i]));
+  }
+  function catOf(id) { return faults.defs[id] ? faults.defs[id].cat : null; }
+
+  /* -------------------------------- integrity ---------------------------- */
+  function pfd() {
+    if (faults.isActive('mosleft')) { return 1; }
+    var ti = S.proofMonths * 730;              /* hours since proof test */
+    var lam = LAM_S * ti;
+    var sensors = faults.isActive('commonsensor')
+      ? lam / 2                                 /* one transmitter, no voting benefit */
+      : lam * lam + BETA * lam / 2;             /* 2oo3 with common cause */
+    var fe = LAM_FE * ti / 2;
+    return sensors + PFD_LS + fe;
+  }
+  function silOf(p) {
+    if (p >= 1e-1) { return 0; }
+    if (p >= 1e-2) { return 1; }
+    if (p >= 1e-3) { return 2; }
+    if (p >= 1e-4) { return 3; }
+    return 4;
+  }
+
+  /* A valve already at its commanded position must not move. Stepping by the
+     sign of the difference sends it the wrong way for one tick when the
+     difference is zero, which shows up as a valve that twitches at rest. */
+  function toward(cur, tgt, seconds, dt) {
+    var d = tgt - cur;
+    if (Math.abs(d) < 1e-9) { return tgt; }
+    var step = dt / seconds;
+    if (Math.abs(d) <= step) { return tgt; }
+    return U.clamp(cur + (d > 0 ? step : -step), 0, 1);
+  }
+
+  /* --------------------------------- physics ----------------------------- */
+  function readTransmitters() {
+    var k;
+    if (faults.isActive('commonsensor')) {
+      /* independence gone: every vote input is the same instrument */
+      var shared = faults.isActive('ltfail') ? 40 : S.level;
+      for (k = 0; k < 3; k++) { S.lt[k] = shared; }
+      tags.set('LT-400', shared);
+    } else {
+      for (k = 0; k < 3; k++) { S.lt[k] = S.level; }
+      if (faults.isActive('ltfail')) { S.lt[1] = 40; }
+      tags.set('LT-400', S.level);
+    }
+    for (k = 0; k < 3; k++) { tags.set(S.ltNames[k], S.lt[k]); }
+  }
+
+  function voteCount() {
+    var n = 0;
+    for (var k = 0; k < 3; k++) { if (S.lt[k] >= SP_TRIP) { n++; } }
+    return n;
+  }
+  function voteDemands() { return voteCount() >= 2; }
+
+  function stepModel(dt) {
+    faults.tick(dt);
+    readTransmitters();
+
+    /* --- BPCS: close the control valve at the control setpoint ----------- */
+    var bpcsWants = 1;
+    if (tags.get('LT-400').value >= SP_CTRL) { bpcsWants = 0; }
+    if (faults.isActive('bpcsattack')) { bpcsWants = 1; }   /* driven open regardless */
+    S.fvTarget = bpcsWants;
+    if (faults.isActive('bpcsvalve')) { S.fv = 1; }          /* stuck open */
+    else { S.fv = toward(S.fv, S.fvTarget, FV_STROKE, dt); }
+
+    /* --- operator layer: acted only if the person actually acted --------- */
+
+    /* --- SIS: 2oo3 vote, latching, de-energise to trip ------------------- */
+    var demand = voteDemands();
+    if (demand && !S.latched) {
+      if (faults.isActive('mosleft')) {
+        if (!S.tripped) {
+          log.add('PLC', 'SIF-401', 'Trip condition present, 2oo3 satisfied \u2014 INHIBITED by maintenance override');
+          S.tripped = true;
+        }
+      } else if (faults.isActive('sisdisable')) {
+        if (!S.tripped) {
+          log.add('PLC', 'SIF-401', 'Trip condition present, 2oo3 satisfied \u2014 output did not act');
+          S.tripped = true;
+        }
+      } else {
+        S.latched = true; S.tripped = true;
+        log.add('PLC', 'SIF-401', 'TRIP \u2014 2oo3 satisfied at ' + U.fix(S.level, 1) + '%, closing XV-401');
+      }
+    }
+    S.xvTarget = S.latched ? 0 : 1;
+    if (faults.isActive('xvstuck')) { S.xv = 1; }
+    else { S.xv = toward(S.xv, S.xvTarget, XV_STROKE, dt); }
+
+    /* --- flow: two valves in series, either one can stop it -------------- */
+    var open = Math.min(S.fv, S.xv);
+    if (S.acked) { open = 0; }
+    if (S.filling && open > 0) {
+      S.level += S.fillRate * open * dt;
+    }
+
+    /* --- overflow to the bund, then over the side ------------------------ */
+    if (S.level > SP_OVER) {
+      var over = S.level - SP_OVER;
+      S.level = SP_OVER;
+      S.bundVol += over;
+      if (S.bundVol > BUND_CAP && !S.spilled) {
+        S.spilled = true;
+        log.add('SIM', 'TK-401', 'Bund capacity exceeded \u2014 release outside containment');
+      }
+    }
+    S.level = U.clamp(S.level, 0, SP_OVER);
+
+    updateLayers();
+  }
+
+  function updateLayers() {
+    var L = S.layers;
+    var lt400 = tags.get('LT-400').value;
+
+    L.bpcs = 'armed';
+    if (faults.isActive('bpcsattack')) { L.bpcs = S.level >= SP_CTRL ? 'breached' : 'armed'; }
+    else if (faults.isActive('bpcsvalve')) { L.bpcs = S.level >= SP_CTRL ? 'breached' : 'armed'; }
+    else if (lt400 >= SP_CTRL && S.fv < 0.05) { L.bpcs = 'acted'; }
+    else if (S.level >= SP_CTRL + 1) { L.bpcs = 'breached'; }
+
+    L.alarm = 'armed';
+    if (S.acked) { L.alarm = 'acted'; }
+    else if (S.level >= SP_ALARM + 1) { L.alarm = 'breached'; }
+
+    if (faults.isActive('mosleft')) { L.sis = 'bypassed'; }
+    else if (S.latched && S.xv < 0.05) { L.sis = 'acted'; }
+    else if (S.level >= SP_TRIP + 1 && (!S.latched || S.xv > 0.5)) { L.sis = 'breached'; }
+    else { L.sis = 'armed'; }
+
+    L.bund = S.spilled ? 'breached' : (S.bundVol > 0 ? 'acted' : 'armed');
+    L.env = S.spilled ? 'breached' : 'armed';
+  }
+
+  /* -------------------------------- drawing ------------------------------ */
+  var el = {};
+  function $(id) { if (!el[id]) { el[id] = document.getElementById(id); } return el[id]; }
+  function mk(tag, attrs, cls) {
+    var n = document.createElementNS(NS, tag);
+    for (var k in attrs) { if (Object.prototype.hasOwnProperty.call(attrs, k)) { n.setAttribute(k, attrs[k]); } }
+    if (cls) { n.setAttribute('class', cls); }
+    return n;
+  }
+  var TY0 = 348, TY1 = 96;
+  function ty(p) { return TY0 - (p / 100) * (TY0 - TY1); }
+
+  function valveSymbol(g, x, y, pos, label, tag, sis) {
+    var cls = pos > 0.95 ? 'valve open' : (pos < 0.05 ? 'valve shut' : 'valve moving');
+    g.appendChild(mk('path', { d: 'M' + (x - 16) + ' ' + (y - 13) + ' L' + (x + 16) + ' ' + (y + 13) +
+      ' L' + (x + 16) + ' ' + (y - 13) + ' L' + (x - 16) + ' ' + (y + 13) + ' Z', 'stroke-width': 2 }, cls));
+    var t = mk('text', { x: x, y: y - 22, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 700 },
+      sis ? 'silk-v' : 'silk-b');
+    t.textContent = tag; g.appendChild(t);
+    var t2 = mk('text', { x: x, y: y + 32, 'text-anchor': 'middle', 'font-size': 10 }, 'silk');
+    t2.textContent = label + ' ' + Math.round(pos * 100) + '%'; g.appendChild(t2);
+  }
+
+  function drawSchematic() {
+    /* valves on the fill line */
+    var vg = $('valves');
+    while (vg.firstChild) { vg.removeChild(vg.firstChild); }
+    valveSymbol(vg, 150, 44, S.fv, 'BPCS', 'FV-401', false);
+    valveSymbol(vg, 268, 44, S.xv, 'SIS', 'XV-401', true);
+    $('fillPipe').setAttribute('class', 'pipe' + (Math.min(S.fv, S.xv) > 0.02 && S.filling && !S.acked ? ' flow' : ''));
+
+    /* liquid + bund */
+    var h = (S.level / 100) * (TY0 - TY1);
+    $('liquid').setAttribute('y', TY0 - h);
+    $('liquid').setAttribute('height', Math.max(0, h));
+    $('liquid').setAttribute('class', 'liquid' + (S.spilled ? ' spill' : ''));
+    var bh = U.clamp(S.bundVol / BUND_CAP, 0, 1) * 14;
+    $('bundFill').setAttribute('y', 362 - bh);
+    $('bundFill').setAttribute('height', bh);
+    $('levelLcd').textContent = U.fix(S.level, 1) + ' %';
+
+    /* protection bands across the tank */
+    var bg = $('bands');
+    while (bg.firstChild) { bg.removeChild(bg.firstChild); }
+    /* The four setpoints sit inside 23 px of tank height, so the labels are
+       fanned out into a column with leader lines rather than stacked on top of
+       one another. */
+    var marks = [
+      { p: SP_OVER,  id: 'bund',  t: 'OVERFLOW ' + SP_OVER + '%',  ly: 102 },
+      { p: SP_TRIP,  id: 'sis',   t: 'SIS TRIP ' + SP_TRIP + '%',  ly: 128 },
+      { p: SP_ALARM, id: 'alarm', t: 'ALARM ' + SP_ALARM + '%',    ly: 154 },
+      { p: SP_CTRL,  id: 'bpcs',  t: 'CTRL ' + SP_CTRL + '%',      ly: 180 }
+    ];
+    for (var m = 0; m < marks.length; m++) {
+      var st = S.layers[marks[m].id] || 'armed';
+      var sc = st === 'acted' ? ' acted' : (st === 'breached' ? ' breached' : '');
+      var by = ty(marks[m].p);
+      bg.appendChild(mk('line', { x1: 392, y1: by, x2: 608, y2: by }, 'band' + (sc || ' armed')));
+      bg.appendChild(mk('path', { d: 'M392 ' + U.fix(by, 1) + ' L356 ' + marks[m].ly + ' H344' },
+        'leader' + sc));
+      var lt = mk('text', { x: 340, y: marks[m].ly + 4, 'text-anchor': 'end', 'font-size': 10,
+        'letter-spacing': .8 }, 'bandlbl' + sc);
+      lt.textContent = marks[m].t; bg.appendChild(lt);
+    }
+
+    /* BPCS instrument chain */
+    var bp = $('bpcsG');
+    while (bp.firstChild) { bp.removeChild(bp.firstChild); }
+    bp.appendChild(mk('line', { x1: 400, y1: 250, x2: 300, y2: 250, 'stroke-width': 1.5 }, 'pipe'));
+    bp.appendChild(mk('circle', { cx: 278, cy: 250, r: 22, 'stroke-width': 1.5 },
+      'bubble' + (faults.isActive('commonsensor') && faults.isActive('ltfail') ? ' bad' : '')));
+    var b1 = mk('text', { x: 278, y: 246, 'text-anchor': 'middle', 'font-size': 10 }, 'silk-b');
+    b1.textContent = 'LT'; bp.appendChild(b1);
+    var b2 = mk('text', { x: 278, y: 258, 'text-anchor': 'middle', 'font-size': 10 }, 'silk-b');
+    b2.textContent = '400'; bp.appendChild(b2);
+    bp.appendChild(mk('path', { d: 'M256 250 H100 V60 H150' }, 'sigline'));
+    bp.appendChild(mk('rect', { x: 58, y: 236, width: 84, height: 28, rx: 2, 'stroke-width': 1.5 }, 'box'));
+    var b3 = mk('text', { x: 100, y: 255, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 700 }, 'silk-b');
+    b3.textContent = 'LIC-401'; bp.appendChild(b3);
+    var b4 = mk('text', { x: 100, y: 284, 'text-anchor': 'middle', 'font-size': 10 }, 'silk');
+    b4.textContent = 'CONTROL SYSTEM'; bp.appendChild(b4);
+    if (faults.isActive('commonsensor')) {
+      bp.appendChild(mk('path', { d: 'M278 228 V150 H700' }, 'sigline sis'));
+      var w = mk('text', { x: 470, y: 144, 'text-anchor': 'middle', 'font-size': 10 }, 'silk-f');
+      w.textContent = 'SIS VOTE INPUTS TAKEN FROM LT-400'; bp.appendChild(w);
+    }
+
+    /* SIS instrument chain */
+    var sg = $('sisG');
+    while (sg.firstChild) { sg.removeChild(sg.firstChild); }
+    var ys = [176, 240, 304];
+    for (var k = 0; k < 3; k++) {
+      var tripping = S.lt[k] >= SP_TRIP;
+      var faulty = !faults.isActive('commonsensor') && faults.isActive('ltfail') && k === 1;
+      sg.appendChild(mk('line', { x1: 600, y1: ys[k], x2: 700, y2: ys[k], 'stroke-width': 1.5 }, 'pipe'));
+      sg.appendChild(mk('circle', { cx: 722, cy: ys[k], r: 22, 'stroke-width': 1.5 },
+        'bubble sis' + (faulty ? ' bad' : '')));
+      var s1 = mk('text', { x: 722, y: ys[k] - 4, 'text-anchor': 'middle', 'font-size': 10 }, 'silk-v');
+      s1.textContent = 'LT'; sg.appendChild(s1);
+      var s2 = mk('text', { x: 722, y: ys[k] + 8, 'text-anchor': 'middle', 'font-size': 10 }, 'silk-v');
+      s2.textContent = '401' + 'ABC'.charAt(k); sg.appendChild(s2);
+      var s3 = mk('text', { x: 752, y: ys[k] + 4, 'font-size': 10 }, tripping ? 'silk-f' : 'silk');
+      s3.textContent = U.fix(S.lt[k], 1) + '%'; sg.appendChild(s3);
+      sg.appendChild(mk('path', { d: 'M744 ' + ys[k] + ' H820' }, 'sigline sis'));
+    }
+    sg.appendChild(mk('rect', { x: 820, y: 216, width: 118, height: 48, rx: 2, 'stroke-width': 2 }, 'box sis'));
+    var s4 = mk('text', { x: 879, y: 236, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 700 }, 'silk-v');
+    s4.textContent = 'SIF-401'; sg.appendChild(s4);
+    var s5 = mk('text', { x: 879, y: 252, 'text-anchor': 'middle', 'font-size': 10 }, 'silk-v');
+    s5.textContent = faults.isActive('mosleft') ? 'OVERRIDDEN' : '2oo3 LOGIC'; sg.appendChild(s5);
+    var s6 = mk('text', { x: 879, y: 284, 'text-anchor': 'middle', 'font-size': 10 }, 'silk');
+    s6.textContent = 'SAFETY SYSTEM'; sg.appendChild(s6);
+    sg.appendChild(mk('path', { d: 'M879 216 V16 H268 V30' }, 'sigline sis'));
+  }
+
+  /* ------------------------------ side panels ---------------------------- */
+  var layerNodes = null;
+  function buildLayers() {
+    var host = $('layerList');
+    while (host.firstChild) { host.removeChild(host.firstChild); }
+    layerNodes = [];
+    for (var i = 0; i < LAYERS.length; i++) {
+      var d = LAYERS[i];
+      var row = document.createElement('div');
+      row.className = 'layer armed';
+      var n = document.createElement('span'); n.className = 'n'; n.textContent = d.n;
+      var mid = document.createElement('div');
+      var nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = d.nm;
+      var sub = document.createElement('div'); sub.className = 'sub'; sub.textContent = d.sub;
+      mid.appendChild(nm); mid.appendChild(sub);
+      var st = document.createElement('span'); st.className = 'st'; st.textContent = 'Armed';
+      row.appendChild(n); row.appendChild(mid); row.appendChild(st);
+      host.appendChild(row);
+      layerNodes.push({ row: row, st: st, id: d.id });
+    }
+  }
+  var STATE_TXT = { armed: 'Armed', acted: 'Acted', breached: 'Breached', bypassed: 'Bypassed' };
+  function updateLayerList() {
+    for (var i = 0; i < layerNodes.length; i++) {
+      var s = S.layers[layerNodes[i].id] || 'armed';
+      var cls = 'layer ' + s;
+      if (layerNodes[i].row.className !== cls) { layerNodes[i].row.className = cls; }
+      var t = STATE_TXT[s];
+      if (layerNodes[i].st.textContent !== t) { layerNodes[i].st.textContent = t; }
+    }
+  }
+
+  var voteNodes = null;
+  function buildVote() {
+    var host = $('voteBox');
+    while (host.firstChild) { host.removeChild(host.firstChild); }
+    voteNodes = [];
+    for (var k = 0; k < 3; k++) {
+      var d = document.createElement('div'); d.className = 'vt ok';
+      var id = document.createElement('div'); id.className = 'id'; id.textContent = S.ltNames[k];
+      var v = document.createElement('div'); v.className = 'v'; v.textContent = '70.0';
+      var s = document.createElement('div'); s.className = 's'; s.textContent = 'below';
+      d.appendChild(id); d.appendChild(v); d.appendChild(s);
+      host.appendChild(d);
+      voteNodes.push({ box: d, id: id, v: v, s: s });
+    }
+  }
+  function updateVote() {
+    for (var k = 0; k < 3; k++) {
+      var trip = S.lt[k] >= SP_TRIP;
+      var faulty = !faults.isActive('commonsensor') && faults.isActive('ltfail') && k === 1;
+      var cls = 'vt ' + (faulty ? 'faulty' : (trip ? 'trip' : 'ok'));
+      if (voteNodes[k].box.className !== cls) { voteNodes[k].box.className = cls; }
+      voteNodes[k].id.textContent = faults.isActive('commonsensor') ? 'LT-400' : S.ltNames[k];
+      voteNodes[k].v.textContent = U.fix(S.lt[k], 1);
+      voteNodes[k].s.textContent = faulty ? 'outvoted' : (trip ? 'at trip' : 'below');
+    }
+    var n = voteCount();
+    $('voteResult').textContent = n >= 2
+      ? (n + ' of 3 at or above ' + SP_TRIP + '% \u2014 trip demanded')
+      : (n === 1 ? '1 of 3 at trip \u2014 outvoted, no demand'
+                 : (3 - n) + ' of 3 below trip \u2014 no demand');
+  }
+
+  /* -------------------------------- render ------------------------------- */
+  function draw() {
+    drawSchematic();
+    updateLayerList();
+    updateVote();
+
+    $('levelBig').innerHTML = U.fix(S.level, 1) + '<span class="unit">%</span>';
+    $('spillBig').innerHTML = U.fix(S.bundVol, 1) + '<span class="unit">%</span>';
+    $('spillBig').style.color = S.spilled ? 'var(--fault)' : 'var(--ink)';
+    $('fillBtn').setAttribute('aria-pressed', S.filling ? 'true' : 'false');
+    $('fillBtn').textContent = S.filling ? 'Stop the fill' : 'Start the fill';
+
+    var p = pfd(), sil = silOf(p);
+    $('silPfd').textContent = p >= 1 ? '1.0' : p.toExponential(1);
+    $('silRrf').textContent = p >= 1 ? '1' : String(Math.round(1 / p));
+    $('silLevel').textContent = sil === 0 ? 'None' : ('SIL ' + sil);
+    $('silLevel').parentNode.className = 'sil ' + (sil >= 2 ? 'good' : 'bad');
+    $('silProof').textContent = S.proofMonths + ' mo';
+    $('silProof').parentNode.className = 'sil ' + (S.proofMonths > 18 ? 'bad' : '');
+    $('silPfd').parentNode.className = 'sil ' + (sil >= 2 ? '' : 'bad');
+
+    /* a dangerous UNDETECTED failure does not appear in reported health */
+    var overridden = faults.isActive('mosleft');
+    $('sifHealth').textContent = overridden ? 'Overridden \u2014 trip inhibited'
+      : (S.latched ? 'Tripped \u2014 awaiting manual reset' : 'Healthy \u2014 no detected faults');
+    $('sifHealth').style.color = overridden ? 'var(--amber)' : (S.latched ? 'var(--loop)' : 'var(--safe)');
+
+    var pill = $('statePill');
+    if (S.spilled) { pill.className = 'pill q-bad'; pill.textContent = 'Release'; }
+    else if (S.bundVol > 0) { pill.className = 'pill q-bad'; pill.textContent = 'Overflowing'; }
+    else if (S.latched) { pill.className = 'pill q-unc'; pill.textContent = 'Tripped'; }
+    else if (S.level >= SP_ALARM) { pill.className = 'pill q-unc'; pill.textContent = 'High alarm'; }
+    else { pill.className = 'pill q-good'; pill.textContent = 'Normal'; }
+
+    var bar = $('consqBar'), tg = $('consqTag'), tt = $('consqTxt');
+    var cls = 'consq ok', lab = 'Normal', txt;
+    if (S.spilled) {
+      cls = 'consq trip'; lab = 'Release';
+      txt = 'Hypochlorite is outside containment. Every layer that could have stopped this has been passed.';
+    } else if (S.bundVol > 0) {
+      cls = 'consq trip'; lab = 'Overflowing';
+      txt = 'The tank is overflowing to the bund. ' + U.fix(BUND_CAP - S.bundVol, 1) +
+        '% of containment capacity left.';
+    } else if (S.latched && S.xv < 0.05) {
+      cls = 'consq ok'; lab = 'Safe state';
+      txt = 'SIF-401 closed XV-401 and the fill stopped at ' + U.fix(S.level, 1) +
+        '%. The safety system acted independently of the control system.';
+    } else if (S.level >= SP_ALARM) {
+      cls = 'consq alarm'; lab = 'High alarm';
+      txt = 'Above the operator alarm. The next layer is the safety trip at ' + SP_TRIP + '%.';
+    } else {
+      txt = 'Level is inside the operating band. All protection layers armed.';
+    }
+    bar.className = cls; tg.textContent = lab; tt.textContent = txt;
+  }
+
+  log.onChange(function (rows) {
+    var body = $('logBody');
+    if (!body) { return; }
+    while (body.firstChild) { body.removeChild(body.firstChild); }
+    var n = Math.min(rows.length, 60);
+    for (var r = 0; r < n; r++) {
+      var row = rows[r];
+      var tr = document.createElement('tr');
+      var td1 = document.createElement('td'); td1.textContent = row.ts;
+      if (clock.skew[row.src]) { td1.className = 'skewed'; }
+      var td2 = document.createElement('td'); td2.className = 'src src-' + row.src; td2.textContent = row.src;
+      var td3 = document.createElement('td'); td3.textContent = row.tag;
+      var td4 = document.createElement('td'); td4.className = 'msg'; td4.textContent = row.msg;
+      tr.appendChild(td1); tr.appendChild(td2); tr.appendChild(td3); tr.appendChild(td4);
+      body.appendChild(tr);
+    }
+  });
+
+  /* -------------------------------- wiring ------------------------------- */
+  function refreshFaultButtons() {
+    var btns = document.querySelectorAll('.fbtn');
+    for (var b = 0; b < btns.length; b++) {
+      var id = btns[b].getAttribute('data-fault');
+      btns[b].setAttribute('aria-pressed', faults.isActive(id) ? 'true' : 'false');
+    }
+    var ids = faults.activeIds();
+    var lbl = $('activeFaultLbl');
+    if (S.exActive) { lbl.textContent = 'Exercise running \u2014 fault hidden'; }
+    else if (!ids.length) { lbl.textContent = 'No fault active'; }
+    else {
+      var names = [];
+      for (var q = 0; q < ids.length; q++) { names.push(faults.defs[ids[q]].label); }
+      lbl.textContent = 'Active: ' + names.join('; ');
+    }
+  }
+
+  function runProofTest() {
+    var found = [];
+    if (faults.isActive('xvstuck')) { found.push('XV-401 did not stroke closed on command'); }
+    if (faults.isActive('ltfail')) {
+      found.push(faults.isActive('commonsensor')
+        ? 'the single shared transmitter reads 40% against a known level'
+        : 'LT-401B reads 40% against a known level'); }
+    if (faults.isActive('sisdisable')) { found.push('the trip output did not de-energise on command'); }
+    if (faults.isActive('mosleft')) { found.push('the maintenance override was found engaged'); }
+    if (faults.isActive('commonsensor')) { found.push('all three vote inputs trace back to one transmitter'); }
+    var out = $('proofOut');
+    out.className = 'verdict ' + (found.length ? 'wrong' : 'right');
+    if (found.length) {
+      out.textContent = 'Proof test FAILED. Found: ' + found.join('; ') + '. None of this was reported before ' +
+        'the test, and none of it would have been reported until the day of a demand.';
+      log.add('PLC', 'SIF-401', 'Proof test failed \u2014 ' + found.length + ' finding(s)');
+    } else {
+      out.textContent = 'Proof test passed. Every element stroked and every input agreed. The clock resets.';
+      S.proofMonths = 0;
+      faults.set('proofoverdue', false);
+      log.add('PLC', 'SIF-401', 'Proof test passed, interval clock reset');
+      refreshFaultButtons();
+    }
+  }
+
+  function applyViewport() {
+    S.narrow = (typeof window !== 'undefined' && window.innerWidth < 700);
+  }
+
+  function init() {
+    var tb = $('themeBtn');
+    tb.addEventListener('click', function () {
+      var on = tb.getAttribute('aria-pressed') === 'true';
+      document.documentElement.setAttribute('data-theme', on ? 'light' : 'dark');
+      tb.setAttribute('aria-pressed', on ? 'false' : 'true');
+      tb.textContent = on ? 'Dark' : 'Light';
+    });
+
+    var fr = $('fillRate');
+    fr.addEventListener('input', function () {
+      S.fillRate = parseFloat(fr.value);
+      $('fillVal').textContent = U.fix(S.fillRate) + ' %/s';
+    });
+
+    $('fillBtn').addEventListener('click', function () {
+      S.filling = !S.filling;
+      if (S.filling) { S.acked = false; }
+      log.add('SIM', 'TK-401', S.filling ? 'Tanker unloading started' : 'Tanker unloading stopped');
+    });
+    $('ackBtn').addEventListener('click', function () {
+      S.acked = true;
+      log.add('HMI', 'LAH-401', 'Operator acknowledged the high level alarm and closed the fill');
+    });
+    $('sisResetBtn').addEventListener('click', function () {
+      if (!S.latched) { return; }
+      if (voteDemands()) {
+        log.add('PLC', 'SIF-401', 'Reset refused \u2014 trip condition is still present');
+        return;
+      }
+      S.latched = false; S.tripped = false;
+      log.add('PLC', 'SIF-401', 'Trip reset by hand at the safety panel');
+    });
+
+    $('resetBtn').addEventListener('click', function () {
+      faults.clearAll();
+      S.level = 70; S.filling = false; S.fillRate = 1.2;
+      S.fv = 1; S.fvTarget = 1; S.xv = 1; S.xvTarget = 1;
+      S.tripped = false; S.latched = false; S.acked = false;
+      S.bundVol = 0; S.spilled = false; S.proofMonths = 12;
+      S.exActive = false; S.exFault = null;
+      $('fillRate').value = '1.2'; $('fillVal').textContent = '1.20 %/s';
+      $('proofOut').className = 'verdict hidden';
+      $('exPanel').className = 'hidden'; $('exState').textContent = 'Not running';
+      refreshFaultButtons();
+      log.add('SIM', 'TK-401', 'Bench reset. Tank at 70%, all layers armed.');
+    });
+
+    $('proofBtn').addEventListener('click', runProofTest);
+
+    var fb = document.querySelectorAll('.fbtn');
+    for (var b = 0; b < fb.length; b++) {
+      fb[b].addEventListener('click', function () {
+        var id = this.getAttribute('data-fault');
+        faults.set(id, !faults.isActive(id));
+        refreshFaultButtons();
+      });
+    }
+    $('clearFaults').addEventListener('click', function () {
+      faults.clearAll(); S.exActive = false; S.exFault = null;
+      $('exState').textContent = 'Not running'; $('exPanel').className = 'hidden';
+      refreshFaultButtons();
+    });
+
+    $('skewBtn').addEventListener('click', function () {
+      var on = this.getAttribute('aria-pressed') === 'true';
+      if (on) {
+        clock.setSkew({ XMTR: 0, PLC: 0, HMI: 0 });
+        $('skewLbl').textContent = 'All sources synchronised to NTP';
+      } else {
+        clock.setSkew({ XMTR: -8, PLC: 47, HMI: -12 });
+        $('skewLbl').textContent = 'XMTR \u22128 s \u00b7 PLC +47 s \u00b7 HMI \u221212 s';
+      }
+      this.setAttribute('aria-pressed', on ? 'false' : 'true');
+      log.add('SIM', 'SIF-401', on ? 'Clock skew removed' : 'Clock skew introduced across three sources');
+    });
+    $('clearLog').addEventListener('click', function () { log.clear(); });
+
+    $('exStart').addEventListener('click', function () {
+      faults.clearAll();
+      S.level = 70; S.filling = false; S.latched = false; S.tripped = false;
+      S.acked = false; S.bundVol = 0; S.spilled = false; S.xv = 1; S.fv = 1;
+      $('proofOut').className = 'verdict hidden';
+      var pick = F[Math.floor(Math.random() * F.length)];
+      S.exFault = pick.id; S.exActive = true;
+      faults.set(pick.id, true);
+      $('exPanel').className = '';
+      $('exVerdict').className = 'verdict hidden';
+      $('exState').textContent = 'A fault is active. Start a fill and see which layer answers.';
+      refreshFaultButtons();
+    });
+    var eb = document.querySelectorAll('.exbtn');
+    for (var e = 0; e < eb.length; e++) {
+      eb[e].addEventListener('click', function () {
+        if (!S.exActive) { return; }
+        var guess = this.getAttribute('data-cat');
+        var truth = catOf(S.exFault);
+        var okk = guess === truth;
+        S.exTotal++; if (okk) { S.exRight++; }
+        var v = $('exVerdict');
+        v.className = 'verdict ' + (okk ? 'right' : 'wrong');
+        v.textContent = (okk ? 'Correct. ' : 'Not quite. ') + 'The injected fault was ' +
+          faults.defs[S.exFault].label.toLowerCase() + ' \u2014 ' + OTSim.CATEGORY[truth].toLowerCase() + '.';
+        $('exScore').textContent = S.exRight + ' / ' + S.exTotal;
+        S.exActive = false;
+        $('exState').textContent = 'Answered. Draw another.';
+        refreshFaultButtons();
+      });
+    }
+
+    applyViewport();
+    window.addEventListener('resize', applyViewport);
+    buildLayers(); buildVote();
+    readTransmitters(); updateLayers();
+    refreshFaultButtons();
+    log.add('SIM', 'SIF-401', 'TK-401 at 70%. SIF-401 armed, 2oo3, last proof test 12 months ago.');
+
+    engine.onStep(stepModel);
+    engine.onDraw(draw);
+    draw();
+    engine.start();
+  }
+
+  window.OTSIM_M05 = {
+    state: S, faults: faults, tags: tags, engine: engine, log: log,
+    pfd: pfd, silOf: silOf, voteCount: voteCount, runProofTest: runProofTest,
+    step: function (n) { for (var k = 0; k < (n || 1); k++) { engine.tickOnce(OTSim.DT); } draw(); }
+  };
+
+  if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', init); }
+  else { init(); }
+}());
+</script>
+</body>
+</html>
