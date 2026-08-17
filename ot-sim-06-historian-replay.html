@@ -424,6 +424,47 @@ footer.site-foot p { margin: .2rem 0; }
 /* muted rather than faded, so the label keeps its contrast at the ends */
 .fsize button:disabled { color: var(--ink-3); background: var(--panel-deep); cursor: not-allowed; }
 
+/* ---- guided walkthrough --------------------------------------------------
+   Scaffolding for anyone meeting this bench cold. Collapsed by default so it
+   never gets in the way of somebody who already knows what they are doing. */
+.guide {
+  border: 1px solid var(--loop); border-left-width: 4px;
+  border-radius: 0 var(--radius) var(--radius) 0;
+  background: var(--loop-wash); margin-top: .9rem;
+}
+.ghead {
+  display: flex; align-items: center; gap: .6rem; flex-wrap: wrap;
+  padding: .5rem .8rem;
+}
+.ghead .k {
+  font-family: var(--mono); font-size: .62rem; letter-spacing: .13em;
+  text-transform: uppercase; color: var(--loop); font-weight: 700;
+}
+.ghead .gcount { font-family: var(--mono); font-size: .68rem; color: var(--ink-2); }
+.ghead .spacer { margin-left: auto; }
+.gbody { padding: 0 .8rem .8rem; }
+.gbody h4 { margin: .1rem 0 .4rem; font-size: 1rem; }
+.gbody p { margin: 0 0 .5rem; font-size: .88rem; line-height: 1.55; color: var(--ink-2); }
+.gbody p.gdo { color: var(--ink); }
+.gbody p.gdo::before,
+.gbody p.gwatch::before,
+.gbody p.gwhy::before {
+  font-family: var(--mono); font-size: .6rem; letter-spacing: .11em; text-transform: uppercase;
+  display: block; margin-bottom: .1rem; color: var(--ink-3);
+}
+.gbody p.gdo::before { content: "Do this"; }
+.gbody p.gwatch::before { content: "Watch for"; }
+.gbody p.gwhy::before { content: "Why it matters"; }
+.gnav { display: flex; gap: .4rem; flex-wrap: wrap; margin-top: .2rem; }
+.gnav button { min-height: 44px; font-size: .82rem; }
+.gdots { display: flex; gap: .25rem; align-items: center; margin-left: .2rem; }
+.gdots i {
+  width: 9px; height: 9px; border-radius: 50%; display: block;
+  background: var(--card); border: 1px solid var(--loop);
+}
+.gdots i.on { background: var(--loop); }
+.gdots i.done { background: var(--ink-3); border-color: var(--ink-3); }
+
 /* ---- SVG styling in CSS rather than presentation attributes -------------- */
 #ovSvg .ovtrace   { stroke: var(--ink-3); fill: none; }
 #ovSvg .ovwin     { fill: var(--loop); fill-opacity: .16; stroke: var(--loop); }
@@ -549,6 +590,26 @@ footer.site-foot p { margin: .2rem 0; }
       <p class="k">What you need first</p>
       <p class="t">You need only be able to read a trend line. The bench holds ten days of plant history and asks you to scrub back and find an excursion that an operator clearly remembers and the record does not show. It argues that a historian does not store what happened but what somebody once configured it to keep, that the setting was chosen to save disk on hardware since replaced twice, and that retention and deadband are incident response decisions made years in advance.</p>
       <span class="pos">Bench 6 of nine in the OT-SIM series. Each one stands alone; together they run sensor, controller, forcing, process delay, safety system, historian, log correlation, hardwired protection, and a closing assessment.</span>
+    </div>
+
+    <div class="guide" id="guide">
+      <div class="ghead">
+        <span class="k">Guided walkthrough</span>
+        <span class="gcount" id="gCount">5 steps</span>
+        <span class="spacer"></span>
+        <button id="gToggle" class="btn-sm" aria-expanded="false" aria-controls="gBody">Guide me through this</button>
+      </div>
+      <div class="gbody hidden" id="gBody">
+        <h4 id="gTitle">&mdash;</h4>
+        <p class="gdo" id="gDo">&mdash;</p>
+        <p class="gwatch" id="gWatch">&mdash;</p>
+        <p class="gwhy" id="gWhy">&mdash;</p>
+        <div class="gnav">
+          <button id="gPrev" class="btn-sm">Back</button>
+          <button id="gNext" class="btn-sm">Next step</button>
+          <span class="gdots" id="gDots" aria-hidden="true"></span>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -912,6 +973,102 @@ footer.site-foot p { margin: .2rem 0; }
 </footer>
 
 <script>
+window.OTSIM_STEPS = [
+ {
+  "t": "Find the obvious one",
+  "do_": "Press Jump to the excursion.",
+  "watch": "A large dip four days ago, clearly visible in both the faint true trace and the solid archived one.",
+  "why": "This is what everyone is investigating. It is easy, and it is not the interesting part."
+ },
+ {
+  "t": "Look for the small one",
+  "do_": "Press Jump to the precursor, eight and a half days back.",
+  "watch": "The faint line dips. The archived line runs straight across it. The events panel says the precursor is lost.",
+  "why": "The plant did that. The record does not have it, and no amount of looking harder will produce it."
+ },
+ {
+  "t": "Change the collection",
+  "do_": "Drag the deadband down to 0.02 and full resolution out to 10 days.",
+  "watch": "The same two minutes now show a dip and a matching setpoint step. Events preserved goes to 3 of 3.",
+  "why": "Nobody attacked the historian. It was sized for process engineering by somebody worried about disk."
+ },
+ {
+  "t": "Notice the cost",
+  "do_": "Watch the samples stored figure as you move those sliders.",
+  "watch": "Tighter collection stores far more. Oddly, extending full resolution stores fewer, because a ten minute rollup is denser than deadband compression for a smooth tag.",
+  "why": "Retention arguments are made on storage cost. This is the shape of that argument."
+ },
+ {
+  "t": "Try the accusation",
+  "do_": "Put the settings back and inject Archived window overwritten with baseline.",
+  "watch": "The excursion vanishes from the archive while the true trace still shows it.",
+  "why": "Now compare that with the lost precursor. One is a uniform loss of resolution everywhere; the other is a hole in one place. Telling them apart is the skill."
+ }
+];
+
+/* ============================================================================
+ * GUIDED WALKTHROUGH — shared across every bench
+ * Reads OTSIM_STEPS, which each bench defines just below. Collapsed until
+ * asked for: scaffolding that cannot be dismissed is an obstacle for the
+ * students who do not need it.
+ * ========================================================================= */
+(function () {
+  'use strict';
+  var STEPS = (typeof window !== 'undefined' && window.OTSIM_STEPS) || [];
+  var i = 0, open = false;
+
+  function $(id) { return document.getElementById(id); }
+
+  function paint() {
+    var body = $('gBody'), tog = $('gToggle'), count = $('gCount');
+    if (!body) { return; }
+    body.className = open ? 'gbody' : 'gbody hidden';
+    tog.setAttribute('aria-expanded', open ? 'true' : 'false');
+    tog.textContent = open ? 'Hide the guide' : 'Guide me through this';
+    count.textContent = open ? ('Step ' + (i + 1) + ' of ' + STEPS.length)
+                             : (STEPS.length + ' steps');
+    if (!open || !STEPS.length) { return; }
+    var s = STEPS[i];
+    $('gTitle').textContent = s.t;
+    $('gDo').textContent = s.do_;
+    $('gWatch').textContent = s.watch;
+    $('gWhy').textContent = s.why;
+    $('gPrev').disabled = (i === 0);
+    $('gNext').textContent = (i === STEPS.length - 1) ? 'Finish' : 'Next step';
+    var dots = $('gDots');
+    while (dots.firstChild) { dots.removeChild(dots.firstChild); }
+    for (var k = 0; k < STEPS.length; k++) {
+      var d = document.createElement('i');
+      d.className = k === i ? 'on' : (k < i ? 'done' : '');
+      dots.appendChild(d);
+    }
+  }
+
+  function wire() {
+    var tog = $('gToggle');
+    if (!tog || !STEPS.length) {
+      var g = $('guide');
+      if (g) { g.className = 'guide hidden'; }
+      return;
+    }
+    tog.addEventListener('click', function () { open = !open; paint(); });
+    $('gPrev').addEventListener('click', function () { if (i > 0) { i--; paint(); } });
+    $('gNext').addEventListener('click', function () {
+      if (i < STEPS.length - 1) { i++; paint(); } else { open = false; i = 0; paint(); }
+    });
+    paint();
+  }
+
+  window.OTSIM_GUIDE = {
+    steps: STEPS,
+    at: function () { return i; },
+    isOpen: function () { return open; },
+    go: function (n) { i = Math.max(0, Math.min(STEPS.length - 1, n)); open = true; paint(); }
+  };
+
+  if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', wire); }
+  else { wire(); }
+}());
 /* ============================================================================
  * TEXT SIZE CONTROL — shared across every file in the suite
  * Scales the root font size. Deliberately not persisted: the suite stores

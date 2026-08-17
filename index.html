@@ -424,6 +424,47 @@ footer.site-foot p { margin: .2rem 0; }
 /* muted rather than faded, so the label keeps its contrast at the ends */
 .fsize button:disabled { color: var(--ink-3); background: var(--panel-deep); cursor: not-allowed; }
 
+/* ---- guided walkthrough --------------------------------------------------
+   Scaffolding for anyone meeting this bench cold. Collapsed by default so it
+   never gets in the way of somebody who already knows what they are doing. */
+.guide {
+  border: 1px solid var(--loop); border-left-width: 4px;
+  border-radius: 0 var(--radius) var(--radius) 0;
+  background: var(--loop-wash); margin-top: .9rem;
+}
+.ghead {
+  display: flex; align-items: center; gap: .6rem; flex-wrap: wrap;
+  padding: .5rem .8rem;
+}
+.ghead .k {
+  font-family: var(--mono); font-size: .62rem; letter-spacing: .13em;
+  text-transform: uppercase; color: var(--loop); font-weight: 700;
+}
+.ghead .gcount { font-family: var(--mono); font-size: .68rem; color: var(--ink-2); }
+.ghead .spacer { margin-left: auto; }
+.gbody { padding: 0 .8rem .8rem; }
+.gbody h4 { margin: .1rem 0 .4rem; font-size: 1rem; }
+.gbody p { margin: 0 0 .5rem; font-size: .88rem; line-height: 1.55; color: var(--ink-2); }
+.gbody p.gdo { color: var(--ink); }
+.gbody p.gdo::before,
+.gbody p.gwatch::before,
+.gbody p.gwhy::before {
+  font-family: var(--mono); font-size: .6rem; letter-spacing: .11em; text-transform: uppercase;
+  display: block; margin-bottom: .1rem; color: var(--ink-3);
+}
+.gbody p.gdo::before { content: "Do this"; }
+.gbody p.gwatch::before { content: "Watch for"; }
+.gbody p.gwhy::before { content: "Why it matters"; }
+.gnav { display: flex; gap: .4rem; flex-wrap: wrap; margin-top: .2rem; }
+.gnav button { min-height: 44px; font-size: .82rem; }
+.gdots { display: flex; gap: .25rem; align-items: center; margin-left: .2rem; }
+.gdots i {
+  width: 9px; height: 9px; border-radius: 50%; display: block;
+  background: var(--card); border: 1px solid var(--loop);
+}
+.gdots i.on { background: var(--loop); }
+.gdots i.done { background: var(--ink-3); border-color: var(--ink-3); }
+
 /* ---- SVG styling in CSS rather than presentation attributes -------------- */
 #arcSvg .band      { fill: var(--panel-deep); }
 #arcSvg .band.alt  { fill: var(--card); }
@@ -560,7 +601,7 @@ table.key td.dc { font-family: var(--sans); font-size: .76rem; color: var(--ink-
         sends an organisation down the wrong path quietly, because the response to each is a work order, a
         change process and an incident respectively. Every bench ends by asking you to choose one, and the
         ninth grades you on whether you could have known.</p>
-      <span class="pos">Nine files, 700 KB in total, largest 83 KB. No CDN, no accounts, no telemetry.</span>
+      <span class="pos">Ten files. No CDN, no accounts, no telemetry, nothing stored in the browser.</span>
     </div>
   </div>
 
@@ -601,8 +642,10 @@ table.key td.dc { font-family: var(--sans); font-size: .76rem; color: var(--ink-
           <p class="k">If you are working through it yourself</p>
           <h3>Open one and break it</h3>
           <ol>
-            <li>Start with bench 01. It assumes nothing, and the idea it teaches is the one every other bench
-              builds on.</li>
+            <li>If ladder logic, instrument tags or P&amp;ID symbols are new to you, start with bench 00.
+              It is a ten minute primer and it makes every other drawing in the series readable.</li>
+            <li>Otherwise start with bench 01. It assumes nothing, and the idea it teaches is the one every
+              other bench builds on.</li>
             <li>Read the framing paragraph at the top of whichever bench you open. It says plainly what you
               need to know first and what the bench argues.</li>
             <li>Use the fault buttons. They are the point &mdash; nothing here is a video, and reading the
@@ -619,6 +662,9 @@ table.key td.dc { font-family: var(--sans); font-size: .76rem; color: var(--ink-
           <ol>
             <li>Every bench has a <em>For the instructor</em> section at the bottom with a ninety-second
               projector demonstration, the course connections, five discussion questions and a scope note.</li>
+            <li>Every bench also has a five-step <em>Guided walkthrough</em>, collapsed until asked for. It
+              tells a student what to do, what to watch and why it matters, in order. Point anyone who looks
+              lost at that button rather than talking them through it.</li>
             <li>Pick a thread below rather than the whole suite. Two benches and a discussion make a good
               session; nine is a week.</li>
             <li>Project the demonstration, say nothing, and let the room reach the wrong conclusion first.
@@ -637,18 +683,18 @@ table.key td.dc { font-family: var(--sans); font-size: .76rem; color: var(--ink-
   <section class="band">
     <div class="wrap">
       <p class="legend kicker">The benches</p>
-      <h2>Nine files, nine arguments</h2>
+      <h2>A primer and nine arguments</h2>
       <p class="intro">Filter by thread if you want a session rather than a week. Every bench opens in a new
         tab and works with no network connection.</p>
 
       <div class="threads" role="group" aria-label="Filter benches by thread">
-        <button data-thread="all" aria-pressed="true">All nine</button>
+        <button data-thread="all" aria-pressed="true">Everything</button>
         <button data-thread="taster" aria-pressed="false">One-hour taster</button>
         <button data-thread="wrong" aria-pressed="false">Four ways to be quietly wrong</button>
         <button data-thread="copper" aria-pressed="false">What software cannot touch</button>
         <button data-thread="after" aria-pressed="false">After the fact</button>
       </div>
-      <p class="threadnote" id="threadNote">All nine benches, in the order they were designed to be met.</p>
+      <p class="threadnote" id="threadNote">The primer and all nine benches, in the order they were designed to be met.</p>
 
       <div class="benchgrid" id="benchGrid"></div>
     </div>
@@ -711,6 +757,9 @@ table.key td.dc { font-family: var(--sans); font-size: .76rem; color: var(--ink-
         <summary>Mapping the nine benches to a five-day workshop</summary>
         <div class="body">
           <div class="prose">
+            <p><strong>Before day 1.</strong> Bench 00, the notation primer, either as pre-work or as the
+              first twenty minutes. A room that cannot read a rung will not get anything from day 2, and
+              the ladder-versus-wiring section in it is worth doing with experienced people too.</p>
             <p><strong>Day 1, what makes OT different.</strong> Bench 01 in the first hour. It is the cheapest
               possible demonstration that an instrument can be confidently, plausibly wrong, and it gives you
               the phrase <em>live zero</em> to point back at all week. Close the day with bench 08, which is
@@ -928,55 +977,62 @@ table.key td.dc { font-family: var(--sans); font-size: .76rem; color: var(--ink-
   var NS = 'http://www.w3.org/2000/svg';
 
   var BENCH = [
-    { n: 1, file: 'ot-sim-01-current-loop-bench.html', layer: 0,
+    { n: 0, file: 'ot-sim-00-reading-the-drawings.html', layer: 0,
+      t: 'Reading the drawings',
+      pay: 'A rung you can click, one element at a time, until ladder logic reads like a sentence. Plus ' +
+           'instrument tags, the symbols the other benches use, and why a ladder diagram is not a wiring ' +
+           'diagram.',
+      pre: 'The starting point', demo: '10 min', guided: '20 min', full: '30 min',
+      threads: ['taster'] },
+    { n: 1, file: 'ot-sim-01-current-loop-bench.html', layer: 1,
       t: 'The current loop bench',
       pay: 'A level transmitter, a controller input, and the reason a 4\u201320 mA loop gives up the bottom ' +
            'of its range: a dead wire becomes a value no working instrument can produce.',
       pre: 'No prerequisites', demo: '2 min', guided: '15 min', full: '35 min',
       threads: ['taster', 'wrong'] },
-    { n: 2, file: 'ot-sim-02-scan-cycle-io-image.html', layer: 1,
+    { n: 2, file: 'ot-sim-02-scan-cycle-io-image.html', layer: 2,
       t: 'The scan cycle and the I/O image',
       pay: 'A controller never reads the plant, only a snapshot of it taken once a cycle. That explains a ' +
            'vanishing pushbutton press and exactly where a write can reach.',
       pre: 'Know what a PLC is', demo: '2 min', guided: '20 min', full: '45 min',
       threads: ['wrong'] },
-    { n: 3, file: 'ot-sim-03-forcing-keyswitch.html', layer: 1,
+    { n: 3, file: 'ot-sim-03-forcing-keyswitch.html', layer: 2,
       t: 'Forcing and the key switch',
       pay: 'A force is a lie the controller was told to believe, and it outlives whoever told it. The only ' +
            'thing physically in the way is a key somebody has to turn.',
       pre: 'Helps to read a rung', demo: '2 min', guided: '20 min', full: '40 min',
       threads: ['wrong', 'copper'] },
-    { n: 4, file: 'ot-sim-04-transport-delay.html', layer: 2,
+    { n: 4, file: 'ot-sim-04-transport-delay.html', layer: 3,
       t: 'Transport delay and the blind window',
       pay: 'Chlorine takes minutes to reach the analyser and how many depends on the flow. Detection built ' +
            'on the outcome always arrives after the water has gone.',
       pre: 'No prerequisites', demo: '2 min', guided: '15 min', full: '40 min',
       threads: ['wrong'] },
-    { n: 5, file: 'ot-sim-05-safety-system.html', layer: 3,
+    { n: 5, file: 'ot-sim-05-safety-system.html', layer: 4,
       t: 'The safety instrumented system',
       pay: 'Run the same attack twice: once against a full set of protection layers, and once with one of ' +
            'them quietly moved onto the network.',
       pre: 'No prerequisites', demo: '2 min', guided: '20 min', full: '45 min',
       threads: ['copper'] },
-    { n: 6, file: 'ot-sim-06-historian-replay.html', layer: 4,
+    { n: 6, file: 'ot-sim-06-historian-replay.html', layer: 5,
       t: 'The historian and what it threw away',
       pay: 'Ten days of history and an excursion an operator remembers that the record does not show. ' +
            'Retention and deadband are incident response decisions made years in advance.',
       pre: 'Read a trend line', demo: '2 min', guided: '20 min', full: '40 min',
       threads: ['after'] },
-    { n: 7, file: 'ot-sim-07-syslog-correlation.html', layer: 4,
+    { n: 7, file: 'ot-sim-07-syslog-correlation.html', layer: 5,
       t: 'Syslog, NTP and the order of events',
       pay: 'Nine entries, six devices, six clocks. The order the timestamps give you is coherent, ' +
            'persuasive and backwards.',
       pre: 'No prerequisites', demo: '2 min', guided: '15 min', full: '35 min',
       threads: ['after'] },
-    { n: 8, file: 'ot-sim-08-motor-starter.html', layer: 0,
+    { n: 8, file: 'ot-sim-08-motor-starter.html', layer: 1,
       t: 'The motor starter and the hardwired circuit',
       pay: 'What a completely compromised controller can and cannot do to a spinning motor. Three of the ' +
            'five protections are copper.',
       pre: 'Electrical, not logic', demo: '2 min', guided: '15 min', full: '40 min',
       threads: ['taster', 'copper'] },
-    { n: 9, file: 'ot-sim-09-scenario-runner.html', layer: 5,
+    { n: 9, file: 'ot-sim-09-scenario-runner.html', layer: 6,
       t: 'The scenario runner',
       pay: 'Nine incidents, an evidence board and a time budget that will not stretch to everything. Scores ' +
            'whether you were right and, separately, whether you could have known.',
@@ -985,6 +1041,7 @@ table.key td.dc { font-family: var(--sans); font-size: .76rem; color: var(--ink-
   ];
 
   var LAYERS = [
+    { nm: 'NOTATION', sub: 'how to read the drawings' },
     { nm: 'FIELD DEVICES', sub: 'Purdue level 0 \u2014 instruments and wiring' },
     { nm: 'CONTROLLERS', sub: 'Purdue level 1 \u2014 logic, scan, forcing' },
     { nm: 'THE PROCESS', sub: 'continuous control and deadtime' },
@@ -994,11 +1051,11 @@ table.key td.dc { font-family: var(--sans); font-size: .76rem; color: var(--ink-
   ];
 
   var THREADS = {
-    all:    { nm: 'All nine', note: 'All nine benches, in the order they were designed to be met.' },
+    all:    { nm: 'All nine', note: 'The primer and all nine benches, in the order they were designed to be met.' },
     taster: { nm: 'One-hour taster',
-      note: 'Benches 01, 08 and one case from 09. Built for an advisory committee or a faculty showcase ' +
-            'rather than a class: a sensor that lies, a protection made of copper, and one incident to ' +
-            'reason about. About an hour.' },
+      note: 'The primer, benches 01 and 08, and one case from 09. Built for an advisory committee or a ' +
+            'faculty showcase rather than a class: how to read the drawings, a sensor that lies, a ' +
+            'protection made of copper, and one incident to reason about. About ninety minutes.' },
     wrong:  { nm: 'Four ways to be quietly wrong',
       note: 'Benches 01 to 04. A wrong number, a wrong output, a defeated interlock and a plant that will ' +
             'not show you the answer for eight minutes. Roughly two and a half hours with discussion.' },

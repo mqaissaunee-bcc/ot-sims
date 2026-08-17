@@ -424,6 +424,47 @@ footer.site-foot p { margin: .2rem 0; }
 /* muted rather than faded, so the label keeps its contrast at the ends */
 .fsize button:disabled { color: var(--ink-3); background: var(--panel-deep); cursor: not-allowed; }
 
+/* ---- guided walkthrough --------------------------------------------------
+   Scaffolding for anyone meeting this bench cold. Collapsed by default so it
+   never gets in the way of somebody who already knows what they are doing. */
+.guide {
+  border: 1px solid var(--loop); border-left-width: 4px;
+  border-radius: 0 var(--radius) var(--radius) 0;
+  background: var(--loop-wash); margin-top: .9rem;
+}
+.ghead {
+  display: flex; align-items: center; gap: .6rem; flex-wrap: wrap;
+  padding: .5rem .8rem;
+}
+.ghead .k {
+  font-family: var(--mono); font-size: .62rem; letter-spacing: .13em;
+  text-transform: uppercase; color: var(--loop); font-weight: 700;
+}
+.ghead .gcount { font-family: var(--mono); font-size: .68rem; color: var(--ink-2); }
+.ghead .spacer { margin-left: auto; }
+.gbody { padding: 0 .8rem .8rem; }
+.gbody h4 { margin: .1rem 0 .4rem; font-size: 1rem; }
+.gbody p { margin: 0 0 .5rem; font-size: .88rem; line-height: 1.55; color: var(--ink-2); }
+.gbody p.gdo { color: var(--ink); }
+.gbody p.gdo::before,
+.gbody p.gwatch::before,
+.gbody p.gwhy::before {
+  font-family: var(--mono); font-size: .6rem; letter-spacing: .11em; text-transform: uppercase;
+  display: block; margin-bottom: .1rem; color: var(--ink-3);
+}
+.gbody p.gdo::before { content: "Do this"; }
+.gbody p.gwatch::before { content: "Watch for"; }
+.gbody p.gwhy::before { content: "Why it matters"; }
+.gnav { display: flex; gap: .4rem; flex-wrap: wrap; margin-top: .2rem; }
+.gnav button { min-height: 44px; font-size: .82rem; }
+.gdots { display: flex; gap: .25rem; align-items: center; margin-left: .2rem; }
+.gdots i {
+  width: 9px; height: 9px; border-radius: 50%; display: block;
+  background: var(--card); border: 1px solid var(--loop);
+}
+.gdots i.on { background: var(--loop); }
+.gdots i.done { background: var(--ink-3); border-color: var(--ink-3); }
+
 /* ---- SVG styling in CSS rather than presentation attributes -------------- */
 #pipeSvg .vessel    { fill: var(--card); stroke: var(--rule); }
 #pipeSvg .basin     { fill: var(--panel-deep); stroke: var(--rule); }
@@ -543,6 +584,26 @@ footer.site-foot p { margin: .2rem 0; }
       <p class="k">Nothing before this one</p>
       <p class="t">Nothing is assumed beyond the idea that a chemical takes time to travel down a pipe. The bench models chlorine dosing at a water plant, where a change at the injection point is invisible at the analyser for several minutes and how many minutes depends on the flow. It argues that detection built on the outcome always arrives after the affected water has gone past the sample point, and that the thing worth watching is the setpoint rather than the measurement.</p>
       <span class="pos">Bench 4 of nine in the OT-SIM series. Each one stands alone; together they run sensor, controller, forcing, process delay, safety system, historian, log correlation, hardwired protection, and a closing assessment.</span>
+    </div>
+
+    <div class="guide" id="guide">
+      <div class="ghead">
+        <span class="k">Guided walkthrough</span>
+        <span class="gcount" id="gCount">5 steps</span>
+        <span class="spacer"></span>
+        <button id="gToggle" class="btn-sm" aria-expanded="false" aria-controls="gBody">Guide me through this</button>
+      </div>
+      <div class="gbody hidden" id="gBody">
+        <h4 id="gTitle">&mdash;</h4>
+        <p class="gdo" id="gDo">&mdash;</p>
+        <p class="gwatch" id="gWatch">&mdash;</p>
+        <p class="gwhy" id="gWhy">&mdash;</p>
+        <div class="gnav">
+          <button id="gPrev" class="btn-sm">Back</button>
+          <button id="gNext" class="btn-sm">Next step</button>
+          <span class="gdots" id="gDots" aria-hidden="true"></span>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -914,6 +975,102 @@ footer.site-foot p { margin: .2rem 0; }
 </footer>
 
 <script>
+window.OTSIM_STEPS = [
+ {
+  "t": "Let it settle",
+  "do_": "Do nothing for a moment and read the four numbers under the pipeline.",
+  "watch": "The blind window says about 7.8 minutes: 7.2 in the basin plus 0.6 in the analyser at this flow.",
+  "why": "That number is how long anything you change takes to become visible. It is the security metric on this page."
+ },
+ {
+  "t": "Change the setpoint",
+  "do_": "Drag the residual setpoint from 1.00 up to about 2.50 and start counting.",
+  "watch": "The dose jumps immediately and a darker slug of water starts down the basin. The analyser does not move for seven seconds of wall clock.",
+  "why": "Seven seconds here is seven minutes of plant time. During all of it every screen says the plant is fine."
+ },
+ {
+  "t": "Change the flow",
+  "do_": "Reset, then drag plant flow down to about 1 MGD.",
+  "watch": "The blind window stretches past 28 minutes. Push the flow up to 9 and it drops under four.",
+  "why": "The window is a property of the plant, not of the attack, and it changes every night with demand."
+ },
+ {
+  "t": "Walk the setpoint down",
+  "do_": "Reset, then under Adversarial press Setpoint walked down slowly. Leave it running.",
+  "watch": "Nothing jumps. The trend sags, no alarm fires, and forty minutes later the plant is below the regulatory floor.",
+  "why": "Each step is two hundredths of a milligram per litre, smaller than the noise anybody watches for."
+ },
+ {
+  "t": "Ask the real question",
+  "do_": "Turn off the truth trace and look only at what an operator would see.",
+  "watch": "The analyser reading and the setpoint move together, which looks like a loop doing its job.",
+  "why": "Detection built on the residual arrives after the water has gone. Detection on the setpoint would have caught this in a minute."
+ }
+];
+
+/* ============================================================================
+ * GUIDED WALKTHROUGH — shared across every bench
+ * Reads OTSIM_STEPS, which each bench defines just below. Collapsed until
+ * asked for: scaffolding that cannot be dismissed is an obstacle for the
+ * students who do not need it.
+ * ========================================================================= */
+(function () {
+  'use strict';
+  var STEPS = (typeof window !== 'undefined' && window.OTSIM_STEPS) || [];
+  var i = 0, open = false;
+
+  function $(id) { return document.getElementById(id); }
+
+  function paint() {
+    var body = $('gBody'), tog = $('gToggle'), count = $('gCount');
+    if (!body) { return; }
+    body.className = open ? 'gbody' : 'gbody hidden';
+    tog.setAttribute('aria-expanded', open ? 'true' : 'false');
+    tog.textContent = open ? 'Hide the guide' : 'Guide me through this';
+    count.textContent = open ? ('Step ' + (i + 1) + ' of ' + STEPS.length)
+                             : (STEPS.length + ' steps');
+    if (!open || !STEPS.length) { return; }
+    var s = STEPS[i];
+    $('gTitle').textContent = s.t;
+    $('gDo').textContent = s.do_;
+    $('gWatch').textContent = s.watch;
+    $('gWhy').textContent = s.why;
+    $('gPrev').disabled = (i === 0);
+    $('gNext').textContent = (i === STEPS.length - 1) ? 'Finish' : 'Next step';
+    var dots = $('gDots');
+    while (dots.firstChild) { dots.removeChild(dots.firstChild); }
+    for (var k = 0; k < STEPS.length; k++) {
+      var d = document.createElement('i');
+      d.className = k === i ? 'on' : (k < i ? 'done' : '');
+      dots.appendChild(d);
+    }
+  }
+
+  function wire() {
+    var tog = $('gToggle');
+    if (!tog || !STEPS.length) {
+      var g = $('guide');
+      if (g) { g.className = 'guide hidden'; }
+      return;
+    }
+    tog.addEventListener('click', function () { open = !open; paint(); });
+    $('gPrev').addEventListener('click', function () { if (i > 0) { i--; paint(); } });
+    $('gNext').addEventListener('click', function () {
+      if (i < STEPS.length - 1) { i++; paint(); } else { open = false; i = 0; paint(); }
+    });
+    paint();
+  }
+
+  window.OTSIM_GUIDE = {
+    steps: STEPS,
+    at: function () { return i; },
+    isOpen: function () { return open; },
+    go: function (n) { i = Math.max(0, Math.min(STEPS.length - 1, n)); open = true; paint(); }
+  };
+
+  if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', wire); }
+  else { wire(); }
+}());
 /* ============================================================================
  * TEXT SIZE CONTROL — shared across every file in the suite
  * Scales the root font size. Deliberately not persisted: the suite stores

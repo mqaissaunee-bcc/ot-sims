@@ -424,6 +424,47 @@ footer.site-foot p { margin: .2rem 0; }
 /* muted rather than faded, so the label keeps its contrast at the ends */
 .fsize button:disabled { color: var(--ink-3); background: var(--panel-deep); cursor: not-allowed; }
 
+/* ---- guided walkthrough --------------------------------------------------
+   Scaffolding for anyone meeting this bench cold. Collapsed by default so it
+   never gets in the way of somebody who already knows what they are doing. */
+.guide {
+  border: 1px solid var(--loop); border-left-width: 4px;
+  border-radius: 0 var(--radius) var(--radius) 0;
+  background: var(--loop-wash); margin-top: .9rem;
+}
+.ghead {
+  display: flex; align-items: center; gap: .6rem; flex-wrap: wrap;
+  padding: .5rem .8rem;
+}
+.ghead .k {
+  font-family: var(--mono); font-size: .62rem; letter-spacing: .13em;
+  text-transform: uppercase; color: var(--loop); font-weight: 700;
+}
+.ghead .gcount { font-family: var(--mono); font-size: .68rem; color: var(--ink-2); }
+.ghead .spacer { margin-left: auto; }
+.gbody { padding: 0 .8rem .8rem; }
+.gbody h4 { margin: .1rem 0 .4rem; font-size: 1rem; }
+.gbody p { margin: 0 0 .5rem; font-size: .88rem; line-height: 1.55; color: var(--ink-2); }
+.gbody p.gdo { color: var(--ink); }
+.gbody p.gdo::before,
+.gbody p.gwatch::before,
+.gbody p.gwhy::before {
+  font-family: var(--mono); font-size: .6rem; letter-spacing: .11em; text-transform: uppercase;
+  display: block; margin-bottom: .1rem; color: var(--ink-3);
+}
+.gbody p.gdo::before { content: "Do this"; }
+.gbody p.gwatch::before { content: "Watch for"; }
+.gbody p.gwhy::before { content: "Why it matters"; }
+.gnav { display: flex; gap: .4rem; flex-wrap: wrap; margin-top: .2rem; }
+.gnav button { min-height: 44px; font-size: .82rem; }
+.gdots { display: flex; gap: .25rem; align-items: center; margin-left: .2rem; }
+.gdots i {
+  width: 9px; height: 9px; border-radius: 50%; display: block;
+  background: var(--card); border: 1px solid var(--loop);
+}
+.gdots i.on { background: var(--loop); }
+.gdots i.done { background: var(--ink-3); border-color: var(--ink-3); }
+
 /* ---- SVG styling in CSS rather than presentation attributes -------------- */
 #scanSvg .seg-read  { fill: var(--loop-wash);   stroke: var(--loop); }
 #scanSvg .seg-logic { fill: var(--violet-wash); stroke: var(--violet); }
@@ -550,6 +591,26 @@ table.bits caption {
       <p class="k">What you need first</p>
       <p class="t">You need to know that a programmable controller exists and runs a program. Everything else, including how to read a ladder rung, is labelled on the page. The bench models one controller running a pump, and it argues that the controller never works from the plant but from a snapshot of it taken once per cycle. That single fact explains a pushbutton press that vanishes, a race condition an operator will swear is impossible, and exactly where a write can reach.</p>
       <span class="pos">Bench 2 of nine in the OT-SIM series. Each one stands alone; together they run sensor, controller, forcing, process delay, safety system, historian, log correlation, hardwired protection, and a closing assessment.</span>
+    </div>
+
+    <div class="guide" id="guide">
+      <div class="ghead">
+        <span class="k">Guided walkthrough</span>
+        <span class="gcount" id="gCount">5 steps</span>
+        <span class="spacer"></span>
+        <button id="gToggle" class="btn-sm" aria-expanded="false" aria-controls="gBody">Guide me through this</button>
+      </div>
+      <div class="gbody hidden" id="gBody">
+        <h4 id="gTitle">&mdash;</h4>
+        <p class="gdo" id="gDo">&mdash;</p>
+        <p class="gwatch" id="gWatch">&mdash;</p>
+        <p class="gwhy" id="gWhy">&mdash;</p>
+        <div class="gnav">
+          <button id="gPrev" class="btn-sm">Back</button>
+          <button id="gNext" class="btn-sm">Next step</button>
+          <span class="gdots" id="gDots" aria-hidden="true"></span>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -896,6 +957,102 @@ table.bits caption {
 </footer>
 
 <script>
+window.OTSIM_STEPS = [
+ {
+  "t": "Watch a scan",
+  "do_": "Press Pause, then Step one phase four times.",
+  "watch": "The playhead moves through read, execute, write and comms. Only in the first phase does the panel say Sampling the field now.",
+  "why": "The controller looks at the world once per cycle. For the rest of it, it is reasoning about a photograph."
+ },
+ {
+  "t": "Make the copy go stale",
+  "do_": "Step until you are in Execute logic, then click START_PB in the Field devices panel.",
+  "watch": "The input table shows field 1 and image 0, flagged in red. The pump does not start.",
+  "why": "You changed the world and the program did not notice, because it had already taken its copy. Nothing is broken."
+ },
+ {
+  "t": "Miss a press entirely",
+  "do_": "Press Run. Set the pulse width to 1 ms and tap START_PB a few times.",
+  "watch": "Sometimes nothing happens at all, and the log writes a line saying the press was never sampled.",
+  "why": "A press shorter than one scan can begin and end between two reads. No alarm, no error, and the operator learns to press twice."
+ },
+ {
+  "t": "Spend the scan budget",
+  "do_": "Drag Unsolicited requests up to about 1400 per second.",
+  "watch": "Scan time goes past the 10 ms deadline, the pill turns red and the missed counter climbs.",
+  "why": "A read-only monitoring tool made the controller late. Latency here is a control problem, not a performance one."
+ },
+ {
+  "t": "Write into the output image",
+  "do_": "Clear that, then under Adversarial press Write into the output image.",
+  "watch": "Rung 1 still shows the pump stopped, the logic column still reads 0, and the pump is running.",
+  "why": "The write lands between the logic and the coil. Nothing in the program is wrong and nothing in the program will tell you."
+ }
+];
+
+/* ============================================================================
+ * GUIDED WALKTHROUGH — shared across every bench
+ * Reads OTSIM_STEPS, which each bench defines just below. Collapsed until
+ * asked for: scaffolding that cannot be dismissed is an obstacle for the
+ * students who do not need it.
+ * ========================================================================= */
+(function () {
+  'use strict';
+  var STEPS = (typeof window !== 'undefined' && window.OTSIM_STEPS) || [];
+  var i = 0, open = false;
+
+  function $(id) { return document.getElementById(id); }
+
+  function paint() {
+    var body = $('gBody'), tog = $('gToggle'), count = $('gCount');
+    if (!body) { return; }
+    body.className = open ? 'gbody' : 'gbody hidden';
+    tog.setAttribute('aria-expanded', open ? 'true' : 'false');
+    tog.textContent = open ? 'Hide the guide' : 'Guide me through this';
+    count.textContent = open ? ('Step ' + (i + 1) + ' of ' + STEPS.length)
+                             : (STEPS.length + ' steps');
+    if (!open || !STEPS.length) { return; }
+    var s = STEPS[i];
+    $('gTitle').textContent = s.t;
+    $('gDo').textContent = s.do_;
+    $('gWatch').textContent = s.watch;
+    $('gWhy').textContent = s.why;
+    $('gPrev').disabled = (i === 0);
+    $('gNext').textContent = (i === STEPS.length - 1) ? 'Finish' : 'Next step';
+    var dots = $('gDots');
+    while (dots.firstChild) { dots.removeChild(dots.firstChild); }
+    for (var k = 0; k < STEPS.length; k++) {
+      var d = document.createElement('i');
+      d.className = k === i ? 'on' : (k < i ? 'done' : '');
+      dots.appendChild(d);
+    }
+  }
+
+  function wire() {
+    var tog = $('gToggle');
+    if (!tog || !STEPS.length) {
+      var g = $('guide');
+      if (g) { g.className = 'guide hidden'; }
+      return;
+    }
+    tog.addEventListener('click', function () { open = !open; paint(); });
+    $('gPrev').addEventListener('click', function () { if (i > 0) { i--; paint(); } });
+    $('gNext').addEventListener('click', function () {
+      if (i < STEPS.length - 1) { i++; paint(); } else { open = false; i = 0; paint(); }
+    });
+    paint();
+  }
+
+  window.OTSIM_GUIDE = {
+    steps: STEPS,
+    at: function () { return i; },
+    isOpen: function () { return open; },
+    go: function (n) { i = Math.max(0, Math.min(STEPS.length - 1, n)); open = true; paint(); }
+  };
+
+  if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', wire); }
+  else { wire(); }
+}());
 /* ============================================================================
  * TEXT SIZE CONTROL — shared across every file in the suite
  * Scales the root font size. Deliberately not persisted: the suite stores

@@ -424,6 +424,47 @@ footer.site-foot p { margin: .2rem 0; }
 /* muted rather than faded, so the label keeps its contrast at the ends */
 .fsize button:disabled { color: var(--ink-3); background: var(--panel-deep); cursor: not-allowed; }
 
+/* ---- guided walkthrough --------------------------------------------------
+   Scaffolding for anyone meeting this bench cold. Collapsed by default so it
+   never gets in the way of somebody who already knows what they are doing. */
+.guide {
+  border: 1px solid var(--loop); border-left-width: 4px;
+  border-radius: 0 var(--radius) var(--radius) 0;
+  background: var(--loop-wash); margin-top: .9rem;
+}
+.ghead {
+  display: flex; align-items: center; gap: .6rem; flex-wrap: wrap;
+  padding: .5rem .8rem;
+}
+.ghead .k {
+  font-family: var(--mono); font-size: .62rem; letter-spacing: .13em;
+  text-transform: uppercase; color: var(--loop); font-weight: 700;
+}
+.ghead .gcount { font-family: var(--mono); font-size: .68rem; color: var(--ink-2); }
+.ghead .spacer { margin-left: auto; }
+.gbody { padding: 0 .8rem .8rem; }
+.gbody h4 { margin: .1rem 0 .4rem; font-size: 1rem; }
+.gbody p { margin: 0 0 .5rem; font-size: .88rem; line-height: 1.55; color: var(--ink-2); }
+.gbody p.gdo { color: var(--ink); }
+.gbody p.gdo::before,
+.gbody p.gwatch::before,
+.gbody p.gwhy::before {
+  font-family: var(--mono); font-size: .6rem; letter-spacing: .11em; text-transform: uppercase;
+  display: block; margin-bottom: .1rem; color: var(--ink-3);
+}
+.gbody p.gdo::before { content: "Do this"; }
+.gbody p.gwatch::before { content: "Watch for"; }
+.gbody p.gwhy::before { content: "Why it matters"; }
+.gnav { display: flex; gap: .4rem; flex-wrap: wrap; margin-top: .2rem; }
+.gnav button { min-height: 44px; font-size: .82rem; }
+.gdots { display: flex; gap: .25rem; align-items: center; margin-left: .2rem; }
+.gdots i {
+  width: 9px; height: 9px; border-radius: 50%; display: block;
+  background: var(--card); border: 1px solid var(--loop);
+}
+.gdots i.on { background: var(--loop); }
+.gdots i.done { background: var(--ink-3); border-color: var(--ink-3); }
+
 /* ---- SVG styling in CSS rather than presentation attributes -------------- */
 #lopaSvg .tank      { fill: var(--panel-deep); stroke: var(--ink-2); }
 #lopaSvg .liquid    { fill: var(--loop); fill-opacity: .55; }
@@ -556,6 +597,26 @@ footer.site-foot p { margin: .2rem 0; }
       <p class="k">Nothing before this one</p>
       <p class="t">This bench assumes no prior module and is deliberately read only: you can watch the safety system and injure it, but you cannot edit it. It models a bulk chemical tank protected by a control loop, an operator alarm, an independent safety function and a bund, and it lets you run the same attack twice — once against the full set, and once with a single protection quietly moved onto the network. It is the only reassuring bench in the series, and then it stops being one.</p>
       <span class="pos">Bench 5 of nine in the OT-SIM series. Each one stands alone; together they run sensor, controller, forcing, process delay, safety system, historian, log correlation, hardwired protection, and a closing assessment.</span>
+    </div>
+
+    <div class="guide" id="guide">
+      <div class="ghead">
+        <span class="k">Guided walkthrough</span>
+        <span class="gcount" id="gCount">5 steps</span>
+        <span class="spacer"></span>
+        <button id="gToggle" class="btn-sm" aria-expanded="false" aria-controls="gBody">Guide me through this</button>
+      </div>
+      <div class="gbody hidden" id="gBody">
+        <h4 id="gTitle">&mdash;</h4>
+        <p class="gdo" id="gDo">&mdash;</p>
+        <p class="gwatch" id="gWatch">&mdash;</p>
+        <p class="gwhy" id="gWhy">&mdash;</p>
+        <div class="gnav">
+          <button id="gPrev" class="btn-sm">Back</button>
+          <button id="gNext" class="btn-sm">Next step</button>
+          <span class="gdots" id="gDots" aria-hidden="true"></span>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -893,6 +954,102 @@ footer.site-foot p { margin: .2rem 0; }
 </footer>
 
 <script>
+window.OTSIM_STEPS = [
+ {
+  "t": "Count the layers",
+  "do_": "Read the layers panel before touching anything.",
+  "watch": "Four protections between a routine fill and a spill: control, operator alarm, safety trip, and the bund.",
+  "why": "This is a layer of protection analysis in miniature, and each layer has its own equipment and its own way of failing."
+ },
+ {
+  "t": "Run the attack",
+  "do_": "Under Adversarial press Fill valve driven open from the BPCS, then press Start the fill.",
+  "watch": "The control layer and the alarm both go red, the safety function trips at 95 per cent, and the tank stops at about 97.",
+  "why": "The safety system does not answer to the thing that was compromised. This is the one reassuring moment in the series."
+ },
+ {
+  "t": "Take the independence away",
+  "do_": "Reset, inject the same attack, and add Maintenance override left engaged.",
+  "watch": "Same attack, same tank. The trip is inhibited, the level goes over the weir and into the bund.",
+  "why": "One switch, left in the wrong position by somebody doing legitimate work, and the layer is gone."
+ },
+ {
+  "t": "Look for a fault nobody reported",
+  "do_": "Reset, inject XV-401 shutdown valve stuck open, and read the reported health.",
+  "watch": "It still says Healthy, no detected faults. Run the attack and the trip fires while the valve never moves.",
+  "why": "A dangerous undetected failure does not appear on a screen. It appears on the day of the demand."
+ },
+ {
+  "t": "Prove it with a proof test",
+  "do_": "With that fault still active, press Run a proof test.",
+  "watch": "The test fails and names the valve that would not stroke, along with anything else hiding.",
+  "why": "This is the only routine activity that finds these, which is why an overdue proof test is a security finding as well as a safety one."
+ }
+];
+
+/* ============================================================================
+ * GUIDED WALKTHROUGH — shared across every bench
+ * Reads OTSIM_STEPS, which each bench defines just below. Collapsed until
+ * asked for: scaffolding that cannot be dismissed is an obstacle for the
+ * students who do not need it.
+ * ========================================================================= */
+(function () {
+  'use strict';
+  var STEPS = (typeof window !== 'undefined' && window.OTSIM_STEPS) || [];
+  var i = 0, open = false;
+
+  function $(id) { return document.getElementById(id); }
+
+  function paint() {
+    var body = $('gBody'), tog = $('gToggle'), count = $('gCount');
+    if (!body) { return; }
+    body.className = open ? 'gbody' : 'gbody hidden';
+    tog.setAttribute('aria-expanded', open ? 'true' : 'false');
+    tog.textContent = open ? 'Hide the guide' : 'Guide me through this';
+    count.textContent = open ? ('Step ' + (i + 1) + ' of ' + STEPS.length)
+                             : (STEPS.length + ' steps');
+    if (!open || !STEPS.length) { return; }
+    var s = STEPS[i];
+    $('gTitle').textContent = s.t;
+    $('gDo').textContent = s.do_;
+    $('gWatch').textContent = s.watch;
+    $('gWhy').textContent = s.why;
+    $('gPrev').disabled = (i === 0);
+    $('gNext').textContent = (i === STEPS.length - 1) ? 'Finish' : 'Next step';
+    var dots = $('gDots');
+    while (dots.firstChild) { dots.removeChild(dots.firstChild); }
+    for (var k = 0; k < STEPS.length; k++) {
+      var d = document.createElement('i');
+      d.className = k === i ? 'on' : (k < i ? 'done' : '');
+      dots.appendChild(d);
+    }
+  }
+
+  function wire() {
+    var tog = $('gToggle');
+    if (!tog || !STEPS.length) {
+      var g = $('guide');
+      if (g) { g.className = 'guide hidden'; }
+      return;
+    }
+    tog.addEventListener('click', function () { open = !open; paint(); });
+    $('gPrev').addEventListener('click', function () { if (i > 0) { i--; paint(); } });
+    $('gNext').addEventListener('click', function () {
+      if (i < STEPS.length - 1) { i++; paint(); } else { open = false; i = 0; paint(); }
+    });
+    paint();
+  }
+
+  window.OTSIM_GUIDE = {
+    steps: STEPS,
+    at: function () { return i; },
+    isOpen: function () { return open; },
+    go: function (n) { i = Math.max(0, Math.min(STEPS.length - 1, n)); open = true; paint(); }
+  };
+
+  if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', wire); }
+  else { wire(); }
+}());
 /* ============================================================================
  * TEXT SIZE CONTROL — shared across every file in the suite
  * Scales the root font size. Deliberately not persisted: the suite stores

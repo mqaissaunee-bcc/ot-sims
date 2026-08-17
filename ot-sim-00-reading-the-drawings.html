@@ -1,0 +1,1469 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OT-SIM 00 &middot; Reading the Drawings | Teaching Operational Technologies</title>
+<meta name="description" content="A primer for the OT-SIM series. Learn to read a ladder rung one element at a time, tell a program apart from a wiring diagram, decode instrument tags like LIT-101, and recognise the symbols the other nine benches use.">
+<style>
+/* ============================================================================
+   OT-SIM DESIGN TOKENS v1.0
+   Panel instrumentation palette. Light = cabinet door open under shop lights.
+   Dark  = same cabinet at 3 a.m. with only the transmitter LCD lit.
+   ========================================================================= */
+:root {
+  color-scheme: light dark;
+  --fs: 1;
+
+  --panel:      #E7EAEC;
+  --panel-deep: #D8DDE0;
+  --card:       #FCFDFD;
+  --ink:        #12191F;
+  --ink-2:      #46545F;
+  --ink-3:      #57636B;
+  --rule:       #C2C9CE;
+  --rule-soft:  #DDE2E5;
+
+  --loop:       #0E5C8A;   /* instrument blue — the signal itself */
+  --live:       #007FA3;   /* energized cyan — current in motion */
+  --amber:      #92590A;   /* caution / out of spec */
+  --fault:      #A3201A;   /* fault band */
+  --safe:       #1B6644;   /* in tolerance */
+  --violet:     #5B3E8E;   /* adversarial */
+
+  --loop-wash:  #E4EFF5;
+  --amber-wash: #F6EEDD;
+  --fault-wash: #F7E4E2;
+  --safe-wash:  #E2F0E9;
+  --violet-wash:#EDE7F5;
+
+  --shadow: 0 1px 2px rgba(18,25,31,.10), 0 6px 18px rgba(18,25,31,.06);
+  --radius: 3px;
+
+  --sans: "IBM Plex Sans", ui-sans-serif, system-ui, "Segoe UI", Helvetica, Arial, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", "Cascadia Mono", Consolas, "Liberation Mono", monospace;
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+
+  --step-0: clamp(.94rem, .90rem + .18vw, 1.02rem);
+  --step-1: clamp(1.06rem, 1.00rem + .30vw, 1.20rem);
+  --step-2: clamp(1.30rem, 1.15rem + .70vw, 1.70rem);
+  --step-3: clamp(1.70rem, 1.35rem + 1.6vw, 2.60rem);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --panel:      #0D1317;
+    --panel-deep: #080C0F;
+    --card:       #151E24;
+    --ink:        #E7EDF1;
+    --ink-2:      #A8B6C0;
+    --ink-3:      #7C8B96;
+    --rule:       #2B3941;
+    --rule-soft:  #202C33;
+
+    --loop:       #5FB6E0;
+    --live:       #2FD3F5;
+    --amber:      #E0A63C;
+    --fault:      #F0736A;
+    --safe:       #59C596;
+    --violet:     #B394E8;
+
+    --loop-wash:  #122C39;
+    --amber-wash: #33280F;
+    --fault-wash: #351A18;
+    --safe-wash:  #122E24;
+    --violet-wash:#241D38;
+
+    --shadow: 0 1px 2px rgba(0,0,0,.5), 0 8px 24px rgba(0,0,0,.35);
+  }
+}
+html[data-theme="dark"] {
+  --panel:#0D1317; --panel-deep:#080C0F; --card:#151E24;
+  --ink:#E7EDF1; --ink-2:#A8B6C0; --ink-3:#7C8B96;
+  --rule:#2B3941; --rule-soft:#202C33;
+  --loop:#5FB6E0; --live:#2FD3F5; --amber:#E0A63C; --fault:#F0736A; --safe:#59C596; --violet:#B394E8;
+  --loop-wash:#122C39; --amber-wash:#33280F; --fault-wash:#351A18; --safe-wash:#122E24; --violet-wash:#241D38;
+  --shadow: 0 1px 2px rgba(0,0,0,.5), 0 8px 24px rgba(0,0,0,.35);
+}
+html[data-theme="light"] {
+  --panel:#E7EAEC; --panel-deep:#D8DDE0; --card:#FCFDFD;
+  --ink:#12191F; --ink-2:#46545F; --ink-3:#57636B;
+  --rule:#C2C9CE; --rule-soft:#DDE2E5;
+  --loop:#0E5C8A; --live:#007FA3; --amber:#92590A; --fault:#A3201A; --safe:#1B6644; --violet:#5B3E8E;
+  --loop-wash:#E4EFF5; --amber-wash:#F6EEDD; --fault-wash:#F7E4E2; --safe-wash:#E2F0E9; --violet-wash:#EDE7F5;
+  --shadow: 0 1px 2px rgba(18,25,31,.10), 0 6px 18px rgba(18,25,31,.06);
+}
+
+*,*::before,*::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; font-size: calc(100% * var(--fs, 1)); }
+body {
+  margin: 0;
+  background: var(--panel);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: var(--step-0);
+  line-height: 1.55;
+}
+
+.skip-link {
+  position: absolute; left: -9999px; top: 0; z-index: 100;
+  background: var(--ink); color: var(--panel);
+  padding: .7rem 1rem; font-weight: 600;
+}
+.skip-link:focus { left: .5rem; top: .5rem; }
+
+:focus-visible {
+  outline: 2px solid var(--live);
+  outline-offset: 2px;
+}
+
+.wrap { max-width: 1180px; margin: 0 auto; padding: 0 clamp(.85rem, 3vw, 2rem); }
+
+/* ---- silkscreen legend: the uppercase micro-label stamped on real panels --- */
+.legend {
+  font-family: var(--mono);
+  font-size: .66rem;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  font-weight: 600;
+}
+
+/* --------------------------------- header -------------------------------- */
+.site-head {
+  border-bottom: 1px solid var(--rule);
+  background: var(--card);
+}
+.site-head .bar {
+  display: flex; align-items: center; gap: 1rem;
+  padding: .7rem 0; flex-wrap: wrap;
+}
+.brand {
+  display: flex; align-items: baseline; gap: .6rem;
+  /* at large text sizes the title has to be allowed to wrap, or it pushes the
+     whole header wider than the viewport */
+  flex-wrap: wrap; min-width: 0;
+}
+.brand .nm, .brand .sub { min-width: 0; overflow-wrap: anywhere; }
+.brand .sig {
+  font-family: var(--mono); font-weight: 700; font-size: .8rem;
+  letter-spacing: .1em;
+  color: var(--card); background: var(--loop);
+  padding: .2rem .45rem; border-radius: 2px;
+}
+.brand .nm { font-weight: 600; font-size: .9rem; }
+.brand .sub { color: var(--ink-3); font-size: .78rem; }
+.head-spacer { margin-left: auto; }
+
+button {
+  font: inherit; cursor: pointer;
+  color: var(--ink); background: var(--card);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  min-height: 44px; padding: .45rem .8rem;
+}
+button:hover { border-color: var(--loop); }
+button[aria-pressed="true"] { background: var(--loop); color: var(--card); border-color: var(--loop); }
+
+.btn-sm { min-height: 44px; padding: .35rem .7rem; font-size: .82rem; }
+
+/* ---------------------------------- hero --------------------------------- */
+.hero { padding: clamp(1.6rem,4vw,2.8rem) 0 1.2rem; }
+.hero h1 {
+  font-size: var(--step-3);
+  line-height: 1.02;
+  letter-spacing: -.025em;
+  font-weight: 700;
+  margin: .5rem 0 .6rem;
+  max-width: 22ch;
+}
+.hero h1 .thin { font-weight: 300; color: var(--ink-2); }
+.hero .lede {
+  font-family: var(--serif);
+  font-size: var(--step-1);
+  line-height: 1.5;
+  max-width: 62ch;
+  color: var(--ink-2);
+  margin: 0;
+}
+
+/* ============================ SIGNATURE: LOOP RAIL ======================== */
+.rail-block {
+  background: var(--card);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  margin: 1.4rem 0;
+  overflow: hidden;
+}
+.rail-head {
+  display: flex; align-items: center; gap: .8rem; flex-wrap: wrap;
+  padding: .6rem .9rem;
+  border-bottom: 1px solid var(--rule-soft);
+  background: var(--panel-deep);
+}
+.rail-head .spacer { margin-left: auto; }
+.rail-svg { display: block; width: 100%; height: auto; }
+
+/* --------------------------- readouts / gauges --------------------------- */
+.readout {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.big-num { font-size: clamp(1.8rem, 1.2rem + 2.4vw, 2.9rem); line-height: 1; letter-spacing: -.02em; }
+.unit { font-size: .55em; font-weight: 500; color: var(--ink-3); margin-left: .25em; }
+
+.grid { display: grid; gap: 1rem; }
+@media (min-width: 760px) {
+  .grid-3 { grid-template-columns: repeat(3, 1fr); }
+  .grid-2 { grid-template-columns: repeat(2, 1fr); }
+  .grid-25 { grid-template-columns: 1.1fr .9fr; }
+}
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  padding: .9rem;
+  /* grid and flex children default to min-width:auto, which lets wide
+     content push the whole page sideways instead of scrolling inside. */
+  min-width: 0;
+}
+.card > h3 {
+  margin: 0 0 .1rem;
+  font-size: .95rem; font-weight: 650;
+  display: flex; align-items: center; gap: .5rem;
+}
+.card .tagname {
+  font-family: var(--mono); font-size: .72rem; font-weight: 600;
+  letter-spacing: .06em;
+  color: var(--loop); background: var(--loop-wash);
+  border: 1px solid var(--loop); border-radius: 2px;
+  padding: .05rem .3rem;
+}
+.card .note { color: var(--ink-3); font-size: .78rem; margin: .15rem 0 .7rem; }
+
+/* quality pill */
+.pill {
+  display: inline-flex; align-items: center; gap: .35rem;
+  font-family: var(--mono); font-size: .68rem; font-weight: 700;
+  letter-spacing: .1em; text-transform: uppercase;
+  padding: .18rem .45rem; border-radius: 2px;
+  border: 1px solid currentColor;
+}
+.q-good { color: var(--safe);  background: var(--safe-wash); }
+.q-unc  { color: var(--amber); background: var(--amber-wash); }
+.q-bad  { color: var(--fault); background: var(--fault-wash); }
+.pill::before { content: "\25CF"; font-size: .8em; }
+
+/* ------------------------------- controls -------------------------------- */
+.ctl { margin: .55rem 0; }
+.ctl label { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
+.ctl .lbl { font-size: .82rem; font-weight: 550; }
+.ctl .val {
+  font-family: var(--mono); font-size: .82rem; font-weight: 600;
+  font-variant-numeric: tabular-nums; color: var(--ink-2);
+}
+input[type="range"] {
+  width: 100%; margin: .3rem 0 0; accent-color: var(--loop);
+  height: 26px;
+}
+input[type="number"], select {
+  font: inherit; font-family: var(--mono); font-size: .85rem;
+  color: var(--ink); background: var(--card);
+  border: 1px solid var(--rule); border-radius: var(--radius);
+  padding: .4rem .45rem; width: 100%; min-height: 44px;
+}
+.row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+
+fieldset { border: 0; padding: 0; margin: 0; }
+legend.legend { padding: 0; margin-bottom: .3rem; }
+
+/* segmented switch */
+.seg { display: flex; border: 1px solid var(--rule); border-radius: var(--radius); overflow: hidden; }
+.seg button {
+  flex: 1; border: 0; border-radius: 0; min-height: 44px;
+  font-family: var(--mono); font-size: .76rem; letter-spacing: .04em;
+  border-right: 1px solid var(--rule);
+}
+.seg button:last-child { border-right: 0; }
+
+/* ------------------------------ fault deck ------------------------------- */
+.deck { display: grid; gap: .55rem; }
+@media (min-width: 700px) { .deck-3 { grid-template-columns: repeat(3,1fr); align-items: start; } }
+.fbox { border: 1px solid var(--rule); border-radius: var(--radius); padding: .6rem; background: var(--card); }
+.fbox.mech { border-top: 3px solid var(--amber); }
+.fbox.conf { border-top: 3px solid var(--loop); }
+.fbox.advr { border-top: 3px solid var(--violet); }
+.fbox h4 { margin: .1rem 0 .1rem; font-size: .82rem; font-weight: 650; }
+.fbox p  { margin: 0 0 .5rem; font-size: .74rem; color: var(--ink-3); }
+.fbtn {
+  display: block; width: 100%; text-align: left;
+  margin-bottom: .3rem; font-size: .8rem; min-height: 44px;
+  padding: .35rem .5rem;
+}
+.fbtn[aria-pressed="true"] { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+
+/* ------------------------------ event log -------------------------------- */
+.logwrap { max-height: 230px; overflow: auto; border: 1px solid var(--rule); border-radius: var(--radius); }
+table.log { border-collapse: collapse; width: 100%; font-family: var(--mono); font-size: .72rem; }
+table.log th, table.log td { text-align: left; padding: .3rem .45rem; border-bottom: 1px solid var(--rule-soft); white-space: nowrap; }
+table.log th {
+  position: sticky; top: 0; background: var(--panel-deep);
+  font-size: .64rem; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3);
+}
+table.log td.msg { white-space: normal; font-family: var(--sans); font-size: .76rem; }
+.src { font-weight: 700; }
+.src-XMTR { color: var(--loop); }
+.src-PLC  { color: var(--violet); }
+.src-HMI  { color: var(--amber); }
+.src-SIM  { color: var(--ink-3); }
+.skewed { color: var(--fault); }
+
+/* ------------------------------ consequence ------------------------------ */
+.consq {
+  display: flex; align-items: center; gap: .6rem; flex-wrap: wrap;
+  padding: .5rem .7rem; border-radius: var(--radius);
+  border: 1px solid var(--rule); background: var(--card);
+  font-size: .82rem;
+}
+.consq.ok    { border-color: var(--safe);  background: var(--safe-wash); }
+.consq.alarm { border-color: var(--amber); background: var(--amber-wash); }
+.consq.trip  { border-color: var(--fault); background: var(--fault-wash); }
+.consq strong { font-family: var(--mono); letter-spacing: .06em; text-transform: uppercase; font-size: .74rem; }
+
+/* ------------------------------- sections -------------------------------- */
+section.band { padding: 1.6rem 0; border-top: 1px solid var(--rule); }
+section.band > .wrap > h2 {
+  font-size: var(--step-2); letter-spacing: -.02em; font-weight: 650;
+  margin: .2rem 0 .2rem; max-width: 30ch;
+}
+section.band .kicker { margin-bottom: .1rem; }
+section.band > .wrap > p.intro {
+  font-family: var(--serif); font-size: var(--step-1); color: var(--ink-2);
+  max-width: 64ch; margin: .3rem 0 1.1rem;
+}
+
+.prose { font-family: var(--serif); max-width: 68ch; }
+.prose p { margin: 0 0 .9rem; }
+.prose strong { font-family: var(--sans); font-weight: 650; }
+
+details.acc {
+  border: 1px solid var(--rule); border-radius: var(--radius);
+  background: var(--card); margin-bottom: .5rem;
+}
+details.acc > summary {
+  cursor: pointer; padding: .6rem .8rem; font-weight: 600; font-size: .88rem;
+  min-height: 44px; display: flex; align-items: center; gap: .5rem;
+}
+details.acc > summary::marker { color: var(--loop); }
+details.acc .body { padding: 0 .8rem .8rem; }
+details.acc .body p { margin: .2rem 0 .7rem; font-family: var(--serif); color: var(--ink-2); }
+
+ul.tight { margin: .2rem 0 .8rem; padding-left: 1.1rem; }
+ul.tight li { margin-bottom: .3rem; }
+
+.callout {
+  border-left: 3px solid var(--loop); background: var(--loop-wash);
+  padding: .6rem .8rem; border-radius: 0 var(--radius) var(--radius) 0;
+  margin: .8rem 0; font-size: .88rem;
+}
+.callout.warn { border-left-color: var(--amber); background: var(--amber-wash); }
+
+/* ------------------------------- exercise -------------------------------- */
+.exbar { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+.classify { display: grid; gap: .5rem; margin-top: .7rem; }
+@media (min-width:640px){ .classify { grid-template-columns: repeat(3,1fr); } }
+.verdict { margin-top: .7rem; padding: .6rem .8rem; border-radius: var(--radius); border: 1px solid var(--rule); font-size: .86rem; }
+.verdict.right { border-color: var(--safe); background: var(--safe-wash); }
+.verdict.wrong { border-color: var(--fault); background: var(--fault-wash); }
+.hidden { display: none !important; }
+
+footer.site-foot {
+  border-top: 1px solid var(--rule); background: var(--card);
+  padding: 1.2rem 0 2rem; color: var(--ink-3); font-size: .78rem;
+}
+footer.site-foot p { margin: .2rem 0; }
+
+
+/* ---- standalone framing -------------------------------------------------
+   Every bench in this series has to work three ways: inside the five day
+   arc, pulled out on its own by another college, and handed to a student
+   who has never seen any of the others. This block is the orientation for
+   the second and third cases and stays out of the way in the first. */
+.standalone {
+  border: 1px solid var(--rule); border-left: 3px solid var(--ink-3);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  background: var(--card); padding: .65rem .85rem; margin: 1.2rem 0 0;
+  max-width: 70ch;
+}
+.standalone .k {
+  font-family: var(--mono); font-size: .62rem; letter-spacing: .13em;
+  text-transform: uppercase; color: var(--ink-3); margin: 0 0 .3rem;
+}
+.standalone p.t { margin: 0; font-size: .88rem; line-height: 1.55; color: var(--ink-2); }
+.standalone .pos {
+  display: block; margin-top: .45rem;
+  font-family: var(--mono); font-size: .68rem; color: var(--ink-3);
+}
+
+/* ---- text size control ---------------------------------------------------
+   Scales the root font size, so every rem-based measurement in the sheet
+   follows. Diagram text lives in SVG user units and keeps its own scale,
+   which is right: the drawings already have scroll containers. */
+.fsize {
+  display: flex; border: 1px solid var(--rule);
+  border-radius: var(--radius); overflow: hidden;
+}
+.fsize button {
+  border: 0; border-right: 1px solid var(--rule); border-radius: 0;
+  min-width: 46px; min-height: 44px; padding: .3rem .4rem;
+  font-family: var(--mono); font-size: .76rem; font-variant-numeric: tabular-nums;
+}
+.fsize button:last-child { border-right: 0; }
+/* muted rather than faded, so the label keeps its contrast at the ends */
+.fsize button:disabled { color: var(--ink-3); background: var(--panel-deep); cursor: not-allowed; }
+
+/* ---- guided walkthrough --------------------------------------------------
+   Scaffolding for anyone meeting this bench cold. Collapsed by default so it
+   never gets in the way of somebody who already knows what they are doing. */
+.guide {
+  border: 1px solid var(--loop); border-left-width: 4px;
+  border-radius: 0 var(--radius) var(--radius) 0;
+  background: var(--loop-wash); margin-top: .9rem;
+}
+.ghead {
+  display: flex; align-items: center; gap: .6rem; flex-wrap: wrap;
+  padding: .5rem .8rem;
+}
+.ghead .k {
+  font-family: var(--mono); font-size: .62rem; letter-spacing: .13em;
+  text-transform: uppercase; color: var(--loop); font-weight: 700;
+}
+.ghead .gcount { font-family: var(--mono); font-size: .68rem; color: var(--ink-2); }
+.ghead .spacer { margin-left: auto; }
+.gbody { padding: 0 .8rem .8rem; }
+.gbody h4 { margin: .1rem 0 .4rem; font-size: 1rem; }
+.gbody p { margin: 0 0 .5rem; font-size: .88rem; line-height: 1.55; color: var(--ink-2); }
+.gbody p.gdo { color: var(--ink); }
+.gbody p.gdo::before,
+.gbody p.gwatch::before,
+.gbody p.gwhy::before {
+  font-family: var(--mono); font-size: .6rem; letter-spacing: .11em; text-transform: uppercase;
+  display: block; margin-bottom: .1rem; color: var(--ink-3);
+}
+.gbody p.gdo::before { content: "Do this"; }
+.gbody p.gwatch::before { content: "Watch for"; }
+.gbody p.gwhy::before { content: "Why it matters"; }
+.gnav { display: flex; gap: .4rem; flex-wrap: wrap; margin-top: .2rem; }
+.gnav button { min-height: 44px; font-size: .82rem; }
+.gdots { display: flex; gap: .25rem; align-items: center; margin-left: .2rem; }
+.gdots i {
+  width: 9px; height: 9px; border-radius: 50%; display: block;
+  background: var(--card); border: 1px solid var(--loop);
+}
+.gdots i.on { background: var(--loop); }
+.gdots i.done { background: var(--ink-3); border-color: var(--ink-3); }
+
+/* ---- SVG styling in CSS rather than presentation attributes -------------- */
+#rungSvg .rail   { stroke: var(--ink-2); }
+#rungSvg .wire   { stroke: var(--ink-3); }
+#rungSvg .wire.hot { stroke: var(--live); stroke-width: 3.5; }
+#rungSvg .elem   { stroke: var(--ink); fill: none; }
+#rungSvg .elem.hot { stroke: var(--live); }
+#rungSvg .coil   { stroke: var(--ink); fill: none; }
+#rungSvg .coil.hot { stroke: var(--safe); }
+#rungSvg .etag   { font-family: var(--mono); fill: var(--ink-2); }
+#rungSvg .etag.hot { fill: var(--live); }
+#rungSvg .estate { font-family: var(--mono); fill: var(--ink-3); }
+#rungSvg .estate.hot { fill: var(--live); font-weight: 700; }
+#rungSvg .hit    { fill: transparent; cursor: pointer; }
+#rungSvg .hit:focus-visible { outline: 2px solid var(--live); }
+#rungSvg .ring   { fill: none; stroke: var(--rule); stroke-dasharray: 4 3; }
+#rungSvg .lbl    { font-family: var(--mono); fill: var(--ink-3); }
+#rungSvg .power  { font-family: var(--mono); fill: var(--ink-2); }
+
+#cmpSvg .rail    { stroke: var(--ink-2); }
+#cmpSvg .wire    { stroke: var(--ink-3); }
+#cmpSvg .wire.hot { stroke: var(--live); stroke-width: 3; }
+#cmpSvg .elem    { stroke: var(--ink); fill: none; }
+#cmpSvg .box     { fill: var(--card); stroke: var(--ink-2); }
+#cmpSvg .box.plc { stroke: var(--violet); stroke-width: 2; }
+#cmpSvg .silk    { font-family: var(--mono); fill: var(--ink-3); }
+#cmpSvg .silk-b  { font-family: var(--mono); fill: var(--ink); }
+#cmpSvg .silk-v  { font-family: var(--mono); fill: var(--violet); }
+#cmpSvg .silk-s  { font-family: var(--mono); fill: var(--safe); }
+
+.symsvg .elem  { stroke: var(--ink); fill: none; }
+.symsvg .coil  { stroke: var(--ink); fill: none; }
+.symsvg .wire  { stroke: var(--ink-3); }
+.symsvg .bub   { fill: var(--card); stroke: var(--ink-2); }
+.symsvg .txt   { font-family: var(--mono); fill: var(--ink); }
+
+.scrollx { overflow-x: auto; overscroll-behavior-x: contain; min-width: 0; }
+.scrollx > svg { display: block; }
+.scroll-hint { display: none; }
+@media (max-width: 699px) {
+  .scroll-hint { display: inline; }
+  #rungSvg { width: 780px; max-width: none; }
+  #cmpSvg  { width: 900px; max-width: none; }
+}
+
+/* --------------------------- module 00 specific -------------------------- */
+.lessonbar { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .7rem; }
+.lessonbar button { min-height: 44px; font-size: .8rem; }
+.lessonbar button[aria-pressed="true"] { background: var(--loop); color: var(--card); border-color: var(--loop); }
+
+.teach {
+  border-left: 3px solid var(--loop); background: var(--loop-wash);
+  padding: .6rem .8rem; border-radius: 0 var(--radius) var(--radius) 0; margin-bottom: .7rem;
+}
+.teach h4 { margin: 0 0 .3rem; font-size: .95rem; }
+.teach p { margin: 0 0 .4rem; font-size: .88rem; line-height: 1.5; color: var(--ink-2); }
+.teach p:last-child { margin-bottom: 0; }
+.teach .try { font-family: var(--sans); font-weight: 650; color: var(--ink); }
+
+.inputrow { display: flex; flex-wrap: wrap; gap: .4rem; margin: .6rem 0; }
+.inputrow button { min-height: 46px; font-family: var(--mono); font-size: .8rem; }
+.inputrow button[aria-pressed="true"] { background: var(--safe); color: var(--card); border-color: var(--safe); }
+
+.truth { border-collapse: collapse; font-family: var(--mono); font-size: .78rem; }
+.truth th, .truth td { padding: .28rem .55rem; border-bottom: 1px solid var(--rule-soft); text-align: center; }
+.truth th { font-size: .6rem; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); border-bottom: 1px solid var(--rule); }
+.truth td.on { color: var(--safe); font-weight: 700; }
+.truth td.off { color: var(--ink-3); }
+.truth tr.now { background: var(--loop-wash); }
+.truth tr.now td { font-weight: 700; }
+
+.symgrid { display: grid; gap: .6rem; }
+@media (min-width: 620px) { .symgrid { grid-template-columns: 1fr 1fr; } }
+@media (min-width: 1000px) { .symgrid { grid-template-columns: 1fr 1fr 1fr; } }
+.sym {
+  border: 1px solid var(--rule); border-radius: var(--radius); background: var(--card);
+  padding: .6rem .7rem; display: flex; gap: .7rem; align-items: flex-start;
+}
+.sym svg { flex: 0 0 auto; }
+.sym .nm { font-size: .86rem; font-weight: 650; margin: 0 0 .2rem; }
+.sym .ds { font-size: .8rem; color: var(--ink-2); margin: 0; line-height: 1.45; }
+.sym .ds code {
+  font-family: var(--mono); font-size: .92em; background: var(--panel-deep);
+  padding: .05rem .25rem; border-radius: 2px;
+}
+
+table.tagtbl { border-collapse: collapse; width: 100%; font-family: var(--mono); font-size: .78rem; }
+table.tagtbl th, table.tagtbl td { padding: .32rem .45rem; border-bottom: 1px solid var(--rule-soft); text-align: left; }
+table.tagtbl th { font-size: .6rem; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); border-bottom: 1px solid var(--rule); }
+table.tagtbl td.t { font-weight: 700; color: var(--loop); white-space: nowrap; }
+table.tagtbl td.d { font-family: var(--sans); font-size: .8rem; color: var(--ink-2); }
+
+.qz { border: 1px solid var(--rule); border-radius: var(--radius); background: var(--card); padding: .7rem .85rem; margin-bottom: .6rem; }
+.qz .q { font-size: .9rem; font-weight: 650; margin: 0 0 .5rem; }
+.qz .opts { display: grid; gap: .35rem; }
+@media (min-width: 620px) { .qz .opts { grid-template-columns: 1fr 1fr; } }
+.qz .opts button { min-height: 44px; text-align: left; font-size: .84rem; }
+.qz .opts button[aria-pressed="true"] { border-color: var(--ink); }
+.qz .fb { margin: .55rem 0 0; font-size: .84rem; padding: .45rem .6rem; border-radius: var(--radius); }
+.qz .fb.right { background: var(--safe-wash); border: 1px solid var(--safe); color: var(--ink); }
+.qz .fb.wrong { background: var(--fault-wash); border: 1px solid var(--fault); color: var(--ink); }
+.hidden { display: none !important; }
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to main content</a>
+
+<header class="site-head">
+  <div class="wrap bar">
+    <div class="brand">
+      <span class="sig">OT&#8209;SIM 00</span>
+      <span class="nm">Reading the Drawings</span>
+      <span class="sub">Primer &middot; start here</span>
+    </div>
+    <div class="head-spacer"></div>
+    <div class="fsize" role="group" aria-label="Text size">
+      <button id="fsDown" aria-label="Decrease text size">A&#8722;</button>
+      <button id="fsReset" aria-label="Reset text size to 100 per cent">100%</button>
+      <button id="fsUp" aria-label="Increase text size">A+</button>
+    </div>
+    <button id="themeBtn" class="btn-sm" aria-pressed="false">Dark</button>
+  </div>
+</header>
+
+<main id="main">
+
+  <div class="wrap hero">
+    <p class="legend">Notation primer for the OT-SIM benches</p>
+    <h1>Two vertical lines and a horizontal one. <span class="thin">Everything else is detail.</span></h1>
+    <p class="lede">Ladder logic looks like an electrical drawing because it was designed to be read by people
+      who already read electrical drawings, and it is the notation almost every industrial controller in the
+      world is still programmed in. You can learn enough of it to follow the rest of this series in about ten
+      minutes, and the fastest way is to click on a contact and watch what happens.</p>
+
+    <div class="standalone">
+      <p class="k">Nothing before this one</p>
+      <p class="t">This is the primer. It assumes you have never seen a ladder rung, an instrument bubble or a
+        tag like <code>LIT-101</code>, and it teaches only what the other benches actually use. Work through
+        the six rungs in order, clicking as you go &mdash; reading this page without clicking anything will
+        not do much. If you already read ladder fluently, skip to the section on why a ladder diagram is not a
+        wiring diagram, because that distinction catches experienced people out too.</p>
+      <span class="pos">Bench 0 of the OT-SIM series. Every other bench stands alone; this one exists to make
+        the drawings in them readable.</span>
+    </div>
+  </div>
+
+  <!-- ======================= SIGNATURE: THE LIVE RUNG ======================= -->
+  <div class="wrap">
+    <div class="rail-block">
+      <div class="rail-head">
+        <span class="legend">A rung you can click</span>
+        <span class="pill q-good" id="coilPill">Coil off</span>
+        <span class="legend scroll-hint">&middot; scroll sideways</span>
+        <span class="spacer"></span>
+        <span class="legend" id="lessonLbl">1 of 6</span>
+      </div>
+      <div class="scrollx">
+      <svg id="rungSvg" class="rail-svg" viewBox="0 0 780 218" role="img"
+           aria-labelledby="rungTitle rungDesc" preserveAspectRatio="xMidYMid meet">
+        <title id="rungTitle">An interactive ladder rung</title>
+        <desc id="rungDesc">A single ladder rung drawn between two vertical power rails. Contacts and a coil
+          sit along it. Clicking a contact toggles the signal behind it, and any part of the rung that would
+          carry current is redrawn in the live colour, so you can see the path from the left rail to the coil
+          appear and disappear.</desc>
+        <g id="rungG"></g>
+      </svg>
+      </div>
+    </div>
+
+    <div class="lessonbar" role="group" aria-label="Choose a rung" style="margin-top:.8rem" id="lessonBar"></div>
+
+    <div class="teach">
+      <h4 id="tTitle">&mdash;</h4>
+      <p id="tBody">&mdash;</p>
+      <p><span class="try">Try this:</span> <span id="tTry">&mdash;</span></p>
+    </div>
+
+    <p class="legend">Signals &mdash; click a contact on the drawing or a button here</p>
+    <div class="inputrow" id="inputRow"></div>
+
+    <div class="scrollx">
+      <table class="truth" id="truthTbl">
+        <caption class="legend" style="text-align:left;padding:.3rem .4rem">Every combination, with the one
+          you are looking at highlighted</caption>
+        <thead><tr id="truthHead"></tr></thead>
+        <tbody id="truthBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ============================== SYMBOLS ================================ -->
+  <section class="band" style="margin-top:1.4rem">
+    <div class="wrap">
+      <p class="legend kicker">Reference</p>
+      <h2>The five symbols that cover almost everything</h2>
+      <p class="intro">Ladder has hundreds of instructions. The benches in this series use these, and you can
+        read every drawing in them with nothing else.</p>
+      <div class="symgrid" id="symGrid"></div>
+    </div>
+  </section>
+
+  <!-- ========================= LADDER IS NOT WIRING ========================= -->
+  <section class="band">
+    <div class="wrap">
+      <p class="legend kicker">The distinction that matters</p>
+      <h2>A ladder diagram is not a wiring diagram</h2>
+      <p class="intro">They look almost identical and they are completely different objects. Experienced
+        people mix them up, and in a security conversation the mistake is expensive, because one of them can
+        be changed from a keyboard and the other cannot.</p>
+
+      <div class="rail-block">
+        <div class="rail-head">
+          <span class="legend">The same function, drawn twice</span>
+          <span class="legend scroll-hint">&middot; scroll sideways</span>
+        </div>
+        <div class="scrollx">
+        <svg id="cmpSvg" class="rail-svg" viewBox="0 0 900 240" role="img"
+             aria-labelledby="cmpTitle cmpDesc" preserveAspectRatio="xMidYMid meet">
+          <title id="cmpTitle">Ladder logic compared with a control circuit</title>
+          <desc id="cmpDesc">Two drawings side by side. On the left, a ladder rung inside a controller: the
+            rails are not wires, the contacts are memory bits and the coil is an output bit, and the whole
+            thing is a program that can be changed by anyone who can reach the controller. On the right, a
+            hardwired control circuit: the rails are the two sides of a control transformer, the contacts are
+            physical switches carrying current, and changing it requires a screwdriver and a person standing
+            at the panel.</desc>
+          <g id="cmpG"></g>
+        </svg>
+        </div>
+      </div>
+
+      <div class="grid grid-2" style="margin-top:.9rem">
+        <div class="card">
+          <h3>Ladder logic <span class="tagname">a program</span></h3>
+          <ul class="tight">
+            <li>The rails are not wires. Nothing flows. They are a convention for reading left to right.</li>
+            <li>A contact is a <em>test of a bit in memory</em>, not a switch. The bit might come from a real
+              input, or from another rung, or from a network write.</li>
+            <li>A coil sets a bit. Whether that bit reaches a real output depends on the controller.</li>
+            <li>Rungs execute top to bottom, over and over, thousands of times a minute.</li>
+            <li><strong>It can be changed by anybody who can reach the controller.</strong></li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Control circuit <span class="tagname">electricity</span></h3>
+          <ul class="tight">
+            <li>The rails are the two sides of a transformer. There is real voltage between them.</li>
+            <li>A contact is a physical pair of metal surfaces. Current flows through it or it does not.</li>
+            <li>A coil is an electromagnet that pulls a contactor closed and switches the motor.</li>
+            <li>There is no execution order. It is all happening continuously, at once.</li>
+            <li><strong>Changing it needs a person, a tool and access to the panel.</strong></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="callout warn" style="margin-top:.9rem">
+        <strong>Why this is the whole point.</strong> An attacker with complete control of a controller can
+        rewrite every rung of the ladder and cannot do a thing to a contact wired in series with a contactor
+        coil. Bench 08 is built entirely around that difference. When you look at a drawing in this series,
+        the first question to ask is which of these two you are looking at &mdash; and the tell is usually the
+        voltage label at the left rail. If it says <code>X1</code> and <code>120V</code>, it is electricity.
+        If it says nothing, it is a program.
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================ TAGS AND P&IDs ============================ -->
+  <section class="band">
+    <div class="wrap">
+      <p class="legend kicker">Reference</p>
+      <h2>Reading a tag like LIT-101</h2>
+      <p class="intro">Instrument tags are not arbitrary. The letters follow a convention, and once you know
+        the first two you can read most of them without being told what they are.</p>
+
+      <div class="grid grid-2">
+        <div class="card">
+          <h3>First letter &mdash; what is measured</h3>
+          <div class="scrollx">
+          <table class="tagtbl">
+            <thead><tr><th scope="col">Letter</th><th scope="col">Meaning</th><th scope="col">In this series</th></tr></thead>
+            <tbody id="firstBody"></tbody>
+          </table>
+          </div>
+        </div>
+        <div class="card">
+          <h3>Following letters &mdash; what it does</h3>
+          <div class="scrollx">
+          <table class="tagtbl">
+            <thead><tr><th scope="col">Letter</th><th scope="col">Meaning</th><th scope="col">In this series</th></tr></thead>
+            <tbody id="secondBody"></tbody>
+          </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:.9rem">
+        <h3>Worked examples from the benches</h3>
+        <div class="scrollx">
+        <table class="tagtbl">
+          <thead><tr><th scope="col">Tag</th><th scope="col">Reads as</th><th scope="col">Where you meet it</th></tr></thead>
+          <tbody id="egBody"></tbody>
+        </table>
+        </div>
+        <p class="note" style="margin-top:.5rem">The number is the loop, not the device. Everything numbered
+          101 belongs to the same control loop, so <code>LIT-101</code>, <code>LIC-101</code> and
+          <code>LSH-101</code> are the transmitter, the controller and the high level switch on one vessel.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- =============================== VOCABULARY ============================= -->
+  <section class="band">
+    <div class="wrap">
+      <p class="legend kicker">Vocabulary</p>
+      <h2>The three columns</h2>
+      <p class="intro">Every bench ends by asking you to sort what went wrong into one of three categories.
+        They are not a grading device. They exist because each one demands a completely different response
+        from an organisation, and choosing the wrong one sends everybody down the wrong path quietly.</p>
+      <div class="grid grid-3">
+        <div class="card">
+          <h3 style="color:var(--amber)">Mechanical</h3>
+          <p class="note">Something broke. A wire, a valve, a float, a contact, a battery.</p>
+          <p style="font-size:.86rem;color:var(--ink-2);margin:0">The response is a work order. It is the most
+            likely explanation on any given day and the one people skip past when they are looking for an
+            attacker.</p>
+        </div>
+        <div class="card">
+          <h3 style="color:var(--loop)">Configuration</h3>
+          <p class="note">Nothing broke. A number, a setting or a piece of wiring says something nobody meant.</p>
+          <p style="font-size:.86rem;color:var(--ink-2);margin:0">The response is a change process. These are
+            usually years old, were reasonable when made, and nobody revisited them when the question changed.</p>
+        </div>
+        <div class="card">
+          <h3 style="color:var(--violet)">Adversarial</h3>
+          <p class="note">A person did it, deliberately, using access they should not have had.</p>
+          <p style="font-size:.86rem;color:var(--ink-2);margin:0">The response is an incident. The hard part is
+            almost never spotting the effect; it is proving the effect was not one of the other two.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================================= QUIZ ================================= -->
+  <section class="band">
+    <div class="wrap">
+      <p class="legend kicker">Check yourself</p>
+      <h2>Five questions before you move on</h2>
+      <p class="intro">If you get four of these, you can read every drawing in the series. Feedback appears as
+        soon as you answer.</p>
+      <div id="quizHost"></div>
+      <p class="note" id="quizScore">Not answered yet.</p>
+    </div>
+  </section>
+
+  <!-- ============================== WHAT NEXT =============================== -->
+  <section class="band">
+    <div class="wrap">
+      <p class="legend kicker">Next</p>
+      <h2>Where to go from here</h2>
+      <div class="prose">
+        <p>Bench 01 is the natural next step and needs none of this &mdash; it is about a wire, not a program.
+          Benches 02 and 03 are where ladder logic actually appears, so come back to this page if a rung stops
+          making sense. Bench 08 is the electrical one, and the section above on ladder versus wiring is the
+          thing to have straight before you open it.</p>
+        <p>Keep this page open in a second tab. It is designed to be looked at sideways while you work on
+          something else, which is how people actually use a notation reference.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================ TEACHING NOTES ============================ -->
+  <section class="band">
+    <div class="wrap">
+      <p class="legend kicker">For the instructor</p>
+      <h2>Running the primer</h2>
+
+      <details class="acc">
+        <summary>The ten-minute version</summary>
+        <div class="body">
+          <div class="prose">
+            <p>Project the rung and click through the six lessons without saying much. The sequence is built
+              so that each one adds exactly one idea: a contact, series, parallel, normally closed, seal-in,
+              and then the real pump rung that appears in benches 02 and 03. Ask the room to predict the coil
+              before you click. The seal-in is the one that needs a pause &mdash; a coil holding itself on
+              through its own contact is the first genuinely non-obvious idea in the notation.</p>
+          </div>
+        </div>
+      </details>
+
+      <details class="acc">
+        <summary>What to insist on</summary>
+        <div class="body">
+          <div class="prose">
+            <p>The ladder-versus-wiring distinction is the one worth ten minutes on its own, and it is worth
+              it for experienced students too. A room that leaves believing a ladder rung is a picture of
+              wiring will misjudge every security question in the rest of the series, because they will think
+              the emergency stop in bench 08 is something a controller could override.</p>
+            <p>The normally closed contact is the second sticking point. Students read the slash as "off" when
+              it means "closed until something opens it", and the whole fail-safe argument in benches 01 and
+              08 depends on getting that the right way round.</p>
+          </div>
+        </div>
+      </details>
+
+      <details class="acc">
+        <summary>Scope and safeguards</summary>
+        <div class="body">
+          <div class="prose">
+            <p>This is a notation primer, not a programming course and not an electrical reference. Real
+              ladder includes timers, counters, comparison, maths, function blocks and vendor-specific
+              instructions that this deliberately omits, and real instrument tagging follows ISA&nbsp;5.1 with
+              considerably more nuance than the two tables here. Everything shown is a simplification chosen
+              so that the other nine benches become readable. Nobody should program or wire anything from
+              this page.</p>
+          </div>
+        </div>
+      </details>
+    </div>
+  </section>
+</main>
+
+<footer class="site-foot">
+  <div class="wrap">
+    <p><strong>OT-SIM 00 &middot; Reading the Drawings</strong> &mdash; notation primer for the series.</p>
+    <p>Built for <span class="program">Teaching Operational Technologies</span> &middot; Brookdale Community College &middot; <span class="year">2026</span></p>
+    <p>Simulation only. Not a programming course and not an electrical reference.</p>
+  </div>
+</footer>
+
+<script>
+/* ============================================================================
+ * TEXT SIZE CONTROL — shared across every file in the suite
+ * Scales the root font size. Deliberately not persisted: the suite stores
+ * nothing in the browser, which is what lets it run on an air-gapped machine
+ * with no student data to look after. The cost is that the setting resets
+ * when you open a different bench.
+ * ========================================================================= */
+(function () {
+  'use strict';
+  var STEPS = [0.9, 1, 1.15, 1.3, 1.5];
+  var DEFAULT = 1;
+  var i = DEFAULT;
+
+  function apply() {
+    document.documentElement.style.setProperty('--fs', String(STEPS[i]));
+    var r = document.getElementById('fsReset');
+    var d = document.getElementById('fsDown');
+    var u = document.getElementById('fsUp');
+    if (r) { r.textContent = Math.round(STEPS[i] * 100) + '%'; }
+    if (d) { d.disabled = (i === 0); }
+    if (u) { u.disabled = (i === STEPS.length - 1); }
+  }
+
+  function wire() {
+    var d = document.getElementById('fsDown');
+    var u = document.getElementById('fsUp');
+    var r = document.getElementById('fsReset');
+    if (!d || !u || !r) { return; }
+    d.addEventListener('click', function () { if (i > 0) { i--; apply(); } });
+    u.addEventListener('click', function () { if (i < STEPS.length - 1) { i++; apply(); } });
+    r.addEventListener('click', function () { i = DEFAULT; apply(); });
+    apply();
+  }
+
+  window.OTSIM_TEXTSIZE = {
+    steps: STEPS,
+    level: function () { return i; },
+    set: function (n) { i = Math.max(0, Math.min(STEPS.length - 1, n)); apply(); }
+  };
+
+  if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', wire); }
+  else { wire(); }
+}());
+
+/* ============================================================================
+ * MODULE 00 — notation primer: the live rung, the symbols, the tags
+ * ========================================================================= */
+(function () {
+  'use strict';
+  var NS = 'http://www.w3.org/2000/svg';
+
+  /* ------------------------------- lessons ------------------------------- */
+  /* group  : parallel branches at the start of the rung (OR)
+     series : contacts in line after the group (AND)
+     nc     : normally closed, which conducts when the signal is 0
+     self   : a branch driven by the coil's own state, a seal-in            */
+  var LESSONS = [
+    { nm: 'One contact', coil: 'MOTOR',
+      group: [{ tag: 'START' }], series: [],
+      title: 'A contact and a coil',
+      body: 'Power is imagined flowing from the left rail to the right. A contact is a gate in that path. ' +
+            'When START is 0 the gate is open and nothing reaches the coil. When START is 1 the path is ' +
+            'complete and the coil turns on. That is the whole notation, once.',
+      tryIt: 'click the START contact on the drawing and watch the line change colour.' },
+
+    { nm: 'Series is AND', coil: 'MOTOR',
+      group: [{ tag: 'START' }], series: [{ tag: 'PERMIT' }],
+      title: 'Two in a row means both',
+      body: 'Contacts in series are an AND. The path has to get through every one of them, so the coil is ' +
+            'on only when START and PERMIT are both 1. Reading left to right is reading the conditions in ' +
+            'the order somebody thought about them.',
+      tryIt: 'turn on one and then the other, and watch how far the live colour gets each time.' },
+
+    { nm: 'Parallel is OR', coil: 'MOTOR',
+      group: [{ tag: 'START' }, { tag: 'REMOTE' }], series: [],
+      title: 'Two branches means either',
+      body: 'Branches stacked in parallel are an OR. Either path completes the rung, so the coil comes on ' +
+            'when START is 1, or when REMOTE is 1, or both. This is how a machine ends up with a local ' +
+            'button and a remote command that do the same thing.',
+      tryIt: 'turn on REMOTE only. The coil comes on without anybody touching START.' },
+
+    { nm: 'Normally closed', coil: 'MOTOR',
+      group: [{ tag: 'START' }], series: [{ tag: 'STOP', nc: true }],
+      title: 'The slash means closed until something opens it',
+      body: 'A contact with a slash through it is normally closed. It conducts when its signal is 0 and ' +
+            'stops conducting when the signal goes to 1. That reads backwards until you see why: a stop ' +
+            'button should break the path when it is pressed, and a broken wire should look the same as a ' +
+            'press. This is the single most misread symbol in the notation.',
+      tryIt: 'leave START on and press STOP. Then ask yourself what a cut wire to STOP would do.' },
+
+    { nm: 'Seal-in', coil: 'MOTOR',
+      group: [{ tag: 'START' }, { self: true }], series: [{ tag: 'STOP', nc: true }],
+      title: 'A coil that holds itself on',
+      body: 'The second branch is a contact driven by the coil itself. Press START for an instant and the ' +
+            'coil comes on; the coil then closes its own contact, which keeps the path alive after the ' +
+            'button is released. This is a seal-in, or a latch, and it is how almost every motor in the ' +
+            'world is started. The only way to drop it is to break the series path.',
+      tryIt: 'turn START on and straight off again. The coil stays on. Now press STOP.' },
+
+    { nm: 'The real thing', coil: 'PUMP_RUN',
+      group: [{ tag: 'START_PB' }, { self: true }], series: [{ tag: 'STOP_PB', nc: true }, { tag: 'LSH_101', nc: true }],
+      title: 'The rung from benches 02 and 03',
+      body: 'Nothing new, just all of it at once. A start button in parallel with a seal-in, in series with ' +
+            'a normally closed stop button and a normally closed high level switch. When the tank gets full, ' +
+            'LSH_101 goes to 1, its normally closed contact opens, and the pump stops. If you can read this, ' +
+            'you can read every rung in the series.',
+      tryIt: 'start the pump, then set LSH_101 to 1 as if the tank had filled.' }
+  ];
+
+  var S = { lesson: 0, sig: {}, coil: false, quiz: {}, quizScore: 0 };
+
+  function reset() {
+    S.sig = {}; S.coil = false;
+    var L = LESSONS[S.lesson], i;
+    for (i = 0; i < L.group.length; i++) { if (L.group[i].tag) { S.sig[L.group[i].tag] = 0; } }
+    for (i = 0; i < L.series.length; i++) { S.sig[L.series[i].tag] = 0; }
+  }
+
+  function inputs() {
+    var L = LESSONS[S.lesson], out = [], i;
+    for (i = 0; i < L.group.length; i++) { if (L.group[i].tag) { out.push(L.group[i]); } }
+    for (i = 0; i < L.series.length; i++) { out.push(L.series[i]); }
+    return out;
+  }
+
+  /* conducts: a normally open contact passes on 1, a normally closed one on 0 */
+  function passes(e, coilState) {
+    var v = e.self ? (coilState ? 1 : 0) : (S.sig[e.tag] ? 1 : 0);
+    return e.nc ? v === 0 : v === 1;
+  }
+
+  function evaluate() {
+    var L = LESSONS[S.lesson], i;
+    var g = false;
+    for (i = 0; i < L.group.length; i++) { if (passes(L.group[i], S.coil)) { g = true; } }
+    var s = true;
+    for (i = 0; i < L.series.length; i++) { if (!passes(L.series[i], S.coil)) { s = false; } }
+    S.coil = g && s;
+    return S.coil;
+  }
+
+  /* -------------------------------- drawing ------------------------------ */
+  var el = {};
+  function $(id) { if (!el[id]) { el[id] = document.getElementById(id); } return el[id]; }
+  function mk(tag, attrs, cls) {
+    var n = document.createElementNS(NS, tag);
+    for (var k in attrs) { if (Object.prototype.hasOwnProperty.call(attrs, k)) { n.setAttribute(k, attrs[k]); } }
+    if (cls) { n.setAttribute('class', cls); }
+    return n;
+  }
+  function txt(g, x, y, s, cls, size, anchor, weight) {
+    var t = mk('text', { x: x, y: y, 'font-size': size || 10 }, cls || 'lbl');
+    if (anchor) { t.setAttribute('text-anchor', anchor); }
+    if (weight) { t.setAttribute('font-weight', weight); }
+    t.textContent = s; g.appendChild(t);
+    return t;
+  }
+  function wire(g, d, hot) { g.appendChild(mk('path', { d: d, 'stroke-width': 2 }, 'wire' + (hot ? ' hot' : ''))); }
+
+  function contact(g, x, y, e, on, interactive) {
+    var c = on ? ' hot' : '';
+    g.appendChild(mk('line', { x1: x - 9, y1: y - 14, x2: x - 9, y2: y + 14, 'stroke-width': 2.5 }, 'elem' + c));
+    g.appendChild(mk('line', { x1: x + 9, y1: y - 14, x2: x + 9, y2: y + 14, 'stroke-width': 2.5 }, 'elem' + c));
+    if (e.nc) { g.appendChild(mk('line', { x1: x - 13, y1: y + 14, x2: x + 13, y2: y - 14, 'stroke-width': 2.5 }, 'elem' + c)); }
+    var label = e.self ? LESSONS[S.lesson].coil : e.tag;
+    txt(g, x, y - 24, label, 'etag' + c, 11, 'middle', 700);
+    var v = e.self ? (S.coil ? 1 : 0) : (S.sig[e.tag] ? 1 : 0);
+    txt(g, x, y + 34, (e.self ? 'seal-in' : 'signal ' + v), 'estate' + (v ? ' hot' : ''), 10, 'middle');
+    if (interactive && e.tag) {
+      var hit = mk('rect', { x: x - 26, y: y - 34, width: 52, height: 74, rx: 3,
+        tabindex: '0', role: 'button' }, 'hit');
+      hit.setAttribute('aria-label', 'Toggle ' + e.tag + ', currently ' + v);
+      hit.addEventListener('click', function () { toggle(e.tag); });
+      hit.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); toggle(e.tag); }
+      });
+      g.appendChild(hit);
+    }
+  }
+
+  function coilSym(g, x, y, on, label) {
+    var c = on ? ' hot' : '';
+    g.appendChild(mk('path', { d: 'M' + (x - 11) + ' ' + (y - 14) + ' A 17 17 0 0 0 ' + (x - 11) + ' ' + (y + 14), 'stroke-width': 2.5 }, 'coil' + c));
+    g.appendChild(mk('path', { d: 'M' + (x + 11) + ' ' + (y - 14) + ' A 17 17 0 0 1 ' + (x + 11) + ' ' + (y + 14), 'stroke-width': 2.5 }, 'coil' + c));
+    txt(g, x, y - 24, label, on ? 'etag hot' : 'etag', 11, 'middle', 700);
+    txt(g, x, y + 34, on ? 'coil ON' : 'coil off', on ? 'estate hot' : 'estate', 10, 'middle');
+  }
+
+  function drawRung() {
+    var g = $('rungG');
+    while (g.firstChild) { g.removeChild(g.firstChild); }
+    var L = LESSONS[S.lesson];
+    evaluate();
+
+    var RL = 60, RR = 720, Y = 82;
+    g.appendChild(mk('line', { x1: RL, y1: 28, x2: RL, y2: 196, 'stroke-width': 3.5 }, 'rail'));
+    g.appendChild(mk('line', { x1: RR, y1: 28, x2: RR, y2: 196, 'stroke-width': 3.5 }, 'rail'));
+    txt(g, RL, 18, 'left rail', 'power', 10, 'middle');
+    txt(g, RR, 18, 'right rail', 'power', 10, 'middle');
+
+    /* the parallel group */
+    var gx = 150, groupOn = false, i;
+    for (i = 0; i < L.group.length; i++) { if (passes(L.group[i], S.coil)) { groupOn = true; } }
+    wire(g, 'M' + RL + ' ' + Y + ' H' + (gx - 30), true);
+    for (i = 0; i < L.group.length; i++) {
+      var by = Y + i * 78;
+      var on = passes(L.group[i], S.coil);
+      if (i > 0) {
+        wire(g, 'M' + (gx - 30) + ' ' + Y + ' V' + by, true);
+        wire(g, 'M' + (gx + 30) + ' ' + Y + ' V' + by, on);
+      }
+      wire(g, 'M' + (gx - 30) + ' ' + by + ' H' + (gx - 9), true);
+      contact(g, gx, by, L.group[i], on, true);
+      wire(g, 'M' + (gx + 9) + ' ' + by + ' H' + (gx + 30), on);
+    }
+
+    /* the series string */
+    var x = gx + 30, live = groupOn;
+    for (i = 0; i < L.series.length; i++) {
+      var nx = x + 120;
+      wire(g, 'M' + x + ' ' + Y + ' H' + (nx - 9), live);
+      var son = passes(L.series[i], S.coil);
+      contact(g, nx, Y, L.series[i], live && son, true);
+      live = live && son;
+      x = nx + 9;
+    }
+
+    var cx = RR - 70;
+    wire(g, 'M' + x + ' ' + Y + ' H' + (cx - 11), live);
+    coilSym(g, cx, Y, S.coil, L.coil);
+    wire(g, 'M' + (cx + 11) + ' ' + Y + ' H' + RR, S.coil);
+
+    var p = $('coilPill');
+    p.className = 'pill ' + (S.coil ? 'q-good' : 'q-unc');
+    p.textContent = S.coil ? 'Coil ON' : 'Coil off';
+  }
+
+  /* -------------------------------- panels ------------------------------- */
+  function drawLessonBar() {
+    var host = $('lessonBar');
+    while (host.firstChild) { host.removeChild(host.firstChild); }
+    for (var i = 0; i < LESSONS.length; i++) {
+      (function (n) {
+        var b = document.createElement('button');
+        b.className = 'btn-sm';
+        b.textContent = (n + 1) + ' \u00b7 ' + LESSONS[n].nm;
+        b.setAttribute('aria-pressed', n === S.lesson ? 'true' : 'false');
+        b.addEventListener('click', function () { S.lesson = n; reset(); render(); });
+        host.appendChild(b);
+      }(i));
+    }
+  }
+
+  function drawInputs() {
+    var host = $('inputRow');
+    while (host.firstChild) { host.removeChild(host.firstChild); }
+    var list = inputs();
+    for (var i = 0; i < list.length; i++) {
+      (function (e) {
+        var b = document.createElement('button');
+        b.className = 'btn-sm';
+        b.textContent = e.tag + ' = ' + (S.sig[e.tag] ? 1 : 0);
+        b.setAttribute('aria-pressed', S.sig[e.tag] ? 'true' : 'false');
+        b.addEventListener('click', function () { toggle(e.tag); });
+        host.appendChild(b);
+      }(list[i]));
+    }
+  }
+
+  /* the whole truth table, with the current row marked */
+  function drawTruth() {
+    var list = inputs(), n = list.length;
+    var head = $('truthHead'), body = $('truthBody');
+    while (head.firstChild) { head.removeChild(head.firstChild); }
+    while (body.firstChild) { body.removeChild(body.firstChild); }
+    for (var i = 0; i < n; i++) {
+      var th = document.createElement('th'); th.scope = 'col'; th.textContent = list[i].tag;
+      head.appendChild(th);
+    }
+    var th2 = document.createElement('th'); th2.scope = 'col';
+    th2.textContent = LESSONS[S.lesson].coil; head.appendChild(th2);
+
+    var saveSig = {}, k;
+    for (k in S.sig) { if (Object.prototype.hasOwnProperty.call(S.sig, k)) { saveSig[k] = S.sig[k]; } }
+    var saveCoil = S.coil;
+
+    var rows = Math.pow(2, n);
+    for (var r = 0; r < rows; r++) {
+      var tr = document.createElement('tr'), match = true;
+      for (i = 0; i < n; i++) {
+        var bit = (r >> (n - 1 - i)) & 1;
+        S.sig[list[i].tag] = bit;
+        if ((saveSig[list[i].tag] ? 1 : 0) !== bit) { match = false; }
+        var td = document.createElement('td');
+        td.className = bit ? 'on' : 'off'; td.textContent = String(bit);
+        tr.appendChild(td);
+      }
+      /* a sealed-in rung depends on history, so settle it from off */
+      S.coil = false;
+      evaluate(); evaluate();
+      var tdc = document.createElement('td');
+      tdc.className = S.coil ? 'on' : 'off'; tdc.textContent = S.coil ? '1' : '0';
+      tr.appendChild(tdc);
+      if (match) { tr.className = 'now'; }
+      body.appendChild(tr);
+    }
+    for (k in saveSig) { if (Object.prototype.hasOwnProperty.call(saveSig, k)) { S.sig[k] = saveSig[k]; } }
+    S.coil = saveCoil;
+  }
+
+  function toggle(tag) {
+    if (!tag) { return; }
+    S.sig[tag] = S.sig[tag] ? 0 : 1;
+    render();
+  }
+
+  function render() {
+    drawLessonBar(); drawRung(); drawInputs(); drawTruth();
+    var L = LESSONS[S.lesson];
+    $('tTitle').textContent = L.title;
+    $('tBody').textContent = L.body;
+    $('tTry').textContent = L.tryIt;
+    $('lessonLbl').textContent = (S.lesson + 1) + ' of ' + LESSONS.length;
+  }
+
+  /* ------------------------------- symbols ------------------------------- */
+  var SYMS = [
+    { d: 'no', nm: 'Normally open contact',
+      ds: 'Conducts when its signal is <code>1</code>. Think of it as asking "is this true?"' },
+    { d: 'nc', nm: 'Normally closed contact',
+      ds: 'Conducts when its signal is <code>0</code>. Asks "is this <em>not</em> true?" Used for stops and ' +
+          'interlocks so that a broken wire looks like a trip.' },
+    { d: 'coil', nm: 'Coil',
+      ds: 'The output. Turns on when a complete path reaches it from the left rail.' },
+    { d: 'series', nm: 'Series',
+      ds: 'Contacts in a line are an AND. Every one has to conduct.' },
+    { d: 'parallel', nm: 'Parallel',
+      ds: 'Branches stacked up are an OR. Any one of them completes the path.' },
+    { d: 'bubble', nm: 'Instrument bubble',
+      ds: 'A circle with a tag inside is a field instrument. A solid line to the process is the pipe; a ' +
+          'dashed line is a signal.' }
+  ];
+
+  function symSvg(kind) {
+    var svg = mk('svg', { viewBox: '0 0 92 56', width: '92', height: '56', 'aria-hidden': 'true' }, 'symsvg');
+    function ln(x1, y1, x2, y2) { svg.appendChild(mk('line', { x1: x1, y1: y1, x2: x2, y2: y2, 'stroke-width': 2 }, 'elem')); }
+    function w(x1, x2) { svg.appendChild(mk('line', { x1: x1, y1: 28, x2: x2, y2: 28, 'stroke-width': 2 }, 'wire')); }
+    if (kind === 'no' || kind === 'nc') {
+      w(4, 36); ln(36, 14, 36, 42); ln(56, 14, 56, 42); w(56, 88);
+      if (kind === 'nc') { ln(32, 42, 60, 14); }
+    } else if (kind === 'coil') {
+      w(4, 32);
+      svg.appendChild(mk('path', { d: 'M32 14 A 17 17 0 0 0 32 42', 'stroke-width': 2 }, 'coil'));
+      svg.appendChild(mk('path', { d: 'M60 14 A 17 17 0 0 1 60 42', 'stroke-width': 2 }, 'coil'));
+      w(60, 88);
+    } else if (kind === 'series') {
+      w(4, 20); ln(20, 18, 20, 38); ln(32, 18, 32, 38); w(32, 56);
+      ln(56, 18, 56, 38); ln(68, 18, 68, 38); w(68, 88);
+    } else if (kind === 'parallel') {
+      w(4, 20); ln(20, 6, 20, 50);
+      svg.appendChild(mk('line', { x1: 20, y1: 14, x2: 34, y2: 14, 'stroke-width': 2 }, 'wire'));
+      svg.appendChild(mk('line', { x1: 20, y1: 42, x2: 34, y2: 42, 'stroke-width': 2 }, 'wire'));
+      ln(34, 6, 34, 22); ln(46, 6, 46, 22); ln(34, 34, 34, 50); ln(46, 34, 46, 50);
+      svg.appendChild(mk('line', { x1: 46, y1: 14, x2: 68, y2: 14, 'stroke-width': 2 }, 'wire'));
+      svg.appendChild(mk('line', { x1: 46, y1: 42, x2: 68, y2: 42, 'stroke-width': 2 }, 'wire'));
+      ln(68, 6, 68, 50); w(68, 88);
+    } else if (kind === 'bubble') {
+      svg.appendChild(mk('line', { x1: 4, y1: 28, x2: 26, y2: 28, 'stroke-width': 2.5 }, 'wire'));
+      svg.appendChild(mk('circle', { cx: 48, cy: 28, r: 20, 'stroke-width': 2 }, 'bub'));
+      var t1 = mk('text', { x: 48, y: 26, 'text-anchor': 'middle', 'font-size': 11 }, 'txt');
+      t1.textContent = 'LIT'; svg.appendChild(t1);
+      var t2 = mk('text', { x: 48, y: 38, 'text-anchor': 'middle', 'font-size': 11 }, 'txt');
+      t2.textContent = '101'; svg.appendChild(t2);
+      svg.appendChild(mk('line', { x1: 68, y1: 28, x2: 88, y2: 28, 'stroke-width': 1.5,
+        'stroke-dasharray': '4 3' }, 'wire'));
+    }
+    return svg;
+  }
+
+  function drawSymbols() {
+    var host = $('symGrid');
+    while (host.firstChild) { host.removeChild(host.firstChild); }
+    for (var i = 0; i < SYMS.length; i++) {
+      var card = document.createElement('div'); card.className = 'sym';
+      card.appendChild(symSvg(SYMS[i].d));
+      var box = document.createElement('div');
+      var nm = document.createElement('p'); nm.className = 'nm'; nm.textContent = SYMS[i].nm;
+      var ds = document.createElement('p'); ds.className = 'ds'; ds.innerHTML = SYMS[i].ds;
+      box.appendChild(nm); box.appendChild(ds);
+      card.appendChild(box);
+      host.appendChild(card);
+    }
+  }
+
+  /* ------------------------- ladder versus wiring ------------------------ */
+  function drawCompare() {
+    var g = $('cmpG');
+    while (g.firstChild) { g.removeChild(g.firstChild); }
+    function rung(x0, y0, label, sub, plc) {
+      var RL = x0 + 30, RR = x0 + 370, Y = y0 + 70;
+      g.appendChild(mk('rect', { x: x0, y: y0 - 6, width: 400, height: 190, rx: 4, 'stroke-width': 2 },
+        plc ? 'box plc' : 'box'));
+      var t = mk('text', { x: x0 + 14, y: y0 + 18, 'font-size': 13, 'font-weight': 700 },
+        plc ? 'silk-v' : 'silk-b');
+      t.textContent = label; g.appendChild(t);
+      var s = mk('text', { x: x0 + 14, y: y0 + 34, 'font-size': 10 }, 'silk');
+      s.textContent = sub; g.appendChild(s);
+      g.appendChild(mk('line', { x1: RL, y1: y0 + 46, x2: RL, y2: y0 + 150, 'stroke-width': 3 }, 'rail'));
+      g.appendChild(mk('line', { x1: RR, y1: y0 + 46, x2: RR, y2: y0 + 150, 'stroke-width': 3 }, 'rail'));
+      g.appendChild(mk('path', { d: 'M' + RL + ' ' + Y + ' H' + (RR - 60), 'stroke-width': 2 }, 'wire'));
+      function ct(x, nc) {
+        g.appendChild(mk('line', { x1: x - 8, y1: Y - 12, x2: x - 8, y2: Y + 12, 'stroke-width': 2 }, 'elem'));
+        g.appendChild(mk('line', { x1: x + 8, y1: Y - 12, x2: x + 8, y2: Y + 12, 'stroke-width': 2 }, 'elem'));
+        if (nc) { g.appendChild(mk('line', { x1: x - 11, y1: Y + 12, x2: x + 11, y2: Y - 12, 'stroke-width': 2 }, 'elem')); }
+      }
+      ct(RL + 70, false); ct(RL + 170, true);
+      g.appendChild(mk('path', { d: 'M' + (RR - 70) + ' ' + (Y - 13) + ' A 17 17 0 0 0 ' + (RR - 70) + ' ' + (Y + 13), 'stroke-width': 2 }, 'coil'));
+      g.appendChild(mk('path', { d: 'M' + (RR - 48) + ' ' + (Y - 13) + ' A 17 17 0 0 1 ' + (RR - 48) + ' ' + (Y + 13), 'stroke-width': 2 }, 'coil'));
+      return { RL: RL, RR: RR, Y: Y, y0: y0 };
+    }
+
+    var a = rung(20, 30, 'LADDER LOGIC', 'inside the controller \u2014 a program', true);
+    var b = rung(470, 30, 'CONTROL CIRCUIT', 'inside the panel \u2014 electricity', false);
+
+    var n1 = mk('text', { x: a.RL + 8, y: a.Y - 26, 'font-size': 10 }, 'silk-v');
+    n1.textContent = 'not a wire'; g.appendChild(n1);
+    var n2 = mk('text', { x: 34, y: a.y0 + 172, 'font-size': 10 }, 'silk-v');
+    n2.textContent = 'contacts are bits in memory \u00b7 coil sets a bit'; g.appendChild(n2);
+
+    var m1 = mk('text', { x: b.RL + 8, y: b.Y - 26, 'font-size': 10 }, 'silk-s');
+    m1.textContent = 'X1 \u00b7 120 V'; g.appendChild(m1);
+    var m2 = mk('text', { x: b.RR - 8, y: b.Y - 26, 'text-anchor': 'end', 'font-size': 10 }, 'silk-s');
+    m2.textContent = 'X2 \u00b7 neutral'; g.appendChild(m2);
+    var m3 = mk('text', { x: 484, y: b.y0 + 172, 'font-size': 10 }, 'silk-s');
+    m3.textContent = 'contacts are metal \u00b7 coil is an electromagnet'; g.appendChild(m3);
+  }
+
+  /* --------------------------------- tags -------------------------------- */
+  var FIRST = [
+    ['L', 'Level', 'LIT-101, the clearwell level'],
+    ['F', 'Flow', 'FIT-201, the plant flow'],
+    ['P', 'Pressure', 'not used in this series'],
+    ['T', 'Temperature', 'not used in this series'],
+    ['A', 'Analysis', 'AIT-301, free chlorine'],
+    ['X', 'Unclassified', 'XV-401, a shutdown valve']
+  ];
+  var SECOND = [
+    ['T', 'Transmitter', 'sends a signal somewhere else'],
+    ['I', 'Indicator', 'shows a value to a person'],
+    ['C', 'Controller', 'decides an output from a measurement'],
+    ['S', 'Switch', 'changes state at a threshold'],
+    ['V', 'Valve', 'the final element'],
+    ['H / L', 'High / low', 'which threshold, as in LSH and LSL']
+  ];
+  var EGS = [
+    ['LIT-101', 'Level indicating transmitter, loop 101', 'benches 01 and 03'],
+    ['LSH-101', 'Level switch, high, loop 101', 'bench 03'],
+    ['AIT-301', 'Analysis indicating transmitter, loop 301', 'benches 04 and 06'],
+    ['AIC-301', 'Analysis controller, loop 301', 'benches 04 and 06'],
+    ['FIT-201', 'Flow indicating transmitter, loop 201', 'benches 04 and 06'],
+    ['XV-401', 'Shutdown valve, loop 401', 'bench 05'],
+    ['P-101', 'Pump 101 \u2014 equipment, not an instrument', 'benches 02, 03 and 08']
+  ];
+  function fillTable(id, rows) {
+    var body = $(id);
+    while (body.firstChild) { body.removeChild(body.firstChild); }
+    for (var i = 0; i < rows.length; i++) {
+      var tr = document.createElement('tr');
+      var a = document.createElement('td'); a.className = 't'; a.textContent = rows[i][0];
+      var b = document.createElement('td'); b.textContent = rows[i][1];
+      var c = document.createElement('td'); c.className = 'd'; c.textContent = rows[i][2];
+      tr.appendChild(a); tr.appendChild(b); tr.appendChild(c);
+      body.appendChild(tr);
+    }
+  }
+
+  /* --------------------------------- quiz -------------------------------- */
+  var QUIZ = [
+    { q: 'A contact with a slash through it. When does it conduct?',
+      o: ['When its signal is 1', 'When its signal is 0', 'Always', 'Only during the first scan'],
+      a: 1,
+      why: 'A normally closed contact conducts on 0. Stops and interlocks are wired this way so that a ' +
+           'broken wire produces the same result as somebody pressing the button.' },
+    { q: 'Two contacts side by side in the same line. What does the coil need?',
+      o: ['Either one', 'Both of them', 'Neither', 'It depends on the scan order'],
+      a: 1,
+      why: 'Series is AND. The path has to get through every contact in the line.' },
+    { q: 'In a ladder diagram, what are the two vertical lines?',
+      o: ['The supply and return wires', 'A reading convention, not wires',
+          'The controller\u2019s power supply', 'Network cables'],
+      a: 1,
+      why: 'In ladder logic nothing flows. The rails are a convention borrowed from electrical drawings, ' +
+           'which is exactly why the two get confused.' },
+    { q: 'A rung has a start button in parallel with a contact driven by its own coil. What is that for?',
+      o: ['To make the rung run faster', 'To hold the output on after the button is released',
+          'To stop the rung executing twice', 'To invert the signal'],
+      a: 1,
+      why: 'That is a seal-in. The coil closes its own contact and keeps the path alive, which is how a ' +
+           'momentary button starts a motor that stays running.' },
+    { q: 'An attacker has full control of the controller. Which can they defeat?',
+      o: ['A rung in the ladder program', 'A contact wired in series with the contactor coil',
+          'Both', 'Neither'],
+      a: 0,
+      why: 'The ladder is a program and can be rewritten. A hardwired contact is metal in a circuit the ' +
+           'controller has no connection to. Bench 08 is built entirely on this difference.' }
+  ];
+
+  function drawQuiz() {
+    var host = $('quizHost');
+    while (host.firstChild) { host.removeChild(host.firstChild); }
+    for (var i = 0; i < QUIZ.length; i++) {
+      (function (n) {
+        var Q = QUIZ[n];
+        var card = document.createElement('div'); card.className = 'qz';
+        var q = document.createElement('p'); q.className = 'q';
+        q.textContent = (n + 1) + '. ' + Q.q;
+        var opts = document.createElement('div'); opts.className = 'opts';
+        var fb = document.createElement('p'); fb.className = 'fb hidden';
+        for (var j = 0; j < Q.o.length; j++) {
+          (function (k) {
+            var b = document.createElement('button');
+            b.className = 'btn-sm'; b.textContent = Q.o[k];
+            b.setAttribute('aria-pressed', 'false');
+            b.addEventListener('click', function () {
+              if (S.quiz[n] !== undefined) { return; }
+              S.quiz[n] = k;
+              b.setAttribute('aria-pressed', 'true');
+              var right = k === Q.a;
+              if (right) { S.quizScore++; }
+              fb.className = 'fb ' + (right ? 'right' : 'wrong');
+              fb.textContent = (right ? 'Correct. ' : 'Not quite \u2014 the answer is "' + Q.o[Q.a] + '". ') + Q.why;
+              var answered = 0, kk;
+              for (kk in S.quiz) { if (Object.prototype.hasOwnProperty.call(S.quiz, kk)) { answered++; } }
+              $('quizScore').textContent = S.quizScore + ' of ' + answered + ' correct' +
+                (answered === QUIZ.length ? '. That is the whole notation \u2014 go and open bench 01.' : '.');
+            });
+            opts.appendChild(b);
+          }(j));
+        }
+        card.appendChild(q); card.appendChild(opts); card.appendChild(fb);
+        host.appendChild(card);
+      }(i));
+    }
+  }
+
+  /* -------------------------------- wiring ------------------------------- */
+  function init() {
+    var tb = $('themeBtn');
+    tb.addEventListener('click', function () {
+      var on = tb.getAttribute('aria-pressed') === 'true';
+      document.documentElement.setAttribute('data-theme', on ? 'light' : 'dark');
+      tb.setAttribute('aria-pressed', on ? 'false' : 'true');
+      tb.textContent = on ? 'Dark' : 'Light';
+    });
+    reset(); render();
+    drawSymbols(); drawCompare(); drawQuiz();
+    fillTable('firstBody', FIRST);
+    fillTable('secondBody', SECOND);
+    fillTable('egBody', EGS);
+  }
+
+  window.OTSIM_M00 = {
+    state: S, LESSONS: LESSONS, QUIZ: QUIZ,
+    toggle: toggle, evaluate: evaluate, render: render,
+    setLesson: function (n) { S.lesson = n; reset(); render(); },
+    step: function () { render(); }
+  };
+
+  if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', init); }
+  else { init(); }
+}());
+</script>
+</body>
+</html>
