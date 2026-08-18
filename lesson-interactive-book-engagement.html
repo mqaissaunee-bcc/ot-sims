@@ -166,13 +166,14 @@
 
   /* Attack chain */
   ol.chain{list-style:none;counter-reset:step;padding-left:0;}
-  ol.chain li{
+  ol.chain > li{
     counter-increment:step;background:var(--surface-alt);border:1px solid var(--line-soft);
     border-left:5px solid var(--blue-mid);border-radius:0 var(--radius) var(--radius) 0;
     padding:.75rem .9rem;margin:.65rem 0;
   }
-  ol.chain li h4{margin:0 0 .25rem;font-size:.98rem;}
-  ol.chain li h4::before{content:"Stage " counter(step) " · ";font-family:var(--font-mono);color:var(--blue);}
+  ol.chain > li > h4{margin:0 0 .25rem;font-size:.98rem;}
+  ol.chain > li > h4::before{content:"Stage " counter(step) " · ";font-family:var(--font-mono);color:var(--blue);}
+  ol.chain > li .video li{background:none;border:0;padding:0;margin:.35rem 0;}
   .control-line{font-family:var(--font-ui);font-size:.88rem;color:var(--ink-soft);margin:.4rem 0 0;}
   .control-line strong{color:var(--blue-ink);}
 
@@ -263,6 +264,27 @@
   dl.glossary dd.why{font-family:var(--font-ui);font-size:.88rem;color:var(--ink-soft);margin-top:.3rem;}
   dl.glossary dd.why::before{content:"Why this matters: ";font-weight:700;color:var(--blue-ink);}
 
+  /* Video */
+  .video{border:1px solid var(--line);border-left:5px solid var(--blue-mid);border-radius:0 var(--radius) var(--radius) 0;background:var(--surface-alt);padding:.85rem .9rem;margin:1.1rem 0;}
+  .video .kicker{font-family:var(--font-ui);font-size:.72rem;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);margin:0 0 .25rem;}
+  .video h4{margin:0 0 .15rem;font-size:1rem;}
+  .video .meta{font-family:var(--font-ui);font-size:.85rem;color:var(--ink-soft);margin:0 0 .5rem;}
+  .video .why{font-size:.97rem;margin:0 0 .7rem;}
+  .video-frame{position:relative;width:100%;padding-top:56.25%;background:var(--blue-soft);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;}
+  .video-frame iframe{position:absolute;inset:0;width:100%;height:100%;border:0;}
+  .video-play{
+    position:absolute;inset:0;width:100%;height:100%;cursor:pointer;
+    background:var(--blue-soft);border:0;color:var(--blue-ink);
+    font-family:var(--font-ui);font-size:.95rem;font-weight:600;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.35rem;padding:1rem;text-align:center;
+  }
+  .video-play:hover{background:var(--surface);}
+  .video-play .tri{font-size:1.6rem;line-height:1;}
+  .video-play .sub{font-weight:400;font-size:.83rem;color:var(--ink-soft);}
+  .video .fallback{font-family:var(--font-ui);font-size:.85rem;margin:.55rem 0 0;color:var(--ink-soft);}
+  .video .watch-for{font-family:var(--font-ui);font-size:.9rem;margin:.7rem 0 .2rem;color:var(--blue-ink);font-weight:700;}
+  .video ul{margin:.2rem 0 0;font-family:var(--font-ui);font-size:.9rem;}
+
   footer.site{border-top:1px solid var(--line);margin-top:2rem;padding-top:1rem;font-family:var(--font-ui);font-size:.85rem;color:var(--muted);}
   .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;}
   @media (prefers-reduced-motion: reduce){ *{transition:none !important;animation:none !important;} }
@@ -293,6 +315,7 @@
     <p>You are reading a book-length investigation of one incident: the discovery, analysis, and aftermath of <strong>Stuxnet</strong>, a piece of malicious software (malware) that damaged physical equipment inside a nuclear facility in Iran. Kim Zetter, then a senior writer at <em>Wired</em>, reconstructed the story by interviewing the security analysts who took the code apart, chapter by chapter, over months.</p>
     <p>This module is your reading companion. Work through the tabs as you read — you do not have to finish the book first. You will practice the same moves a working analyst makes: build a timeline, trace how an attack moved from one system to the next, separate what the evidence proves from what it only suggests, and argue about what should happen next.</p>
     <p><strong>Everything you type is saved in your own browser</strong> so you can come back to it. Nothing is sent anywhere. Use the copy buttons to move your writing into a discussion board or a document.</p>
+    <p>Four short videos are placed next to the concepts they explain, in the close reading and discussion tabs. They do not load until you choose to play them, so you can work through everything else without an internet connection. Each one comes with two questions to watch for — treat those as part of the reading, not as extra.</p>
     <div class="note">
       <p style="margin:0"><strong>Content note.</strong> This book deals with nuclear weapons development, industrial sabotage, and the killing of several Iranian nuclear scientists. These events are part of the historical record the book documents, and this module treats them factually and without graphic detail. If any of this material is difficult for you, tell your instructor — you can meet the outcomes below without the geopolitical chapters.</p>
     </div>
@@ -400,11 +423,13 @@
         <h4>Execute without being clicked</h4>
         <p>One of the exploits caused Windows to run the malicious code simply because a folder containing a shortcut file was displayed. The user did not have to open anything. This used a <strong>zero-day</strong> — a flaw the vendor did not know about, so no patch existed.</p>
         <p class="control-line"><strong>Defensive control:</strong> application allowlisting (only approved programs may run), least privilege, and rapid patch deployment once a fix exists.</p>
+        <div data-video="zeroday"></div>
       </li>
       <li>
         <h4>Spread quietly across the internal network</h4>
         <p>Additional exploits, a network printing flaw, network file shares, and a hardcoded password in the Siemens control software's database let it move machine to machine. Copies could even update each other when they met.</p>
         <p class="control-line"><strong>Defensive control:</strong> network segmentation between plant zones; disabling unnecessary services; removing default and hardcoded credentials; monitoring east-west traffic inside the network.</p>
+        <div data-video="layers"></div>
       </li>
       <li>
         <h4>Hide from the operating system and from analysts</h4>
@@ -438,6 +463,7 @@
       </tbody>
     </table>
     </div>
+    <div data-video="cia"></div>
     <p>Now apply this to the air gap. An <strong>air gap</strong> means a network has no connection to outside networks. Natanz had one. It still failed, and the reason is not technical trickery — it is that <em>an air gap is a claim about network cables, and facilities do not run on network cables alone</em>. Data still has to get in: software updates, engineering project files, configuration backups, vendor diagnostics, maintenance laptops. Every one of those is a person carrying something across the gap. The gap was real. The boundary was not.</p>
     <div class="prompt-block">
       <p class="q"><strong>Analysis task.</strong> List three things that must legitimately cross an air gap at any real industrial facility, and for each one name a control that would reduce the risk without stopping the work.</p>
@@ -564,6 +590,11 @@
       <div class="card" style="margin:0"><h4 style="margin-top:0">C. Close to home</h4><p>Name one facility or utility in your region that depends on control systems. Describe, in general terms and without researching its actual security, what a disruption there would mean for people in your area.</p></div>
       <div class="card" style="margin:0"><h4 style="margin-top:0">D. Take a position</h4><p>In one paragraph, argue either that Stuxnet was justified or that it was a mistake. Use at least two specific pieces of evidence from the book, and acknowledge the strongest point on the other side.</p></div>
     </div>
+
+    <h3>Bridge to today: what replaced the air gap</h3>
+    <p>Question 8 asks you to design a detection plan using only what existed in 2009. Before you argue about it, look at where the field went afterward. The perimeter model — a hard boundary with a trusted interior — is exactly the assumption Stuxnet defeated at Natanz. The dominant answer today assumes the interior is already compromised and verifies every request instead.</p>
+    <div data-video="zerotrust"></div>
+    <p><strong>Use this in your answer to question 8:</strong> pick one zero-trust idea from the video and say honestly whether it could have been implemented at Natanz in 2009, and at what cost to plant operations. Some of it could have been. Some of it depends on technology and network capacity that did not exist yet in an industrial setting. Knowing the difference is the analysis.</p>
 
     <h3>Small-group activity: build the chain together</h3>
     <p>In groups of three or four, put the six stages of the attack chain on separate cards and shuffle them. Reorder them from memory. Then assign each person one stage and have them argue for two minutes that <em>their</em> stage was the best place to break the chain. Vote as a group. Report your winner and your reasoning to the class — different groups usually land in different places, and the disagreement is the lesson.</p>
@@ -951,6 +982,132 @@
       drop(ta.getAttribute("data-save"));
     });
     reflectStatus.textContent = "All responses erased.";
+  });
+
+  /* ---------------- videos (click to load, nothing external until you ask) ---------------- */
+  var VIDEOS = {
+    zeroday: {
+      id: "w5MV1Jeo76g",
+      title: "What is a Zero Day Threat?",
+      channel: "IBM Technology",
+      kicker: "Watch · supports LO2 and LO5",
+      why: "Stuxnet used four zero-days at once, which is the detail that convinced analysts an ordinary criminal group could not be responsible. This short explainer defines the term carefully and walks through why the window between discovery and patch is the whole problem.",
+      watch: [
+        "Who knows about the flaw at each point on the video's timeline, and who does not?",
+        "The video treats a zero-day as something to be defended against. Stage 2 above treats it as something to be purchased and used. How does that change your reading of the ethics section in the evidence tab?"
+      ]
+    },
+    layers: {
+      id: "eelvWAURfdI",
+      title: "Network Layers Model (Networking Basics)",
+      channel: "Computerphile",
+      kicker: "Watch · background for LO2",
+      why: "Stage 3 depends on understanding that a network is built in layers, and that a control placed at one layer does not protect the others. If terms like protocol, packet, and layer are still fuzzy, watch this before you read the propagation chapters — it will save you time.",
+      watch: [
+        "At which layer does network segmentation actually do its work?",
+        "Stuxnet moved over file shares, a printing service, and a database with a hardcoded password. Place each of those at a layer in the model."
+      ]
+    },
+    cia: {
+      id: "EqNe55IzjAw",
+      title: "Cybersecurity Architecture: Fundamentals of Confidentiality, Integrity, and Availability",
+      channel: "IBM Technology",
+      kicker: "Watch · supports LO3",
+      why: "The CIA triad is the standard way of naming what security protects. The video presents the IT ordering. Table 1 above shows that OT reorders it, and puts human safety ahead of all three. Watch it, then decide which letter Stuxnet actually attacked.",
+      watch: [
+        "Which of the three did Stuxnet violate at Natanz? Make a case for more than one.",
+        "The video's availability examples assume you can restore from backup. What is the OT equivalent when the thing destroyed is a physical machine under a sanctions regime?"
+      ]
+    },
+    zerotrust: {
+      id: "zC_Pndpg8-c",
+      title: "Zero Trust — CompTIA Security+ SY0-701, section 1.2",
+      channel: "Professor Messer",
+      kicker: "Watch · supports LO6",
+      why: "Zero trust is the direct descendant of the failure this book documents: it assumes no interior is safe, and verifies every request rather than trusting anything for being inside the fence. This is also tested material if you are heading toward the Security+ exam.",
+      watch: [
+        "Name the specific stage of the attack chain that each zero-trust component would have interrupted.",
+        "Which parts of this model are genuinely hard to apply to twenty-year-old industrial equipment that cannot be patched or authenticated? Be specific."
+      ]
+    }
+  };
+
+  Array.prototype.forEach.call(document.querySelectorAll("[data-video]"), function (mount) {
+    var v = VIDEOS[mount.getAttribute("data-video")];
+    if (!v) { return; }
+
+    var box = document.createElement("div");
+    box.className = "video";
+
+    var kicker = document.createElement("p");
+    kicker.className = "kicker";
+    kicker.textContent = v.kicker;
+
+    var h = document.createElement("h4");
+    h.textContent = v.title;
+
+    var meta = document.createElement("p");
+    meta.className = "meta";
+    meta.textContent = v.channel + " · YouTube";
+
+    var why = document.createElement("p");
+    why.className = "why";
+    why.textContent = v.why;
+
+    var frame = document.createElement("div");
+    frame.className = "video-frame";
+
+    var play = document.createElement("button");
+    play.type = "button";
+    play.className = "video-play";
+    play.innerHTML = '<span class="tri" aria-hidden="true">\u25B6</span><span>Load and play this video</span>' +
+                     '<span class="sub">Loads from YouTube. Nothing is requested from YouTube until you select this.</span>';
+    play.setAttribute("aria-label", "Load and play the video: " + v.title + ", from " + v.channel + " on YouTube");
+
+    play.addEventListener("click", function () {
+      var iframe = document.createElement("iframe");
+      iframe.setAttribute("src", "https://www.youtube-nocookie.com/embed/" + v.id + "?rel=0&modestbranding=1");
+      iframe.setAttribute("title", v.title + " — " + v.channel);
+      iframe.setAttribute("allow", "accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture");
+      iframe.setAttribute("allowfullscreen", "");
+      iframe.setAttribute("referrerpolicy", "strict-origin-when-cross-origin");
+      iframe.setAttribute("loading", "lazy");
+      frame.innerHTML = "";
+      frame.appendChild(iframe);
+      iframe.focus();
+    });
+
+    frame.appendChild(play);
+
+    var fb = document.createElement("p");
+    fb.className = "fallback";
+    var link = document.createElement("a");
+    link.href = "https://www.youtube.com/watch?v=" + v.id;
+    link.textContent = "Watch on YouTube instead";
+    link.setAttribute("rel", "noopener noreferrer");
+    fb.appendChild(link);
+    fb.appendChild(document.createTextNode(" — use this if the player does not appear. The link opens YouTube."));
+
+    var wf = document.createElement("p");
+    wf.className = "watch-for";
+    wf.textContent = "Watch for:";
+    var ul = document.createElement("ul");
+    v.watch.forEach(function (q) {
+      var li = document.createElement("li");
+      li.textContent = q;
+      ul.appendChild(li);
+    });
+
+    box.appendChild(kicker);
+    box.appendChild(h);
+    box.appendChild(meta);
+    box.appendChild(why);
+    box.appendChild(frame);
+    box.appendChild(fb);
+    box.appendChild(wf);
+    box.appendChild(ul);
+
+    mount.parentNode.replaceChild(box, mount);
   });
 
   /* ---------------- glossary ---------------- */
