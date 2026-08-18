@@ -528,6 +528,22 @@ footer.site-foot p { margin: .2rem 0; }
 .dockact { display: flex; gap: .4rem; flex-wrap: wrap; margin-top: .5rem; }
 .dockact button { min-height: 42px; font-size: .8rem; }
 
+.dockrun { margin-bottom: .6rem; }
+.dockrun .lbl {
+  font-family: var(--mono); font-size: .58rem; letter-spacing: .12em;
+  text-transform: uppercase; font-weight: 700; color: var(--ink-2);
+  margin-bottom: .25rem; display: block;
+}
+.runstrip { display: flex; flex-wrap: wrap; gap: .35rem; align-items: flex-end; }
+.runstrip button { min-height: 42px; font-size: .8rem; padding: .3rem .6rem; }
+.runstrip button[aria-pressed="true"] { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+.dockrange { min-width: 190px; flex: 1 1 190px; }
+.dockrange label { display: flex; justify-content: space-between; align-items: baseline; gap: .4rem; }
+.dockrange .nm { font-size: .74rem; font-weight: 550; }
+.dockrange .val { font-family: var(--mono); font-size: .72rem; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.dockrange input[type="range"] { width: 100%; margin: .15rem 0 0; accent-color: var(--loop); height: 24px; }
+
+
 /* ---- SVG styling in CSS rather than presentation attributes -------------- */
 #lopaSvg .tank      { fill: var(--panel-deep); stroke: var(--ink-2); }
 #lopaSvg .liquid    { fill: var(--loop); fill-opacity: .55; }
@@ -753,15 +769,15 @@ footer.site-foot p { margin: .2rem 0; }
           working.</p>
         <div class="ctl">
           <label for="fillRate"><span class="lbl">Fill rate</span><span class="val" id="fillVal">1.20 %/s</span></label>
-          <input type="range" id="fillRate" min="0.4" max="3" step="0.1" value="1.2">
+          <input type="range" id="fillRate" data-dock="4" min="0.4" max="3" step="0.1" value="1.2">
         </div>
         <div class="exbar" style="margin-bottom:.6rem">
-          <button id="fillBtn" aria-pressed="false">Start the fill</button>
-          <button id="ackBtn" class="btn-sm">Operator closes the valve</button>
+          <button id="fillBtn" data-dock="0" aria-pressed="false">Start the fill</button>
+          <button id="ackBtn" data-dock="1" class="btn-sm">Operator closes the valve</button>
         </div>
         <div class="exbar" style="margin-bottom:.6rem">
-          <button id="sisResetBtn" class="btn-sm">Reset SIF-401</button>
-          <button id="resetBtn" class="btn-sm">Reset bench</button>
+          <button id="sisResetBtn" data-dock="3" class="btn-sm">Reset SIF-401</button>
+          <button id="resetBtn" data-dock="5" class="btn-sm">Reset bench</button>
         </div>
         <p class="legend">Tank level</p>
         <div class="readout big-num" id="levelBig">70.0<span class="unit">%</span></div>
@@ -805,7 +821,7 @@ footer.site-foot p { margin: .2rem 0; }
         <p class="note" style="margin-top:.3rem">A dangerous <em>undetected</em> failure does not appear here.
           It appears on the day of the demand, or on the day somebody proof tests.</p>
         <div class="exbar" style="margin-top:.6rem">
-          <button id="proofBtn">Run a proof test</button>
+          <button id="proofBtn" data-dock="2">Run a proof test</button>
         </div>
         <div id="proofOut" class="verdict hidden" role="status" aria-live="polite"></div>
       </div>
@@ -1099,8 +1115,16 @@ footer.site-foot p { margin: .2rem 0; }
   var dock = null, mirrors = [], on = false;
   var CATN = { mech: 'Mechanical', conf: 'Configuration', advr: 'Adversarial' };
 
-  function sourceButtons() {
-    return [].slice.call(document.querySelectorAll('.fbtn'));
+  function sourceButtons() { return [].slice.call(document.querySelectorAll('.fbtn')); }
+  /* data-dock carries an order index, so the dock presents controls in the
+     sequence a demonstration uses them rather than in document order. */
+  function runControls() {
+    var list = [].slice.call(document.querySelectorAll('[data-dock]'));
+    list.sort(function (a, b) {
+      return (parseInt(a.getAttribute('data-dock'), 10) || 0) -
+             (parseInt(b.getAttribute('data-dock'), 10) || 0);
+    });
+    return list;
   }
 
   function catOfButton(b) {
@@ -1116,9 +1140,54 @@ footer.site-foot p { margin: .2rem 0; }
     return 'mech';
   }
 
+  /* a slider needs its name, which lives in the label that points at it */
+  function labelFor(src) {
+    var lab = document.querySelector('label[for="' + src.id + '"] .lbl');
+    if (lab) { return lab.textContent; }
+    lab = document.querySelector('label[for="' + src.id + '"]');
+    return lab ? lab.textContent : (src.id || 'control');
+  }
+  function valueFor(src) {
+    var v = document.querySelector('label[for="' + src.id + '"] .val');
+    return v ? v.textContent : src.value;
+  }
+
+  function mirrorButton(host, src) {
+    var b = document.createElement('button');
+    b.className = 'btn-sm';
+    b.textContent = src.textContent;
+    if (src.hasAttribute('aria-pressed')) {
+      b.setAttribute('aria-pressed', src.getAttribute('aria-pressed'));
+    }
+    b.addEventListener('click', function () { src.click(); });
+    host.appendChild(b);
+    mirrors.push({ src: src, dst: b, kind: 'btn' });
+    return b;
+  }
+
+  function mirrorRange(host, src) {
+    var wrap = document.createElement('div'); wrap.className = 'dockrange';
+    var lab = document.createElement('label');
+    lab.setAttribute('for', 'dk_' + src.id);
+    var nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = labelFor(src);
+    var val = document.createElement('span'); val.className = 'val'; val.textContent = valueFor(src);
+    lab.appendChild(nm); lab.appendChild(val);
+    var r = document.createElement('input');
+    r.type = 'range'; r.id = 'dk_' + src.id;
+    r.min = src.min; r.max = src.max; r.step = src.step; r.value = src.value;
+    r.addEventListener('input', function () {
+      src.value = r.value;
+      src.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    wrap.appendChild(lab); wrap.appendChild(r);
+    host.appendChild(wrap);
+    mirrors.push({ src: src, dst: r, val: val, kind: 'range' });
+    return wrap;
+  }
+
   function build() {
-    var srcs = sourceButtons();
-    if (!srcs.length) { return null; }
+    var srcs = sourceButtons(), runs = runControls();
+    if (!srcs.length && !runs.length) { return null; }
     var d = document.createElement('div');
     d.className = 'dock';
     d.setAttribute('role', 'region');
@@ -1127,7 +1196,7 @@ footer.site-foot p { margin: .2rem 0; }
     var head = document.createElement('div'); head.className = 'dockhead';
     var k = document.createElement('span'); k.className = 'k'; k.textContent = 'Presenter';
     var st = document.createElement('span'); st.className = 'st'; st.id = 'dockState';
-    st.textContent = 'No fault active';
+    st.textContent = 'Ready';
     var sp = document.createElement('span'); sp.className = 'spacer';
     var top = document.createElement('button'); top.className = 'btn-sm'; top.id = 'dockTop';
     top.textContent = 'Jump to the drawing';
@@ -1137,13 +1206,29 @@ footer.site-foot p { margin: .2rem 0; }
     head.appendChild(top); head.appendChild(close);
 
     var body = document.createElement('div'); body.className = 'dockbody';
-    var cols = document.createElement('div'); cols.className = 'dockcols';
-    var groups = { mech: null, conf: null, advr: null };
     mirrors = [];
 
-    for (var i = 0; i < srcs.length; i++) {
-      (function (src) {
-        var cat = catOfButton(src);
+    /* Running the thing comes first. Injecting a fault is what you do partway
+       through a demonstration; driving the bench is what you do all the way. */
+    if (runs.length) {
+      var rs = document.createElement('div'); rs.className = 'dockrun'; rs.id = 'dockRun';
+      var rl = document.createElement('span'); rl.className = 'lbl'; rl.textContent = 'Run the bench';
+      rs.appendChild(rl);
+      var strip = document.createElement('div'); strip.className = 'runstrip';
+      for (var r = 0; r < runs.length; r++) {
+        var el = runs[r];
+        if (el.tagName === 'INPUT' && el.type === 'range') { mirrorRange(strip, el); }
+        else { mirrorButton(strip, el); }
+      }
+      rs.appendChild(strip);
+      body.appendChild(rs);
+    }
+
+    if (srcs.length) {
+      var cols = document.createElement('div'); cols.className = 'dockcols';
+      var groups = { mech: null, conf: null, advr: null };
+      for (var i = 0; i < srcs.length; i++) {
+        var cat = catOfButton(srcs[i]);
         if (!groups[cat]) {
           var col = document.createElement('div'); col.className = 'dockcol ' + cat;
           var lbl = document.createElement('span'); lbl.className = 'lbl';
@@ -1151,23 +1236,17 @@ footer.site-foot p { margin: .2rem 0; }
           col.appendChild(lbl);
           groups[cat] = col; cols.appendChild(col);
         }
-        var b = document.createElement('button');
-        b.className = 'btn-sm';
-        b.textContent = src.textContent;
-        b.setAttribute('aria-pressed', src.getAttribute('aria-pressed') || 'false');
-        b.addEventListener('click', function () { src.click(); });
-        groups[cat].appendChild(b);
-        mirrors.push({ src: src, dst: b });
-      }(srcs[i]));
+        mirrorButton(groups[cat], srcs[i]);
+      }
+      body.appendChild(cols);
     }
-    body.appendChild(cols);
 
     var act = document.createElement('div'); act.className = 'dockact';
     var pass = ['clearFaults', 'resetBtn', 'exStart'];
     for (i = 0; i < pass.length; i++) {
       (function (id) {
         var src = document.getElementById(id);
-        if (!src) { return; }
+        if (!src || src.getAttribute('data-dock') !== null) { return; }
         var b = document.createElement('button');
         b.className = 'btn-sm';
         b.textContent = src.textContent;
@@ -1175,7 +1254,7 @@ footer.site-foot p { margin: .2rem 0; }
         act.appendChild(b);
       }(pass[i]));
     }
-    body.appendChild(act);
+    if (act.childNodes.length) { body.appendChild(act); }
 
     d.appendChild(head); d.appendChild(body);
     document.body.appendChild(d);
@@ -1188,13 +1267,25 @@ footer.site-foot p { margin: .2rem 0; }
     return d;
   }
 
+  /* Labels change as the bench runs — Pause becomes Run, the e-stop tells you
+     to twist it — so the dock copies text as well as pressed state. */
   function sync() {
     if (!on || !dock) { return; }
     for (var i = 0; i < mirrors.length; i++) {
-      var p = mirrors[i].src.getAttribute('aria-pressed') || 'false';
-      if (mirrors[i].dst.getAttribute('aria-pressed') !== p) {
-        mirrors[i].dst.setAttribute('aria-pressed', p);
+      var m = mirrors[i];
+      if (m.kind === 'range') {
+        if (m.dst.value !== m.src.value) { m.dst.value = m.src.value; }
+        var vt = valueFor(m.src);
+        if (m.val && m.val.textContent !== vt) { m.val.textContent = vt; }
+        if (m.dst.disabled !== m.src.disabled) { m.dst.disabled = m.src.disabled; }
+        continue;
       }
+      if (m.dst.textContent !== m.src.textContent) { m.dst.textContent = m.src.textContent; }
+      var p = m.src.getAttribute('aria-pressed');
+      if (p !== null && m.dst.getAttribute('aria-pressed') !== p) {
+        m.dst.setAttribute('aria-pressed', p);
+      }
+      if (m.dst.disabled !== m.src.disabled) { m.dst.disabled = m.src.disabled; }
     }
     var lbl = document.getElementById('activeFaultLbl');
     var st = document.getElementById('dockState');
@@ -1226,7 +1317,7 @@ footer.site-foot p { margin: .2rem 0; }
   function wireDock() {
     var btn = document.getElementById('presentBtn');
     if (!btn) { return; }
-    if (!sourceButtons().length) { btn.style.display = 'none'; return; }
+    if (!sourceButtons().length && !runControls().length) { btn.style.display = 'none'; return; }
     btn.addEventListener('click', function () { setOn(!on); });
     window.setInterval(sync, 220);
   }

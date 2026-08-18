@@ -528,6 +528,22 @@ footer.site-foot p { margin: .2rem 0; }
 .dockact { display: flex; gap: .4rem; flex-wrap: wrap; margin-top: .5rem; }
 .dockact button { min-height: 42px; font-size: .8rem; }
 
+.dockrun { margin-bottom: .6rem; }
+.dockrun .lbl {
+  font-family: var(--mono); font-size: .58rem; letter-spacing: .12em;
+  text-transform: uppercase; font-weight: 700; color: var(--ink-2);
+  margin-bottom: .25rem; display: block;
+}
+.runstrip { display: flex; flex-wrap: wrap; gap: .35rem; align-items: flex-end; }
+.runstrip button { min-height: 42px; font-size: .8rem; padding: .3rem .6rem; }
+.runstrip button[aria-pressed="true"] { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+.dockrange { min-width: 190px; flex: 1 1 190px; }
+.dockrange label { display: flex; justify-content: space-between; align-items: baseline; gap: .4rem; }
+.dockrange .nm { font-size: .74rem; font-weight: 550; }
+.dockrange .val { font-family: var(--mono); font-size: .72rem; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.dockrange input[type="range"] { width: 100%; margin: .15rem 0 0; accent-color: var(--loop); height: 24px; }
+
+
 /* ---- SVG styling in CSS rather than presentation attributes -------------- */
 #scanSvg .seg-read  { fill: var(--loop-wash);   stroke: var(--loop); }
 #scanSvg .seg-logic { fill: var(--violet-wash); stroke: var(--violet); }
@@ -741,7 +757,7 @@ table.bits caption {
           <label for="pulseMs"><span class="lbl">Pulse width</span><span class="val" id="pulseVal">3.0 ms</span></label>
           <input type="range" id="pulseMs" min="0.5" max="30" step="0.5" value="3">
         </div>
-        <button id="pulseBtn" class="btn-sm" style="width:100%">Tap START_PB for this long</button>
+        <button id="pulseBtn" data-dock="3" class="btn-sm" style="width:100%">Tap START_PB for this long</button>
         <p class="note" id="pulseNote" style="margin-top:.5rem">Presses shorter than one scan can land entirely
           between two reads.</p>
       </div>
@@ -810,10 +826,10 @@ table.bits caption {
         <h3>Execution</h3>
         <p class="note">Slow it down until the phases separate, or take it one step at a time.</p>
         <div class="exbar" style="margin-bottom:.6rem">
-          <button id="runBtn" aria-pressed="true">Pause</button>
-          <button id="stepPhaseBtn" class="btn-sm">Step one phase</button>
-          <button id="stepScanBtn" class="btn-sm">Step one scan</button>
-          <button id="resetBtn" class="btn-sm">Reset</button>
+          <button id="runBtn" data-dock="0" aria-pressed="true">Pause</button>
+          <button id="stepPhaseBtn" data-dock="1" class="btn-sm">Step one phase</button>
+          <button id="stepScanBtn" data-dock="2" class="btn-sm">Step one scan</button>
+          <button id="resetBtn" data-dock="5" class="btn-sm">Reset</button>
         </div>
         <div class="ctl">
           <label for="slowmo"><span class="lbl">Playback</span><span class="val" id="slowVal">200&times; slower</span></label>
@@ -826,7 +842,7 @@ table.bits caption {
         <p class="note">The controller must finish all four phases before the deadline. Every time.</p>
         <div class="ctl">
           <label for="commsLoad"><span class="lbl">Unsolicited requests</span><span class="val" id="commsVal">0 /s</span></label>
-          <input type="range" id="commsLoad" min="0" max="2000" step="25" value="0">
+          <input type="range" id="commsLoad" data-dock="4" min="0" max="2000" step="25" value="0">
         </div>
         <div class="ctl">
           <label for="logicX"><span class="lbl">Logic complexity</span><span class="val" id="logicVal">1.0&times;</span></label>
@@ -1103,8 +1119,16 @@ table.bits caption {
   var dock = null, mirrors = [], on = false;
   var CATN = { mech: 'Mechanical', conf: 'Configuration', advr: 'Adversarial' };
 
-  function sourceButtons() {
-    return [].slice.call(document.querySelectorAll('.fbtn'));
+  function sourceButtons() { return [].slice.call(document.querySelectorAll('.fbtn')); }
+  /* data-dock carries an order index, so the dock presents controls in the
+     sequence a demonstration uses them rather than in document order. */
+  function runControls() {
+    var list = [].slice.call(document.querySelectorAll('[data-dock]'));
+    list.sort(function (a, b) {
+      return (parseInt(a.getAttribute('data-dock'), 10) || 0) -
+             (parseInt(b.getAttribute('data-dock'), 10) || 0);
+    });
+    return list;
   }
 
   function catOfButton(b) {
@@ -1120,9 +1144,54 @@ table.bits caption {
     return 'mech';
   }
 
+  /* a slider needs its name, which lives in the label that points at it */
+  function labelFor(src) {
+    var lab = document.querySelector('label[for="' + src.id + '"] .lbl');
+    if (lab) { return lab.textContent; }
+    lab = document.querySelector('label[for="' + src.id + '"]');
+    return lab ? lab.textContent : (src.id || 'control');
+  }
+  function valueFor(src) {
+    var v = document.querySelector('label[for="' + src.id + '"] .val');
+    return v ? v.textContent : src.value;
+  }
+
+  function mirrorButton(host, src) {
+    var b = document.createElement('button');
+    b.className = 'btn-sm';
+    b.textContent = src.textContent;
+    if (src.hasAttribute('aria-pressed')) {
+      b.setAttribute('aria-pressed', src.getAttribute('aria-pressed'));
+    }
+    b.addEventListener('click', function () { src.click(); });
+    host.appendChild(b);
+    mirrors.push({ src: src, dst: b, kind: 'btn' });
+    return b;
+  }
+
+  function mirrorRange(host, src) {
+    var wrap = document.createElement('div'); wrap.className = 'dockrange';
+    var lab = document.createElement('label');
+    lab.setAttribute('for', 'dk_' + src.id);
+    var nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = labelFor(src);
+    var val = document.createElement('span'); val.className = 'val'; val.textContent = valueFor(src);
+    lab.appendChild(nm); lab.appendChild(val);
+    var r = document.createElement('input');
+    r.type = 'range'; r.id = 'dk_' + src.id;
+    r.min = src.min; r.max = src.max; r.step = src.step; r.value = src.value;
+    r.addEventListener('input', function () {
+      src.value = r.value;
+      src.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    wrap.appendChild(lab); wrap.appendChild(r);
+    host.appendChild(wrap);
+    mirrors.push({ src: src, dst: r, val: val, kind: 'range' });
+    return wrap;
+  }
+
   function build() {
-    var srcs = sourceButtons();
-    if (!srcs.length) { return null; }
+    var srcs = sourceButtons(), runs = runControls();
+    if (!srcs.length && !runs.length) { return null; }
     var d = document.createElement('div');
     d.className = 'dock';
     d.setAttribute('role', 'region');
@@ -1131,7 +1200,7 @@ table.bits caption {
     var head = document.createElement('div'); head.className = 'dockhead';
     var k = document.createElement('span'); k.className = 'k'; k.textContent = 'Presenter';
     var st = document.createElement('span'); st.className = 'st'; st.id = 'dockState';
-    st.textContent = 'No fault active';
+    st.textContent = 'Ready';
     var sp = document.createElement('span'); sp.className = 'spacer';
     var top = document.createElement('button'); top.className = 'btn-sm'; top.id = 'dockTop';
     top.textContent = 'Jump to the drawing';
@@ -1141,13 +1210,29 @@ table.bits caption {
     head.appendChild(top); head.appendChild(close);
 
     var body = document.createElement('div'); body.className = 'dockbody';
-    var cols = document.createElement('div'); cols.className = 'dockcols';
-    var groups = { mech: null, conf: null, advr: null };
     mirrors = [];
 
-    for (var i = 0; i < srcs.length; i++) {
-      (function (src) {
-        var cat = catOfButton(src);
+    /* Running the thing comes first. Injecting a fault is what you do partway
+       through a demonstration; driving the bench is what you do all the way. */
+    if (runs.length) {
+      var rs = document.createElement('div'); rs.className = 'dockrun'; rs.id = 'dockRun';
+      var rl = document.createElement('span'); rl.className = 'lbl'; rl.textContent = 'Run the bench';
+      rs.appendChild(rl);
+      var strip = document.createElement('div'); strip.className = 'runstrip';
+      for (var r = 0; r < runs.length; r++) {
+        var el = runs[r];
+        if (el.tagName === 'INPUT' && el.type === 'range') { mirrorRange(strip, el); }
+        else { mirrorButton(strip, el); }
+      }
+      rs.appendChild(strip);
+      body.appendChild(rs);
+    }
+
+    if (srcs.length) {
+      var cols = document.createElement('div'); cols.className = 'dockcols';
+      var groups = { mech: null, conf: null, advr: null };
+      for (var i = 0; i < srcs.length; i++) {
+        var cat = catOfButton(srcs[i]);
         if (!groups[cat]) {
           var col = document.createElement('div'); col.className = 'dockcol ' + cat;
           var lbl = document.createElement('span'); lbl.className = 'lbl';
@@ -1155,23 +1240,17 @@ table.bits caption {
           col.appendChild(lbl);
           groups[cat] = col; cols.appendChild(col);
         }
-        var b = document.createElement('button');
-        b.className = 'btn-sm';
-        b.textContent = src.textContent;
-        b.setAttribute('aria-pressed', src.getAttribute('aria-pressed') || 'false');
-        b.addEventListener('click', function () { src.click(); });
-        groups[cat].appendChild(b);
-        mirrors.push({ src: src, dst: b });
-      }(srcs[i]));
+        mirrorButton(groups[cat], srcs[i]);
+      }
+      body.appendChild(cols);
     }
-    body.appendChild(cols);
 
     var act = document.createElement('div'); act.className = 'dockact';
     var pass = ['clearFaults', 'resetBtn', 'exStart'];
     for (i = 0; i < pass.length; i++) {
       (function (id) {
         var src = document.getElementById(id);
-        if (!src) { return; }
+        if (!src || src.getAttribute('data-dock') !== null) { return; }
         var b = document.createElement('button');
         b.className = 'btn-sm';
         b.textContent = src.textContent;
@@ -1179,7 +1258,7 @@ table.bits caption {
         act.appendChild(b);
       }(pass[i]));
     }
-    body.appendChild(act);
+    if (act.childNodes.length) { body.appendChild(act); }
 
     d.appendChild(head); d.appendChild(body);
     document.body.appendChild(d);
@@ -1192,13 +1271,25 @@ table.bits caption {
     return d;
   }
 
+  /* Labels change as the bench runs — Pause becomes Run, the e-stop tells you
+     to twist it — so the dock copies text as well as pressed state. */
   function sync() {
     if (!on || !dock) { return; }
     for (var i = 0; i < mirrors.length; i++) {
-      var p = mirrors[i].src.getAttribute('aria-pressed') || 'false';
-      if (mirrors[i].dst.getAttribute('aria-pressed') !== p) {
-        mirrors[i].dst.setAttribute('aria-pressed', p);
+      var m = mirrors[i];
+      if (m.kind === 'range') {
+        if (m.dst.value !== m.src.value) { m.dst.value = m.src.value; }
+        var vt = valueFor(m.src);
+        if (m.val && m.val.textContent !== vt) { m.val.textContent = vt; }
+        if (m.dst.disabled !== m.src.disabled) { m.dst.disabled = m.src.disabled; }
+        continue;
       }
+      if (m.dst.textContent !== m.src.textContent) { m.dst.textContent = m.src.textContent; }
+      var p = m.src.getAttribute('aria-pressed');
+      if (p !== null && m.dst.getAttribute('aria-pressed') !== p) {
+        m.dst.setAttribute('aria-pressed', p);
+      }
+      if (m.dst.disabled !== m.src.disabled) { m.dst.disabled = m.src.disabled; }
     }
     var lbl = document.getElementById('activeFaultLbl');
     var st = document.getElementById('dockState');
@@ -1230,7 +1321,7 @@ table.bits caption {
   function wireDock() {
     var btn = document.getElementById('presentBtn');
     if (!btn) { return; }
-    if (!sourceButtons().length) { btn.style.display = 'none'; return; }
+    if (!sourceButtons().length && !runControls().length) { btn.style.display = 'none'; return; }
     btn.addEventListener('click', function () { setOn(!on); });
     window.setInterval(sync, 220);
   }

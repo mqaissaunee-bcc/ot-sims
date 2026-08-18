@@ -528,6 +528,22 @@ footer.site-foot p { margin: .2rem 0; }
 .dockact { display: flex; gap: .4rem; flex-wrap: wrap; margin-top: .5rem; }
 .dockact button { min-height: 42px; font-size: .8rem; }
 
+.dockrun { margin-bottom: .6rem; }
+.dockrun .lbl {
+  font-family: var(--mono); font-size: .58rem; letter-spacing: .12em;
+  text-transform: uppercase; font-weight: 700; color: var(--ink-2);
+  margin-bottom: .25rem; display: block;
+}
+.runstrip { display: flex; flex-wrap: wrap; gap: .35rem; align-items: flex-end; }
+.runstrip button { min-height: 42px; font-size: .8rem; padding: .3rem .6rem; }
+.runstrip button[aria-pressed="true"] { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+.dockrange { min-width: 190px; flex: 1 1 190px; }
+.dockrange label { display: flex; justify-content: space-between; align-items: baseline; gap: .4rem; }
+.dockrange .nm { font-size: .74rem; font-weight: 550; }
+.dockrange .val { font-family: var(--mono); font-size: .72rem; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.dockrange input[type="range"] { width: 100%; margin: .15rem 0 0; accent-color: var(--loop); height: 24px; }
+
+
 /* ---- SVG styling in CSS rather than presentation attributes -------------- */
 #arcSvg .band      { fill: var(--panel-deep); }
 #arcSvg .band.alt  { fill: var(--card); }
