@@ -1,0 +1,1207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reading Countdown to Zero Day — Interactive Book Engagement Module</title>
+<meta name="description" content="An interactive reading and analysis module for Kim Zetter's Countdown to Zero Day, built for community college cybersecurity students studying historical cybersecurity incidents.">
+<style>
+  :root{
+    --bg:#eef2f6;
+    --surface:#ffffff;
+    --surface-alt:#f6f8fa;
+    --ink:#14202c;
+    --ink-soft:#3f5163;
+    --muted:#5a6b7c;
+    --line:#c3ceda;
+    --line-soft:#dde4ea;
+    --blue:#14477d;
+    --blue-mid:#28679f;
+    --blue-soft:#dbe6f2;
+    --blue-ink:#0d3560;
+    --gray-tab:#dfe5eb;
+    --ok:#12603a;
+    --ok-bg:#e2f1e8;
+    --no:#8f2224;
+    --no-bg:#fbe6e6;
+    --note-bg:#eaf0f6;
+    --focus:#b8560f;
+    --radius:6px;
+    --pad:1rem;
+    --maxw:64rem;
+    --font-body:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,"Times New Roman",serif;
+    --font-ui:"IBM Plex Sans","Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    --font-mono:"IBM Plex Mono",Consolas,"Courier New",monospace;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#101820;
+      --surface:#18232e;
+      --surface-alt:#1e2b38;
+      --ink:#e8eef4;
+      --ink-soft:#c2cedb;
+      --muted:#9fb0c0;
+      --line:#3a4b5c;
+      --line-soft:#2a3846;
+      --blue:#7fb2e0;
+      --blue-mid:#9cc6ec;
+      --blue-soft:#22384f;
+      --blue-ink:#bcd9f2;
+      --gray-tab:#243342;
+      --ok:#8ed9ae;
+      --ok-bg:#173628;
+      --no:#f2a3a3;
+      --no-bg:#3a1e1e;
+      --note-bg:#1c2b3a;
+      --focus:#f0a860;
+    }
+  }
+  *{box-sizing:border-box;}
+  html{-webkit-text-size-adjust:100%;}
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--ink);
+    font-family:var(--font-body);
+    font-size:clamp(1rem,0.96rem + 0.2vw,1.075rem);
+    line-height:1.65;
+  }
+  .wrap{max-width:var(--maxw);margin:0 auto;padding:0 var(--pad) 3rem;}
+  .skip-link{
+    position:absolute;left:-9999px;top:0;background:var(--blue);color:#fff;
+    padding:.75rem 1rem;z-index:50;font-family:var(--font-ui);border-radius:0 0 var(--radius) 0;
+  }
+  .skip-link:focus{left:0;}
+  :focus-visible{outline:3px solid var(--focus);outline-offset:2px;}
+  h1,h2,h3,h4{font-family:var(--font-ui);line-height:1.25;color:var(--ink);}
+  h1{font-size:clamp(1.5rem,1.2rem + 1.4vw,2.1rem);margin:0 0 .35rem;letter-spacing:-0.01em;}
+  h2{font-size:clamp(1.25rem,1.1rem + .7vw,1.6rem);margin:2rem 0 .6rem;}
+  h3{font-size:1.12rem;margin:1.5rem 0 .4rem;}
+  h4{font-size:1rem;margin:1.1rem 0 .3rem;}
+  p{margin:.6rem 0;}
+  a{color:var(--blue);}
+  ul,ol{padding-left:1.35rem;}
+  li{margin:.4rem 0;}
+  code,.mono{font-family:var(--font-mono);font-size:.92em;background:var(--surface-alt);padding:.1em .35em;border-radius:3px;}
+
+  header.masthead{
+    background:var(--blue);color:#fff;padding:1.75rem 0 1.5rem;border-bottom:5px solid var(--blue-mid);
+  }
+  header.masthead .wrap{padding-bottom:0;}
+  header.masthead h1{color:#fff;}
+  .eyebrow{
+    font-family:var(--font-ui);text-transform:uppercase;letter-spacing:.11em;
+    font-size:.72rem;font-weight:600;color:#cfe0f2;margin:0 0 .5rem;
+  }
+  .byline{font-family:var(--font-ui);font-size:.95rem;color:#dce8f4;margin:.2rem 0 0;}
+  .course-strip{
+    display:flex;flex-wrap:wrap;gap:.4rem .75rem;margin-top:1rem;font-family:var(--font-ui);font-size:.8rem;
+  }
+  .chip{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.3);color:#fff;padding:.25rem .6rem;border-radius:99px;}
+
+  .card{
+    background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
+    padding:1.1rem 1.15rem;margin:1rem 0;
+  }
+  .card > :first-child{margin-top:0;}
+  .card > :last-child{margin-bottom:0;}
+  .note{background:var(--note-bg);border-left:5px solid var(--blue-mid);padding:.85rem 1rem;border-radius:0 var(--radius) var(--radius) 0;margin:1.1rem 0;font-family:var(--font-ui);font-size:.93rem;}
+  .note strong{color:var(--blue-ink);}
+
+  nav.tabs{margin:1.25rem 0 0;}
+  .tablist{display:flex;flex-wrap:wrap;gap:.4rem;padding:0;margin:0;}
+  .tab{
+    font-family:var(--font-ui);font-size:.9rem;font-weight:600;
+    background:var(--gray-tab);color:var(--ink-soft);border:1px solid var(--line);
+    border-bottom-width:3px;border-radius:var(--radius) var(--radius) 0 0;
+    padding:.55rem .8rem;min-height:44px;cursor:pointer;
+  }
+  .tab:hover{background:var(--blue-soft);color:var(--blue-ink);}
+  .tab[aria-selected="true"]{
+    background:var(--blue);color:#fff;border-color:var(--blue);border-bottom-color:var(--blue-mid);
+  }
+  .tab .tab-num{font-family:var(--font-mono);font-size:.78em;opacity:.75;margin-right:.4rem;}
+  .panel{
+    background:var(--surface);border:1px solid var(--line);border-radius:0 var(--radius) var(--radius) var(--radius);
+    padding:1.25rem 1.25rem 1.75rem;margin-top:-1px;
+  }
+  .panel[hidden]{display:none;}
+  .panel > h2:first-child{margin-top:.2rem;}
+  .lo-tag{
+    display:inline-block;font-family:var(--font-ui);font-size:.7rem;font-weight:700;letter-spacing:.05em;
+    background:var(--blue-soft);color:var(--blue-ink);border:1px solid var(--line);
+    padding:.15rem .45rem;border-radius:3px;margin:0 0 .5rem;text-transform:uppercase;
+  }
+
+  ol.outcomes{counter-reset:lo;list-style:none;padding-left:0;}
+  ol.outcomes li{
+    position:relative;padding-left:2.6rem;margin:.85rem 0;
+  }
+  ol.outcomes li::before{
+    counter-increment:lo;content:"LO" counter(lo);
+    position:absolute;left:0;top:.15rem;font-family:var(--font-mono);font-size:.78rem;font-weight:700;
+    color:#fff;background:var(--blue);padding:.15rem .35rem;border-radius:3px;
+  }
+  @media (prefers-color-scheme: dark){ ol.outcomes li::before{color:#101820;} }
+
+  /* Timeline */
+  ol.timeline{list-style:none;padding-left:0;margin:1rem 0 0;border-left:3px solid var(--line);}
+  ol.timeline > li{margin:0;padding:0 0 .25rem 1rem;position:relative;}
+  ol.timeline > li::before{
+    content:"";position:absolute;left:-8px;top:1.15rem;width:13px;height:13px;border-radius:50%;
+    background:var(--surface);border:3px solid var(--blue-mid);
+  }
+  .tl-btn{
+    display:block;width:100%;text-align:left;background:var(--surface-alt);border:1px solid var(--line-soft);
+    border-radius:var(--radius);padding:.55rem .7rem;min-height:44px;cursor:pointer;
+    font-family:var(--font-ui);font-size:.94rem;color:var(--ink);
+  }
+  .tl-btn:hover{background:var(--blue-soft);}
+  .tl-date{font-family:var(--font-mono);font-weight:700;color:var(--blue);margin-right:.5rem;}
+  .tl-btn .caret{float:right;color:var(--muted);font-family:var(--font-ui);}
+  .tl-body{padding:.5rem .7rem .9rem;font-size:.98rem;}
+  .tl-body[hidden]{display:none;}
+  .tl-body .ask{font-family:var(--font-ui);font-size:.9rem;color:var(--ink-soft);margin-top:.5rem;}
+  .tl-body .ask strong{color:var(--blue-ink);}
+
+  /* Attack chain */
+  ol.chain{list-style:none;counter-reset:step;padding-left:0;}
+  ol.chain li{
+    counter-increment:step;background:var(--surface-alt);border:1px solid var(--line-soft);
+    border-left:5px solid var(--blue-mid);border-radius:0 var(--radius) var(--radius) 0;
+    padding:.75rem .9rem;margin:.65rem 0;
+  }
+  ol.chain li h4{margin:0 0 .25rem;font-size:.98rem;}
+  ol.chain li h4::before{content:"Stage " counter(step) " · ";font-family:var(--font-mono);color:var(--blue);}
+  .control-line{font-family:var(--font-ui);font-size:.88rem;color:var(--ink-soft);margin:.4rem 0 0;}
+  .control-line strong{color:var(--blue-ink);}
+
+  table{width:100%;border-collapse:collapse;margin:1rem 0;font-family:var(--font-ui);font-size:.92rem;}
+  caption{text-align:left;font-family:var(--font-ui);font-size:.88rem;color:var(--muted);padding-bottom:.4rem;}
+  th,td{border:1px solid var(--line);padding:.55rem .6rem;text-align:left;vertical-align:top;}
+  th{background:var(--blue-soft);color:var(--blue-ink);}
+  .table-scroll{overflow-x:auto;}
+
+  /* Passage + map + glossary buttons */
+  .grid{display:grid;gap:.6rem;grid-template-columns:1fr;}
+  @media (min-width:640px){ .grid.two{grid-template-columns:1fr 1fr;} }
+  .reveal-btn{
+    display:block;width:100%;text-align:left;min-height:44px;cursor:pointer;
+    background:var(--surface-alt);border:1px solid var(--line);border-radius:var(--radius);
+    padding:.6rem .75rem;font-family:var(--font-ui);font-size:.92rem;color:var(--ink);line-height:1.4;
+  }
+  .reveal-btn:hover{background:var(--blue-soft);}
+  .reveal-btn[aria-expanded="true"]{background:var(--blue-soft);border-color:var(--blue-mid);}
+  .reveal-btn .where{display:block;font-family:var(--font-mono);font-size:.75rem;color:var(--muted);margin-top:.2rem;}
+  .reveal-body{
+    border:1px solid var(--line);border-top:none;border-radius:0 0 var(--radius) var(--radius);
+    padding:.75rem .8rem;background:var(--surface);font-size:.98rem;
+  }
+  .reveal-body[hidden]{display:none;}
+  .reveal-body ul{margin:.5rem 0 0;}
+  .map-col h4{margin:.2rem 0 .5rem;font-size:.86rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);}
+  .map-col{background:var(--surface-alt);border:1px dashed var(--line);border-radius:var(--radius);padding:.7rem;}
+  @media (min-width:820px){ .map-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:.7rem;} }
+  .links-to{font-family:var(--font-ui);font-size:.88rem;color:var(--ink-soft);margin-top:.5rem;}
+
+  /* Writing areas */
+  .prompt-block{border:1px solid var(--line-soft);border-radius:var(--radius);padding:.8rem .85rem;margin:.8rem 0;background:var(--surface-alt);}
+  .prompt-block p.q{margin:0 0 .5rem;}
+  label.field{display:block;font-family:var(--font-ui);font-size:.85rem;font-weight:600;color:var(--ink-soft);margin-bottom:.25rem;}
+  textarea{
+    width:100%;min-height:6.5rem;padding:.6rem;border:1px solid var(--line);border-radius:var(--radius);
+    font-family:var(--font-body);font-size:1rem;line-height:1.5;background:var(--surface);color:var(--ink);resize:vertical;
+  }
+  .btn{
+    font-family:var(--font-ui);font-size:.9rem;font-weight:600;min-height:44px;cursor:pointer;
+    background:var(--blue);color:#fff;border:1px solid var(--blue);border-radius:var(--radius);padding:.5rem 1rem;
+  }
+  .btn:hover{background:var(--blue-mid);border-color:var(--blue-mid);}
+  .btn.secondary{background:var(--surface);color:var(--blue);}
+  .btn.secondary:hover{background:var(--blue-soft);}
+  @media (prefers-color-scheme: dark){ .btn{color:#101820;} }
+  .btn-row{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.9rem;}
+  .status{font-family:var(--font-ui);font-size:.87rem;color:var(--ink-soft);margin-top:.5rem;min-height:1.3em;}
+
+  /* Discussion questions */
+  ol.dq{list-style:none;counter-reset:dq;padding-left:0;}
+  ol.dq > li{counter-increment:dq;border-left:4px solid var(--line);padding:.55rem 0 .55rem .9rem;margin:.7rem 0;}
+  ol.dq > li .dq-head{font-family:var(--font-ui);font-size:.76rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);display:block;}
+  ol.dq > li .dq-head::before{content:"Q" counter(dq) " · ";color:var(--blue);}
+
+  /* Quiz */
+  .q-card{border:1px solid var(--line);border-radius:var(--radius);padding:1rem;margin:1rem 0;background:var(--surface-alt);}
+  .q-stem{font-family:var(--font-ui);font-weight:600;margin:0 0 .1rem;}
+  .q-count{font-family:var(--font-mono);font-size:.78rem;color:var(--muted);display:block;margin-bottom:.4rem;}
+  .opt{
+    display:block;width:100%;text-align:left;margin:.4rem 0;min-height:44px;cursor:pointer;
+    background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
+    padding:.6rem .7rem;font-family:var(--font-ui);font-size:.93rem;color:var(--ink);line-height:1.45;
+  }
+  .opt:hover{background:var(--blue-soft);}
+  .opt .mark{font-family:var(--font-mono);font-weight:700;margin-right:.5rem;color:var(--blue);}
+  .opt.is-correct{border-color:var(--ok);border-width:2px;background:var(--ok-bg);}
+  .opt.is-wrong{border-color:var(--no);border-width:2px;background:var(--no-bg);}
+  .fb{margin:.6rem 0 0;padding:.65rem .75rem;border-radius:var(--radius);font-family:var(--font-ui);font-size:.92rem;}
+  .fb[hidden]{display:none;}
+  .fb.good{background:var(--ok-bg);border:1px solid var(--ok);color:var(--ink);}
+  .fb.bad{background:var(--no-bg);border:1px solid var(--no);color:var(--ink);}
+  .fb .verdict{font-weight:700;display:block;}
+  .fb.good .verdict{color:var(--ok);}
+  .fb.bad .verdict{color:var(--no);}
+  .score-box{background:var(--blue-soft);border:1px solid var(--blue-mid);border-radius:var(--radius);padding:.9rem 1rem;font-family:var(--font-ui);}
+  .score-box p{margin:.3rem 0;}
+  progress{width:100%;height:.9rem;}
+
+  /* Glossary */
+  .gloss-search{font-family:var(--font-ui);font-size:1rem;padding:.55rem .7rem;border:1px solid var(--line);border-radius:var(--radius);width:100%;max-width:22rem;background:var(--surface);color:var(--ink);min-height:44px;}
+  dl.glossary{margin:1rem 0 0;}
+  dl.glossary div.term{border-bottom:1px solid var(--line-soft);padding:.7rem 0;}
+  dl.glossary div.term[hidden]{display:none;}
+  dl.glossary dt{font-family:var(--font-ui);font-weight:700;color:var(--blue-ink);}
+  dl.glossary dd{margin:.25rem 0 0;}
+  dl.glossary dd.why{font-family:var(--font-ui);font-size:.88rem;color:var(--ink-soft);margin-top:.3rem;}
+  dl.glossary dd.why::before{content:"Why this matters: ";font-weight:700;color:var(--blue-ink);}
+
+  footer.site{border-top:1px solid var(--line);margin-top:2rem;padding-top:1rem;font-family:var(--font-ui);font-size:.85rem;color:var(--muted);}
+  .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;}
+  @media (prefers-reduced-motion: reduce){ *{transition:none !important;animation:none !important;} }
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to main content</a>
+
+<header class="masthead">
+  <div class="wrap">
+    <p class="eyebrow">Interactive reading module · Historical cybersecurity incidents</p>
+    <h1>Reading <em>Countdown to Zero Day</em></h1>
+    <p class="byline">Kim Zetter · Crown Publishers, 2014 · Subtitle: <em>Stuxnet and the Launch of the World's First Digital Weapon</em></p>
+    <p class="course-strip">
+      <span class="chip">Cybersecurity</span>
+      <span class="chip">First- and second-year students</span>
+      <span class="chip">6 learning outcomes</span>
+      <span class="chip">Self-paced</span>
+    </p>
+  </div>
+</header>
+
+<div class="wrap">
+<main id="main">
+
+  <div class="card">
+    <h2 style="margin-top:0">What this module is for</h2>
+    <p>You are reading a book-length investigation of one incident: the discovery, analysis, and aftermath of <strong>Stuxnet</strong>, a piece of malicious software (malware) that damaged physical equipment inside a nuclear facility in Iran. Kim Zetter, then a senior writer at <em>Wired</em>, reconstructed the story by interviewing the security analysts who took the code apart, chapter by chapter, over months.</p>
+    <p>This module is your reading companion. Work through the tabs as you read — you do not have to finish the book first. You will practice the same moves a working analyst makes: build a timeline, trace how an attack moved from one system to the next, separate what the evidence proves from what it only suggests, and argue about what should happen next.</p>
+    <p><strong>Everything you type is saved in your own browser</strong> so you can come back to it. Nothing is sent anywhere. Use the copy buttons to move your writing into a discussion board or a document.</p>
+    <div class="note">
+      <p style="margin:0"><strong>Content note.</strong> This book deals with nuclear weapons development, industrial sabotage, and the killing of several Iranian nuclear scientists. These events are part of the historical record the book documents, and this module treats them factually and without graphic detail. If any of this material is difficult for you, tell your instructor — you can meet the outcomes below without the geopolitical chapters.</p>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top:0">What you will be able to do</h2>
+    <p>By the end of this module and the reading, you will be able to:</p>
+    <ol class="outcomes">
+      <li><strong>Reconstruct the Stuxnet timeline</strong> from deployment through discovery, public attribution, and aftermath — and explain why the malware operated undetected for years.</li>
+      <li><strong>Trace the attack chain</strong> from initial access to physical effect, and match each stage to a defensive control that could have detected or disrupted it.</li>
+      <li><strong>Distinguish an operational technology (OT) environment from a standard enterprise IT network</strong>, and evaluate why the air gap at Natanz did not provide the protection its designers expected.</li>
+      <li><strong>Evaluate how analysts built their attribution case</strong>, separating primary sources from secondary sources and direct evidence from inference.</li>
+      <li><strong>Analyze the ethical and policy questions</strong> the book raises about state-built cyberweapons: proportionality, spread to civilian systems, stockpiling versus disclosing vulnerabilities, and precedent.</li>
+      <li><strong>Connect the book's lessons to present-day critical infrastructure defense</strong> and to your own developing professional role.</li>
+    </ol>
+    <p style="font-family:var(--font-ui);font-size:.9rem;color:var(--muted)">Each tab below is labeled with the outcomes it supports.</p>
+  </div>
+
+  <nav class="tabs" aria-label="Module sections">
+    <div class="tablist" role="tablist" aria-label="Module sections">
+      <button class="tab" id="tab-overview" role="tab" aria-selected="true" aria-controls="panel-overview" tabindex="0"><span class="tab-num">01</span>Core overview</button>
+      <button class="tab" id="tab-timeline" role="tab" aria-selected="false" aria-controls="panel-timeline" tabindex="-1"><span class="tab-num">02</span>Timeline</button>
+      <button class="tab" id="tab-close" role="tab" aria-selected="false" aria-controls="panel-close" tabindex="-1"><span class="tab-num">03</span>Close reading</button>
+      <button class="tab" id="tab-evidence" role="tab" aria-selected="false" aria-controls="panel-evidence" tabindex="-1"><span class="tab-num">04</span>Evidence &amp; attribution</button>
+      <button class="tab" id="tab-reflect" role="tab" aria-selected="false" aria-controls="panel-reflect" tabindex="-1"><span class="tab-num">05</span>Reflection</button>
+      <button class="tab" id="tab-discuss" role="tab" aria-selected="false" aria-controls="panel-discuss" tabindex="-1"><span class="tab-num">06</span>Discussion &amp; application</button>
+      <button class="tab" id="tab-glossary" role="tab" aria-selected="false" aria-controls="panel-glossary" tabindex="-1"><span class="tab-num">07</span>Glossary &amp; who's who</button>
+      <button class="tab" id="tab-quiz" role="tab" aria-selected="false" aria-controls="panel-quiz" tabindex="-1"><span class="tab-num">08</span>Self-check</button>
+    </div>
+  </nav>
+
+  <!-- ============ 01 OVERVIEW ============ -->
+  <section class="panel" id="panel-overview" role="tabpanel" aria-labelledby="tab-overview" tabindex="0">
+    <p class="lo-tag">Supports LO1 · LO6</p>
+    <h2>Core overview: the author, the context, and the argument</h2>
+
+    <h3>Who wrote this, and why it reads the way it does</h3>
+    <p>Kim Zetter spent more than a decade covering security, privacy, and election technology for <em>Wired</em>. She is a journalist, not an engineer and not a government insider. That shapes the whole book. She could not simply be told what happened; she had to build the account out of interviews with the people who did the technical work, plus documents and public statements. So the book moves at the speed of evidence — you watch analysts guess wrong, get stuck, and revise.</p>
+    <p><strong>Genre:</strong> narrative non-fiction, specifically investigative technical journalism. It uses the shape of a detective story, but the clues are files, digital certificates, and control-system logic instead of fingerprints.</p>
+
+    <h3>How the book is built</h3>
+    <p>Zetter alternates two storylines, and students who read only one of them miss half the argument.</p>
+    <div class="grid two">
+      <div class="card" style="margin:0">
+        <h4 style="margin-top:0">Thread A — The analysts</h4>
+        <p>A small antivirus company in Belarus finds something strange on customer machines in Iran. Researchers at Symantec and Kaspersky, plus an independent German control-systems expert, spend months reverse engineering it. This thread is about method: how do you figure out what unfamiliar code is <em>for</em>?</p>
+      </div>
+      <div class="card" style="margin:0">
+        <h4 style="margin-top:0">Thread B — The target and the decision</h4>
+        <p>Iran's uranium enrichment program, the underground facility at Natanz, and the American and Israeli decision-making that produced a covert program reported under the code name Olympic Games. This thread is about consequences: who chose this, what were the alternatives, and what did it start?</p>
+      </div>
+    </div>
+
+    <h3>The situation in one paragraph</h3>
+    <p>Iran was enriching uranium using thousands of fast-spinning machines called <strong>centrifuges</strong>, arranged in linked groups called <strong>cascades</strong>, at an underground facility at Natanz. The centrifuges were controlled by industrial computers called <strong>programmable logic controllers (PLCs)</strong>. The facility was <strong>air-gapped</strong> — not connected to the internet. Somebody wrote malware that crossed that gap anyway, found its way to the specific controllers running those specific machines, and quietly damaged them over a long period while telling the human operators that everything was normal. It went unnoticed for years. When it was finally found, in mid-2010, it was found by accident, and not by anyone looking for a weapon.</p>
+
+    <h3>Five themes to track as you read</h3>
+    <ul>
+      <li><strong>Code can break things you can touch.</strong> Before Stuxnet, most malware stole, deleted, or disrupted data. This destroyed hardware. The book's central claim is that this crossing — from information to physical damage — is the historical turning point.</li>
+      <li><strong>Defense assumes a threat model, and threat models expire.</strong> Natanz was protected against the threats its designers imagined. Track every assumption that turned out to be wrong.</li>
+      <li><strong>Analysis is slow, collaborative, and full of dead ends.</strong> Notice how often the researchers publish something incomplete and get corrected. That is normal practice, not failure.</li>
+      <li><strong>Attribution is an argument, not a lab result.</strong> Nothing in the code said who wrote it. Watch how a case gets built from circumstantial pieces.</li>
+      <li><strong>Precedent runs both directions.</strong> The book's final movement asks a hard question: if you demonstrate a capability, you also demonstrate it to everyone who might use it against you. The United States is unusually dependent on the kind of systems Stuxnet attacked.</li>
+    </ul>
+
+    <h3>Why a cybersecurity course assigns this book</h3>
+    <p>Stuxnet is the reference case for almost everything in industrial control system security. Reading it gives you a shared story to point at when you later study network segmentation, removable media policy, code signing, vulnerability disclosure, and incident response. It also gives you something a textbook cannot: the texture of real analytical work, including the parts that are tedious and uncertain.</p>
+
+    <div class="note"><p style="margin:0"><strong>Reading strategy that works for this book.</strong> Keep two running lists as you read — one of <em>technical terms</em> and one of <em>people and organizations</em>. Add to them the first time each appears. The glossary tab in this module gives you a head start on both. Do not stop reading to look up every term; mark it and keep moving, then check at the end of the chapter.</p></div>
+  </section>
+
+  <!-- ============ 02 TIMELINE ============ -->
+  <section class="panel" id="panel-timeline" role="tabpanel" aria-labelledby="tab-timeline" tabindex="0" hidden>
+    <p class="lo-tag">Supports LO1 · LO4</p>
+    <h2>Interactive timeline</h2>
+    <p>Select any date to open a short explanation and a question to think about. These are the events you need in order to answer LO1. Notice how much time passes between the attack starting and anyone noticing.</p>
+    <div class="btn-row">
+      <button class="btn secondary" id="tl-open">Open all entries</button>
+      <button class="btn secondary" id="tl-close">Close all entries</button>
+    </div>
+    <ol class="timeline" id="timeline"></ol>
+    <h3>Timeline check</h3>
+    <div class="prompt-block">
+      <p class="q">In your own words, write the sequence in five sentences: what happened, who noticed, what they figured out, who got blamed, and what came next. Do not look at the timeline while you write it.</p>
+      <label class="field" for="w-timeline">Your five-sentence timeline</label>
+      <textarea id="w-timeline" data-save="w-timeline" placeholder="1. ..."></textarea>
+    </div>
+  </section>
+
+  <!-- ============ 03 CLOSE READING ============ -->
+  <section class="panel" id="panel-close" role="tabpanel" aria-labelledby="tab-close" tabindex="0" hidden>
+    <p class="lo-tag">Supports LO2 · LO3</p>
+    <h2>Close reading and analysis</h2>
+
+    <h3>Concept 1 — The attack chain</h3>
+    <p>An <strong>attack chain</strong> (sometimes called a kill chain) is the ordered set of steps an attacker has to complete for an operation to succeed. It is useful for defenders because <em>breaking any single link stops the whole thing</em>. Below is the Stuxnet chain as the book describes it, with the defensive control that maps to each stage. Read the book's technical chapters with this list next to you.</p>
+    <ol class="chain">
+      <li>
+        <h4>Get inside an air-gapped facility</h4>
+        <p>The malware traveled on removable media — USB drives — and on the laptops of contractors and equipment suppliers who worked both outside and inside the facility. The attackers targeted companies that did business with Natanz rather than attacking Natanz directly.</p>
+        <p class="control-line"><strong>Defensive control:</strong> removable media policy and port control; vendor and contractor device standards; scanning kiosks at the boundary between the outside world and the plant.</p>
+      </li>
+      <li>
+        <h4>Execute without being clicked</h4>
+        <p>One of the exploits caused Windows to run the malicious code simply because a folder containing a shortcut file was displayed. The user did not have to open anything. This used a <strong>zero-day</strong> — a flaw the vendor did not know about, so no patch existed.</p>
+        <p class="control-line"><strong>Defensive control:</strong> application allowlisting (only approved programs may run), least privilege, and rapid patch deployment once a fix exists.</p>
+      </li>
+      <li>
+        <h4>Spread quietly across the internal network</h4>
+        <p>Additional exploits, a network printing flaw, network file shares, and a hardcoded password in the Siemens control software's database let it move machine to machine. Copies could even update each other when they met.</p>
+        <p class="control-line"><strong>Defensive control:</strong> network segmentation between plant zones; disabling unnecessary services; removing default and hardcoded credentials; monitoring east-west traffic inside the network.</p>
+      </li>
+      <li>
+        <h4>Hide from the operating system and from analysts</h4>
+        <p>A <strong>rootkit</strong> component hid the malware's files from Windows. The drivers were signed with <strong>code-signing certificates stolen from two legitimate hardware companies in Taiwan</strong>, so Windows treated them as trustworthy software.</p>
+        <p class="control-line"><strong>Defensive control:</strong> certificate revocation checking; integrity monitoring of system files; detection based on behavior rather than on a file's reputation.</p>
+      </li>
+      <li>
+        <h4>Confirm the target before firing</h4>
+        <p>This is the stage that makes Stuxnet unusual. The code checked, repeatedly, whether it had landed on the right kind of system: the Siemens Step 7 engineering software, particular PLC models, and a very specific arrangement of frequency converter drives running centrifuges at particular speeds. On any other computer it did essentially nothing. Analysts eventually realized this precision was the biggest clue about the target.</p>
+        <p class="control-line"><strong>Defensive control:</strong> not really preventable — but the specificity is what let researchers <em>identify</em> the target. Detection depends on knowing your own configuration well enough to notice when something else does too.</p>
+      </li>
+      <li>
+        <h4>Change the process and lie about it</h4>
+        <p>The payload altered how the centrifuges ran while <em>replaying previously recorded normal readings</em> to the monitoring screens. Operators saw a healthy plant. Equipment failed at rates that looked like bad manufacturing or bad luck. This is a man-in-the-middle attack applied to a physical process rather than to a conversation.</p>
+        <p class="control-line"><strong>Defensive control:</strong> out-of-band instrumentation (independent sensors the control system cannot touch); PLC logic integrity checks; process anomaly detection; a culture that investigates unexplained equipment failures instead of writing them off.</p>
+      </li>
+    </ol>
+
+    <h3>Concept 2 — Why OT is not IT</h3>
+    <p><strong>Information technology (IT)</strong> is the world of business computing: laptops, email, databases, web servers. <strong>Operational technology (OT)</strong> is the world of equipment that does physical work: pumps, valves, motors, turbines, centrifuges. Both use computers. They do not have the same priorities, and that is the heart of LO3.</p>
+    <div class="table-scroll">
+    <table>
+      <caption>Table 1. Comparing priorities in IT and OT environments.</caption>
+      <thead><tr><th scope="col">Question</th><th scope="col">Typical IT answer</th><th scope="col">Typical OT answer</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">What matters most?</th><td>Confidentiality of data, then integrity, then availability.</td><td>Safety of people, then availability of the process, then integrity. Confidentiality is often last.</td></tr>
+        <tr><th scope="row">Can we reboot to patch?</th><td>Yes, on a maintenance window, most weeks.</td><td>Often no. Shutting down may cost millions or take days to restart safely.</td></tr>
+        <tr><th scope="row">How old is the equipment?</th><td>Three to five years.</td><td>Fifteen to thirty years. Replacement parts may no longer be made.</td></tr>
+        <tr><th scope="row">What happens in a worst case?</th><td>Data is stolen, leaked, or lost. Serious, but recoverable.</td><td>Equipment is destroyed, product is contaminated, or someone is hurt. Not recoverable by restoring a backup.</td></tr>
+        <tr><th scope="row">Who runs it?</th><td>An IT department with security staff.</td><td>Engineers and plant operators, often with no security staff at all.</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>Now apply this to the air gap. An <strong>air gap</strong> means a network has no connection to outside networks. Natanz had one. It still failed, and the reason is not technical trickery — it is that <em>an air gap is a claim about network cables, and facilities do not run on network cables alone</em>. Data still has to get in: software updates, engineering project files, configuration backups, vendor diagnostics, maintenance laptops. Every one of those is a person carrying something across the gap. The gap was real. The boundary was not.</p>
+    <div class="prompt-block">
+      <p class="q"><strong>Analysis task.</strong> List three things that must legitimately cross an air gap at any real industrial facility, and for each one name a control that would reduce the risk without stopping the work.</p>
+      <label class="field" for="w-airgap">Your three crossings and controls</label>
+      <textarea id="w-airgap" data-save="w-airgap" placeholder="1. Crossing: ... / Control: ..."></textarea>
+    </div>
+
+    <h3>Concept 3 — Passage explorer</h3>
+    <p>Rather than reprinting the book's language, this explorer points you to <em>moments</em> in the text worth reading slowly. Find the passage yourself, read it twice, then open the commentary. Copying a sentence or two into your notes with a page number is good practice — you will need exact quotations for your writing assignments.</p>
+    <div id="passages"></div>
+
+    <h3>Concept 4 — Relationship map</h3>
+    <p>The people, systems, and consequences in this book are connected. Select any item to read what it is and what it connects to. Everything is described in words, so you do not need to see lines or colors to follow it.</p>
+    <div class="map-grid" id="conceptmap"></div>
+  </section>
+
+  <!-- ============ 04 EVIDENCE ============ -->
+  <section class="panel" id="panel-evidence" role="tabpanel" aria-labelledby="tab-evidence" tabindex="0" hidden>
+    <p class="lo-tag">Supports LO4 · LO5</p>
+    <h2>Evidence, sources, and attribution</h2>
+
+    <h3>Primary and secondary sources in a technical investigation</h3>
+    <p>A <strong>primary source</strong> is direct, first-hand material from the event itself. A <strong>secondary source</strong> describes, interprets, or summarizes primary material after the fact. In a malware investigation the line is unusually crisp, which makes this book a good place to practice the distinction.</p>
+    <div class="table-scroll">
+    <table>
+      <caption>Table 2. Sorting the evidence in the Stuxnet case.</caption>
+      <thead><tr><th scope="col">Primary sources</th><th scope="col">Secondary sources</th></tr></thead>
+      <tbody>
+        <tr><td>The malware's own binary code and the logic it wrote to the PLCs.</td><td>Symantec's published dossier, which analyzes that code.</td></tr>
+        <tr><td>The stolen code-signing certificates and their issuing records.</td><td>News reporting about what the certificates implied.</td></tr>
+        <tr><td>Infection counts and geographic distribution from antivirus telemetry.</td><td>Zetter's book, which synthesizes all of the above through interviews.</td></tr>
+        <tr><td>Public statements by Iranian officials; IAEA inspection records of centrifuge replacement.</td><td>Later government histories and memoirs describing the decision-making.</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p><strong>Notice something important:</strong> <em>Countdown to Zero Day</em> is itself a secondary source. It is excellent, carefully sourced, and still a secondary source. When you write about Stuxnet, cite Zetter for the narrative and the interviews, and go to the technical dossiers when you need to state what the code did.</p>
+
+    <h3>Evidence versus inference</h3>
+    <p><strong>Evidence</strong> is what you can observe. <strong>Inference</strong> is the conclusion you draw from it. Both are legitimate; confusing them is not. Sort the following claims before you read the commentary.</p>
+    <div id="claims"></div>
+
+    <h3>The attribution problem</h3>
+    <p><strong>Attribution</strong> means naming who is responsible for an attack. Nothing in Stuxnet's code contained a signature, a confession, or a name. The case that a state built it was assembled from indirect signals: the cost and coordination it would take to acquire four zero-days at once, the theft of certificates from two companies in the same industrial park, deep knowledge of a facility very few people had seen, an extremely narrow target that ruled out profit motive, and a built-in expiration date suggesting careful legal or operational review. Later journalism, most prominently reporting that named a program called Olympic Games, supplied the direct sourcing.</p>
+    <div class="note"><p style="margin:0"><strong>The analyst's discipline.</strong> Symantec and Kaspersky mostly refused to name a government publicly. Their reasoning was that the code supported conclusions about <em>capability and target</em>, not about <em>identity</em>. Whether that restraint was professional integrity, legal caution, or both is worth arguing about — see discussion question 5.</p></div>
+    <div class="prompt-block">
+      <p class="q"><strong>Attribution task.</strong> Pick the one piece of evidence you find most persuasive that a nation-state built Stuxnet. State the evidence, state the inference, and then state one alternative explanation someone could offer. Being able to argue the other side is a professional skill.</p>
+      <label class="field" for="w-attrib">Evidence, inference, and alternative</label>
+      <textarea id="w-attrib" data-save="w-attrib" placeholder="Evidence: ... / Inference: ... / Alternative explanation: ..."></textarea>
+    </div>
+
+    <h3>The policy questions the book ends on</h3>
+    <ul>
+      <li><strong>Proportionality.</strong> Sabotage instead of airstrikes: fewer deaths, but is a covert operation with no public accounting a better precedent than an openly debated one?</li>
+      <li><strong>Collateral spread.</strong> Stuxnet escaped and infected tens of thousands of machines outside the target, mostly harmlessly. A weapon that spreads on its own cannot be recalled. Should that be disqualifying?</li>
+      <li><strong>Stockpiling versus disclosing.</strong> Every zero-day a government keeps for offense is a flaw left unpatched in systems its own citizens use. This tension is the reason governments now have formal processes for deciding whether to disclose vulnerabilities.</li>
+      <li><strong>Precedent.</strong> A capability, once demonstrated, becomes a template. The nations most dependent on automated infrastructure have the most to lose from a world where this is normal.</li>
+    </ul>
+  </section>
+
+  <!-- ============ 05 REFLECTION ============ -->
+  <section class="panel" id="panel-reflect" role="tabpanel" aria-labelledby="tab-reflect" tabindex="0" hidden>
+    <p class="lo-tag">Supports LO3 · LO5 · LO6</p>
+    <h2>Reflection and connection</h2>
+    <p>Your writing here is saved in this browser only. Answer in whatever length feels honest — two sentences is fine for the quick writes. There are no wrong answers in this section.</p>
+
+    <h3>Before and after reading</h3>
+    <p>Fill in the "before" boxes when you start the book. Come back and fill in the "after" boxes when you finish. Comparing them is the point.</p>
+    <div class="grid two">
+      <div class="prompt-block">
+        <p class="q"><strong>Before:</strong> Before reading, what did you picture when someone said "cyberattack"? Who did you imagine doing it, and what did you imagine getting damaged?</p>
+        <label class="field" for="w-before1">Your prediction</label>
+        <textarea id="w-before1" data-save="w-before1"></textarea>
+      </div>
+      <div class="prompt-block">
+        <p class="q"><strong>After:</strong> Now that you have finished, how has that picture changed? What specifically changed it?</p>
+        <label class="field" for="w-after1">Your revision</label>
+        <textarea id="w-after1" data-save="w-after1"></textarea>
+      </div>
+      <div class="prompt-block">
+        <p class="q"><strong>Before:</strong> Predict how the analysts figured out what Stuxnet was built to do. What do you think their method was?</p>
+        <label class="field" for="w-before2">Your prediction</label>
+        <textarea id="w-before2" data-save="w-before2"></textarea>
+      </div>
+      <div class="prompt-block">
+        <p class="q"><strong>After:</strong> How close was your prediction? Name one thing about the real process that surprised you.</p>
+        <label class="field" for="w-after2">Your revision</label>
+        <textarea id="w-after2" data-save="w-after2"></textarea>
+      </div>
+    </div>
+
+    <h3>Reflection prompts</h3>
+    <p>Eight prompts. Your instructor may assign specific ones. Prompts 3 and 4 are about <em>how you read</em>, not about the book's content — answering those honestly usually helps more than anything else in this module.</p>
+    <div id="reflections"></div>
+
+    <div class="btn-row">
+      <button class="btn" id="copy-reflect">Copy all my writing</button>
+      <button class="btn secondary" id="clear-reflect">Clear all my writing</button>
+    </div>
+    <p class="status" id="reflect-status" role="status" aria-live="polite"></p>
+  </section>
+
+  <!-- ============ 06 DISCUSSION ============ -->
+  <section class="panel" id="panel-discuss" role="tabpanel" aria-labelledby="tab-discuss" tabindex="0" hidden>
+    <p class="lo-tag">Supports LO1–LO6</p>
+    <h2>Discussion and application</h2>
+    <p>These questions run from concrete to open-ended. Questions 1 through 3 have answers you can find in the text. Questions 4 through 6 require you to weigh things. Questions 7 and 8 have no settled answer at all — your reasoning is what is being assessed.</p>
+
+    <ol class="dq">
+      <li><span class="dq-head">Comprehension · LO1</span>Walk the group through the sequence from the first detection in Belarus to the point where a specific target was publicly named. Who did what, and in what order?</li>
+      <li><span class="dq-head">Comprehension · LO3</span>What measures protected Natanz — physical, procedural, and network? Which ones worked as intended, and which ones only appeared to?</li>
+      <li><span class="dq-head">Application · LO2</span>Explain to a friend with no technical background how software got into a facility that was not connected to the internet. Then explain how it damaged machines. You have two minutes and no jargon.</li>
+      <li><span class="dq-head">Analysis · LO3</span>Using Table 1 in the close reading tab, argue this out: a security policy that works well in an IT environment can be actively dangerous in an OT environment. Give one concrete example, such as automatic patching or forced reboots.</li>
+      <li><span class="dq-head">Analysis · LO4</span>Symantec and Kaspersky largely declined to name a responsible government even when many people expected them to. Was that the right professional call? What would you have done running that team, and what would it cost you either way?</li>
+      <li><span class="dq-head">Evaluation · LO5</span>Was Stuxnet a success? Before you answer, define success — and define it separately from three points of view: the people who launched it, the people who ran Natanz, and the broader security community. The three definitions may not agree.</li>
+      <li><span class="dq-head">Evaluation · LO5</span>Your government discovers a serious flaw in software used worldwide, including by hospitals in your own country. It could be used to gain intelligence on an adversary. Disclose it and lose the capability, or keep it and leave everyone exposed? Where is your line, and what would move it?</li>
+      <li><span class="dq-head">Creation · LO2 · LO6</span>Design a detection plan for a facility like Natanz using only what was available in 2009 — no modern OT monitoring products. What would you monitor, who would look at it, and what would make someone escalate? Present your plan in five bullets and defend the first thing you would fund.</li>
+    </ol>
+
+    <h3>Short writing assignments</h3>
+    <p>Each of these is one paragraph, suitable for a discussion board post or a low-stakes grade.</p>
+    <div class="grid two">
+      <div class="card" style="margin:0"><h4 style="margin-top:0">A. The failed assumption</h4><p>Identify one assumption the defenders at Natanz made that turned out to be false. Explain what made the assumption reasonable at the time — then explain what would have exposed it.</p></div>
+      <div class="card" style="margin:0"><h4 style="margin-top:0">B. The analyst's day</h4><p>Choose one researcher from the book and describe a single day of their work using details from the text. What skills were they using? Which of those skills are you currently building?</p></div>
+      <div class="card" style="margin:0"><h4 style="margin-top:0">C. Close to home</h4><p>Name one facility or utility in your region that depends on control systems. Describe, in general terms and without researching its actual security, what a disruption there would mean for people in your area.</p></div>
+      <div class="card" style="margin:0"><h4 style="margin-top:0">D. Take a position</h4><p>In one paragraph, argue either that Stuxnet was justified or that it was a mistake. Use at least two specific pieces of evidence from the book, and acknowledge the strongest point on the other side.</p></div>
+    </div>
+
+    <h3>Small-group activity: build the chain together</h3>
+    <p>In groups of three or four, put the six stages of the attack chain on separate cards and shuffle them. Reorder them from memory. Then assign each person one stage and have them argue for two minutes that <em>their</em> stage was the best place to break the chain. Vote as a group. Report your winner and your reasoning to the class — different groups usually land in different places, and the disagreement is the lesson.</p>
+  </section>
+
+  <!-- ============ 07 GLOSSARY ============ -->
+  <section class="panel" id="panel-glossary" role="tabpanel" aria-labelledby="tab-glossary" tabindex="0" hidden>
+    <p class="lo-tag">Supports all outcomes</p>
+    <h2>Glossary and who's who</h2>
+    <p>Terms are listed in the order you are likely to meet them, not alphabetically, so you can read straight down before you start the book. Type in the box to filter.</p>
+    <label class="field" for="gloss-filter">Filter terms and names</label>
+    <input type="text" id="gloss-filter" class="gloss-search" placeholder="Type a word, for example: PLC">
+    <p class="status" id="gloss-status" role="status" aria-live="polite"></p>
+    <dl class="glossary" id="glossary"></dl>
+
+    <h3>Who's who</h3>
+    <p>People and organizations you will meet repeatedly.</p>
+    <dl class="glossary" id="people"></dl>
+  </section>
+
+  <!-- ============ 08 QUIZ ============ -->
+  <section class="panel" id="panel-quiz" role="tabpanel" aria-labelledby="tab-quiz" tabindex="0" hidden>
+    <p class="lo-tag">Supports LO1 · LO2 · LO3 · LO4 · LO5</p>
+    <h2>Self-check</h2>
+    <p>Six questions. Select an answer to see feedback right away. You can select other options afterward to find out why they are wrong — that is encouraged. Your score reflects your <strong>first</strong> answer on each question, and this is not graded, so there is no reason to guess strategically.</p>
+
+    <div class="score-box" aria-live="polite">
+      <p><strong>Progress:</strong> <span id="q-progress-text">0 of 6 answered</span></p>
+      <progress id="q-progress" value="0" max="6"></progress>
+      <p id="q-score">First-attempt score will appear here once you have answered all six.</p>
+    </div>
+
+    <div id="quiz"></div>
+
+    <div class="btn-row">
+      <button class="btn secondary" id="quiz-reset">Reset the self-check</button>
+    </div>
+
+    <h3>After the self-check</h3>
+    <div class="prompt-block">
+      <p class="q">Which question was hardest, and what will you re-read to fix that gap? Name the chapter or section, not just the topic.</p>
+      <label class="field" for="w-gap">Your plan</label>
+      <textarea id="w-gap" data-save="w-gap" placeholder="Hardest question: ... I will re-read ..."></textarea>
+    </div>
+  </section>
+
+  <footer class="site">
+    <p>Reading module for <em>Countdown to Zero Day</em> by Kim Zetter (Crown, 2014). Built for <span class="program">Cybersecurity</span> · Brookdale Community College · <span class="year">2026</span></p>
+    <p>All writing in this module is stored in your own browser using local storage. Clearing your browser data will erase it. Copy anything you need to keep.</p>
+  </footer>
+</main>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  /* ---------------- storage ---------------- */
+  var PREFIX = "czd-module-v1:";
+  function save(key, val) {
+    try { localStorage.setItem(PREFIX + key, val); } catch (e) { /* ignore */ }
+  }
+  function load(key) {
+    try { return localStorage.getItem(PREFIX + key); } catch (e) { return null; }
+  }
+  function drop(key) {
+    try { localStorage.removeItem(PREFIX + key); } catch (e) { /* ignore */ }
+  }
+
+  /* ---------------- tabs ---------------- */
+  var tabs = Array.prototype.slice.call(document.querySelectorAll('[role="tab"]'));
+  var panels = tabs.map(function (t) { return document.getElementById(t.getAttribute("aria-controls")); });
+
+  function selectTab(index, focus) {
+    tabs.forEach(function (t, i) {
+      var on = i === index;
+      t.setAttribute("aria-selected", on ? "true" : "false");
+      t.setAttribute("tabindex", on ? "0" : "-1");
+      if (panels[i]) { panels[i].hidden = !on; }
+    });
+    if (focus) { tabs[index].focus(); }
+    save("tab", String(index));
+  }
+
+  tabs.forEach(function (tab, i) {
+    tab.addEventListener("click", function () { selectTab(i, false); });
+    tab.addEventListener("keydown", function (e) {
+      var next = null;
+      if (e.key === "ArrowRight") { next = (i + 1) % tabs.length; }
+      else if (e.key === "ArrowLeft") { next = (i - 1 + tabs.length) % tabs.length; }
+      else if (e.key === "Home") { next = 0; }
+      else if (e.key === "End") { next = tabs.length - 1; }
+      if (next !== null) { e.preventDefault(); selectTab(next, true); }
+    });
+  });
+
+  var savedTab = parseInt(load("tab"), 10);
+  selectTab(isNaN(savedTab) || savedTab < 0 || savedTab >= tabs.length ? 0 : savedTab, false);
+
+  /* ---------------- generic disclosure builder ---------------- */
+  var uid = 0;
+  function makeDisclosure(container, label, sublabel, bodyNode, btnClass, bodyClass) {
+    uid += 1;
+    var id = "disc-" + uid;
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = btnClass;
+    btn.setAttribute("aria-expanded", "false");
+    btn.setAttribute("aria-controls", id);
+    btn.innerHTML = label + (sublabel ? '<span class="where">' + sublabel + "</span>" : "");
+    var body = document.createElement("div");
+    body.className = bodyClass;
+    body.id = id;
+    body.hidden = true;
+    body.appendChild(bodyNode);
+    btn.addEventListener("click", function () {
+      var open = btn.getAttribute("aria-expanded") === "true";
+      btn.setAttribute("aria-expanded", open ? "false" : "true");
+      body.hidden = open;
+    });
+    var slot = document.createElement("div");
+    slot.style.marginBottom = ".55rem";
+    slot.appendChild(btn);
+    slot.appendChild(body);
+    container.appendChild(slot);
+    return { btn: btn, body: body };
+  }
+
+  function frag(html) {
+    var d = document.createElement("div");
+    d.innerHTML = html;
+    return d;
+  }
+
+  /* ---------------- timeline ---------------- */
+  var TIMELINE = [
+    { d: "2002–2007", t: "Iran builds and expands the Natanz enrichment facility",
+      b: "Iran constructs a large, partly underground uranium enrichment plant at Natanz and begins installing IR-1 centrifuges in cascades. International inspectors monitor the site, which means outside observers have a rough count of how many machines are running and how many get replaced. That record later becomes evidence.",
+      q: "Why would routine inspection records matter to someone investigating malware years later?" },
+    { d: "2006–2007", t: "A covert sabotage program takes shape",
+      b: "Reporting later described a joint American and Israeli program, code-named Olympic Games, aimed at slowing Iran's enrichment without an airstrike. Around the same period, a widely publicized U.S. government test demonstrated that a cyberattack could physically destroy a large generator — proof that code could break metal.",
+      q: "What alternatives to sabotage were on the table, and why might a covert option have looked attractive?" },
+    { d: "2007–2009", t: "An early version operates undetected",
+      b: "An earlier variant of the attack code was already at work, using a different sabotage method aimed at the valves controlling gas flow through the cascades. It was not identified as Stuxnet until analysts went back and found it years afterward.",
+      q: "What does it tell you about detection capability that an earlier version was found only in hindsight?" },
+    { d: "June 2009 – April 2010", t: "Newer, more aggressive versions are released",
+      b: "Later versions changed the sabotage method to attacking centrifuge rotor speeds and added far more aggressive spreading mechanisms, including the shortcut-file exploit that required no user action. Spreading harder made the operation more effective — and much easier to catch.",
+      q: "Identify the tradeoff here in your own words: what did the attackers gain, and what did they risk?" },
+    { d: "June 2010", t: "A small antivirus firm in Belarus finds something odd",
+      b: "VirusBlokAda, responding to Iranian customers whose machines kept crashing and rebooting, isolates malware using an unknown Windows flaw and signed with a certificate belonging to a legitimate Taiwanese hardware manufacturer. Nobody yet knows what it is for. The discovery is essentially accidental.",
+      q: "The discovery came from a support call about crashing computers, not from a threat hunt. What does that suggest about how incidents actually surface?" },
+    { d: "July 2010", t: "The malware gets a name and a wider audience",
+      b: "Microsoft names it Stuxnet, from strings inside the code. The stolen certificate is revoked; a second stolen certificate from another company in the same industrial park appears shortly after. Antivirus firms worldwide begin analysis and notice something strange: the infections cluster heavily in Iran.",
+      q: "Why is the geographic clustering of infections a meaningful clue rather than a coincidence?" },
+    { d: "August–September 2010", t: "Analysts realize it targets industrial control systems",
+      b: "Symantec researchers publish a growing technical dossier and establish that the code carries a payload for Siemens PLCs — industrial controllers, not office computers. Independently, a German control-systems expert, Ralph Langner, publicly argues the target is a specific facility and points at Iran's nuclear program. The claim is bold and, at the time, contested.",
+      q: "Langner went public with an unproven conclusion. Was that responsible? What would have been lost by waiting?" },
+    { d: "November 2010", t: "The specific target becomes clear",
+      b: "Analysts determine the code looks for particular frequency converter drives running motors within a narrow speed range, in a cascade arrangement matching Natanz. Iranian officials publicly acknowledge that malware affected centrifuges. The case moves from plausible to strong.",
+      q: "Which single piece of evidence in this entry moves the argument the furthest, and why?" },
+    { d: "2011–2012", t: "Related malware surfaces",
+      b: "Researchers identify Duqu, an espionage tool sharing code with Stuxnet, and then Flame, a large and unusually sophisticated surveillance platform that included a cryptographic attack allowing it to impersonate a Microsoft update. The picture shifts from one weapon to an ongoing campaign.",
+      q: "How does the discovery of related tools change what you would conclude about the people behind Stuxnet?" },
+    { d: "June 2012", t: "Journalism names the program",
+      b: "Reporting based on official sources describes Olympic Games and the American and Israeli roles in it, supplying the direct sourcing that technical analysis could not. This is the moment where attribution moves from inference to reported fact — though not from any official acknowledgment.",
+      q: "Compare the kinds of proof the analysts and the journalists could each offer. Which would you weigh more heavily, and for what purpose?" },
+    { d: "November 2014", t: "Countdown to Zero Day is published",
+      b: "Kim Zetter's book assembles the technical investigation, the geopolitical background, and the policy debate into one account, and closes by asking what kind of precedent the operation set for everyone who runs critical infrastructure — very much including the United States.",
+      q: "Four years passed between discovery and this book. What can a book do that contemporaneous reporting could not?" }
+  ];
+
+  var tlEl = document.getElementById("timeline");
+  TIMELINE.forEach(function (item) {
+    var li = document.createElement("li");
+    var holder = document.createElement("div");
+    li.appendChild(holder);
+    var body = frag("<p>" + item.b + "</p><p class='ask'><strong>Think about:</strong> " + item.q + "</p>");
+    makeDisclosure(
+      holder,
+      '<span class="tl-date">' + item.d + "</span>" + item.t + '<span class="caret" aria-hidden="true">+</span>',
+      "",
+      body, "tl-btn", "tl-body"
+    );
+    tlEl.appendChild(li);
+  });
+
+  function setAllTimeline(open) {
+    var btns = tlEl.querySelectorAll(".tl-btn");
+    Array.prototype.forEach.call(btns, function (b) {
+      var target = document.getElementById(b.getAttribute("aria-controls"));
+      b.setAttribute("aria-expanded", open ? "true" : "false");
+      if (target) { target.hidden = !open; }
+    });
+  }
+  document.getElementById("tl-open").addEventListener("click", function () { setAllTimeline(true); });
+  document.getElementById("tl-close").addEventListener("click", function () { setAllTimeline(false); });
+
+  /* ---------------- passage explorer ---------------- */
+  var PASSAGES = [
+    { t: "The support call that started everything",
+      w: "Opening chapters — the Belarus discovery",
+      b: "Zetter opens not with spies but with an ordinary technical support problem: computers in Iran restarting for no clear reason. Read this section for its ordinariness. The most consequential malware in history entered the historical record as a help-desk ticket.",
+      qs: ["What does this opening suggest about where real detection comes from in your future workplace?",
+           "Zetter could have opened with the White House. Why do you think she chose this instead?"] },
+    { t: "The moment the code stops looking like ordinary malware",
+      w: "Symantec analysis chapters",
+      b: "Watch for the point where researchers realize the code is checking for something and refusing to act unless it finds it. Malware that does nothing on most machines is backwards from an economic point of view — there is no profit in restraint. That restraint is the first strong signal that the goal was not money.",
+      qs: ["Why is 'this malware does nothing here' such an important observation?",
+           "What would you have investigated next if you were on that team?"] },
+    { t: "Recorded normal readings played back to operators",
+      w: "The payload chapters",
+      b: "The sabotage routine recorded normal sensor values and replayed them to the monitoring system while it altered the process. Sit with what this means: the operators' screens were not broken. They were correct-looking and false. Every alarm system in the plant depended on data the attacker controlled.",
+      qs: ["If you cannot trust the display, what can you trust? Name one thing.",
+           "How would you design a check that this attack could not defeat?"] },
+    { t: "The stolen certificates",
+      w: "Discovery and analysis chapters",
+      b: "Two legitimate hardware companies located near each other had their code-signing keys stolen and used to make malicious drivers look trustworthy. Trust in computing is usually delegated — you trust the signature because you trust the signer. This is what it looks like when that delegation is compromised.",
+      qs: ["Where else in your daily computing do you trust something because of a signature or a checkmark?",
+           "What should a company do the day it learns its signing key was stolen?"] },
+    { t: "Going public before you are certain",
+      w: "The Langner chapters",
+      b: "An independent researcher publicly named a likely target while major vendors were still hedging. He turned out to be substantially right. Read this as a case study in professional risk: being early and right and being early and wrong look identical beforehand.",
+      qs: ["What is the cost of speaking too early? What is the cost of waiting too long?",
+           "What standard of evidence would you personally want before naming a target in public?"] },
+    { t: "The closing argument about precedent",
+      w: "Final chapters",
+      b: "Zetter ends on the strategic problem rather than the technical one. A capability demonstrated is a capability distributed. The countries with the most automated infrastructure have the most to lose from normalizing this kind of operation.",
+      qs: ["Do you find this argument convincing? What is the strongest objection to it?",
+           "Twelve years on, does the evidence support her warning? What would you look at to decide?"] }
+  ];
+
+  var passEl = document.getElementById("passages");
+  PASSAGES.forEach(function (p) {
+    var html = "<p>" + p.b + "</p><p style='font-family:var(--font-ui);font-size:.9rem;margin-bottom:.2rem'><strong>Questions to answer in your notes:</strong></p><ul>";
+    p.qs.forEach(function (q) { html += "<li>" + q + "</li>"; });
+    html += "</ul>";
+    makeDisclosure(passEl, p.t, "Where to look: " + p.w, frag(html), "reveal-btn", "reveal-body");
+  });
+
+  /* ---------------- concept map ---------------- */
+  var MAP = [
+    { col: "Actors and analysts", items: [
+      { n: "Operation Olympic Games", d: "The reported joint American and Israeli covert program behind the sabotage. Never officially acknowledged.", l: "Directed at Iran's nuclear program; produced Stuxnet; raised the policy questions in the final chapters." },
+      { n: "The malware analysts", d: "Researchers at VirusBlokAda, Symantec, and Kaspersky, plus independent expert Ralph Langner, who reverse engineered the code over months.", l: "Analyzed Stuxnet; identified the PLC payload; built the public evidence base that others used for attribution." },
+      { n: "Iran's nuclear program", d: "The uranium enrichment effort centered at Natanz, monitored by international inspectors and subject to sanctions.", l: "Operated the centrifuges; was the target; its officials eventually confirmed centrifuge damage." }
+    ]},
+    { col: "Mechanism", items: [
+      { n: "Stuxnet", d: "The malware itself: a worm that spread widely but acted only on one narrowly defined configuration.", l: "Built by Olympic Games; carried zero-days and stolen certificates; reprogrammed the PLCs; was taken apart by the analysts." },
+      { n: "Four zero-days", d: "Previously unknown Windows flaws with no available patch, used to execute and spread without user action.", l: "Enabled Stuxnet's spread; became the core example in the stockpiling-versus-disclosure debate." },
+      { n: "Stolen code-signing certificates", d: "Digital credentials taken from two legitimate Taiwanese hardware companies, used to make malicious drivers look trusted.", l: "Let the rootkit load; gave analysts an early clue that this was not ordinary crimeware." },
+      { n: "Siemens PLCs and Step 7", d: "The industrial controllers running the centrifuges and the engineering software used to program them.", l: "Targeted by the payload; connected the IT network to the physical process; the bridge between the two worlds." },
+      { n: "IR-1 centrifuges at Natanz", d: "Thousands of fast-spinning machines arranged in cascades to enrich uranium — fragile, and difficult for Iran to replace under sanctions.", l: "Controlled by the PLCs; physically damaged by the payload; their replacement rate showed up in inspection records." }
+    ]},
+    { col: "Consequences", items: [
+      { n: "The air gap that was not one", d: "Natanz was disconnected from the internet, but people, laptops, and USB drives still crossed the boundary daily.", l: "Defeated by the initial access stage; the central lesson for LO3 and for any OT facility." },
+      { n: "Duqu, Flame, and after", d: "Related espionage and surveillance tools discovered in 2011 and 2012, sharing code or techniques with Stuxnet.", l: "Showed that Stuxnet was one piece of a longer campaign, not a single operation." },
+      { n: "The precedent problem", d: "Once a capability is demonstrated, it becomes a template available to others — including against the country that demonstrated it.", l: "The book's closing argument; drives the ethical and policy questions in LO5." },
+      { n: "Modern OT security practice", d: "Network segmentation, removable media control, PLC integrity monitoring, and process anomaly detection all trace part of their current priority to this case.", l: "The professional inheritance of this incident — what LO6 asks you to connect to your own work." }
+    ]}
+  ];
+
+  var mapEl = document.getElementById("conceptmap");
+  MAP.forEach(function (group) {
+    var col = document.createElement("div");
+    col.className = "map-col";
+    var h = document.createElement("h4");
+    h.textContent = group.col;
+    col.appendChild(h);
+    group.items.forEach(function (it) {
+      var html = "<p>" + it.d + "</p><p class='links-to'><strong>Connects to:</strong> " + it.l + "</p>";
+      makeDisclosure(col, it.n, "", frag(html), "reveal-btn", "reveal-body");
+    });
+    mapEl.appendChild(col);
+  });
+
+  /* ---------------- evidence vs inference ---------------- */
+  var CLAIMS = [
+    { c: "Stuxnet used four previously unknown Windows vulnerabilities.",
+      k: "Evidence",
+      d: "This is directly observable in the code. Analysts could demonstrate each exploit. Nobody has to take anyone's word for it." },
+    { c: "Whoever built Stuxnet had detailed knowledge of the layout inside Natanz.",
+      k: "Inference — a very strong one",
+      d: "The evidence is that the code checks for a highly specific equipment configuration. The inference is that someone must have known that configuration. Strong, but still a step beyond what the code itself states." },
+    { c: "The United States and Israel built Stuxnet.",
+      k: "Inference, later supported by reporting",
+      d: "No line of code says this. The technical evidence supports 'a well-resourced state actor with specific intelligence.' The specific naming comes from journalism sourced to officials, not from the malware." },
+    { c: "Iran replaced an unusual number of centrifuges during this period.",
+      k: "Evidence",
+      d: "Drawn from international inspection records — a primary source independent of the malware analysis entirely, which is exactly why it was so useful for corroboration." },
+    { c: "Stuxnet set back Iran's nuclear program by a meaningful amount.",
+      k: "Contested inference",
+      d: "Estimates vary widely and depend on assumptions about what Iran would have achieved otherwise. This is the claim you should be most careful about repeating as fact — see discussion question 6." }
+  ];
+
+  var claimsEl = document.getElementById("claims");
+  CLAIMS.forEach(function (c) {
+    var html = "<p><strong>" + c.k + ".</strong> " + c.d + "</p>";
+    makeDisclosure(claimsEl, c.c, "Decide first: evidence or inference? Then open.", frag(html), "reveal-btn", "reveal-body");
+  });
+
+  /* ---------------- reflection prompts ---------------- */
+  var REFLECTIONS = [
+    { id: "r1", k: "Quick write", q: "Before this book, had you ever thought of software as something that could physically break a machine? Write for three minutes without stopping about what changed, or about why it did not surprise you." },
+    { id: "r2", k: "Quick write", q: "Pick the single moment in the book you found most surprising. Describe it in three sentences, then say what your surprise reveals about an assumption you were carrying." },
+    { id: "r3", k: "How you read", q: "The technical chapters are dense. What did you actually do when you hit something you did not understand — reread, skip, look it up, ask someone? Was it working? What will you try instead for the next few chapters?" },
+    { id: "r4", k: "How you read", q: "Zetter switches between the analyst story and the geopolitical story. Which thread was easier for you to follow, and why? What does that tell you about the kind of material you should give yourself extra time for?" },
+    { id: "r5", k: "Connect to your life", q: "Name a place in your community that depends on industrial control systems — a water plant, a hospital, a transit system, a food processor, a power substation. Describe what a day without it looks like for the people you know." },
+    { id: "r6", k: "Ethical", q: "You find a serious flaw in software that millions of people use. Reporting it earns you nothing. Selling it earns you a lot. Keeping it quiet costs you nothing. What do you do, and what does your answer depend on?" },
+    { id: "r7", k: "Professional", q: "Several roles appear in this book: reverse engineer, incident responder, control systems engineer, security journalist, policy analyst. Which one could you picture yourself doing in five years? What is the very next thing you would need to learn?" },
+    { id: "r8", k: "Metacognitive close", q: "Finish this sentence and then explain it in a paragraph: 'The thing from this book I expect to still be thinking about in five years is ___, because ___.'" }
+  ];
+
+  var reflectEl = document.getElementById("reflections");
+  REFLECTIONS.forEach(function (r, i) {
+    var block = document.createElement("div");
+    block.className = "prompt-block";
+    var p = document.createElement("p");
+    p.className = "q";
+    p.innerHTML = "<strong>Prompt " + (i + 1) + " · " + r.k + ".</strong> " + r.q;
+    var lab = document.createElement("label");
+    lab.className = "field";
+    lab.setAttribute("for", "w-" + r.id);
+    lab.textContent = "Your response to prompt " + (i + 1);
+    var ta = document.createElement("textarea");
+    ta.id = "w-" + r.id;
+    ta.setAttribute("data-save", "w-" + r.id);
+    block.appendChild(p);
+    block.appendChild(lab);
+    block.appendChild(ta);
+    reflectEl.appendChild(block);
+  });
+
+  /* ---------------- textarea persistence ---------------- */
+  function wireTextareas() {
+    var areas = document.querySelectorAll("textarea[data-save]");
+    Array.prototype.forEach.call(areas, function (ta) {
+      var key = ta.getAttribute("data-save");
+      var stored = load(key);
+      if (stored !== null) { ta.value = stored; }
+      ta.addEventListener("input", function () { save(key, ta.value); });
+    });
+  }
+  wireTextareas();
+
+  var reflectStatus = document.getElementById("reflect-status");
+
+  document.getElementById("copy-reflect").addEventListener("click", function () {
+    var out = ["Countdown to Zero Day — my module responses", ""];
+    var areas = document.querySelectorAll("textarea[data-save]");
+    Array.prototype.forEach.call(areas, function (ta) {
+      if (!ta.value.trim()) { return; }
+      var lab = document.querySelector('label[for="' + ta.id + '"]');
+      var promptText = "";
+      var block = ta.closest(".prompt-block");
+      if (block) {
+        var q = block.querySelector("p.q");
+        if (q) { promptText = q.textContent.trim(); }
+      }
+      out.push((lab ? lab.textContent : ta.id) + (promptText ? " — " + promptText : ""));
+      out.push(ta.value.trim());
+      out.push("");
+    });
+    if (out.length <= 2) {
+      reflectStatus.textContent = "Nothing to copy yet — write something first.";
+      return;
+    }
+    var text = out.join("\n");
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () {
+        reflectStatus.textContent = "Copied. Paste it into your discussion board or a document.";
+      }, function () {
+        reflectStatus.textContent = "Copy did not work in this browser. Select your text manually and copy it.";
+      });
+    } else {
+      reflectStatus.textContent = "This browser does not allow copying from the page. Select your text manually.";
+    }
+  });
+
+  document.getElementById("clear-reflect").addEventListener("click", function () {
+    var ok = window.confirm("Erase everything you have written in this module? This cannot be undone.");
+    if (!ok) { return; }
+    var areas = document.querySelectorAll("textarea[data-save]");
+    Array.prototype.forEach.call(areas, function (ta) {
+      ta.value = "";
+      drop(ta.getAttribute("data-save"));
+    });
+    reflectStatus.textContent = "All responses erased.";
+  });
+
+  /* ---------------- glossary ---------------- */
+  var GLOSSARY = [
+    { t: "Malware", d: "Any software written to do something the owner of the computer did not want done. An umbrella term covering viruses, worms, ransomware, and spyware.", w: "You need the general word before the specific ones. Stuxnet is one kind of malware, not a category of its own." },
+    { t: "Worm", d: "Malware that copies itself from computer to computer on its own, without anyone having to run it.", w: "Stuxnet's worm behavior is why it escaped the target facility and ended up on machines all over the world." },
+    { t: "Payload", d: "The part of malware that does the actual intended damage, as opposed to the parts that spread it or hide it.", w: "Stuxnet's spreading code was noisy and general. Its payload was silent and extremely specific. Keep the two separate in your notes." },
+    { t: "Zero-day", d: "A software flaw the vendor does not know about, so no fix exists and defenders have had zero days to prepare.", w: "Stuxnet used four at once, which was unheard of. Zero-days are expensive, so using four signals a large budget." },
+    { t: "Exploit", d: "Code that takes advantage of a specific flaw to make a program do something it was not supposed to do.", w: "A vulnerability is the hole; an exploit is the tool that goes through it. Job listings use these terms precisely." },
+    { t: "Rootkit", d: "Software that hides other software from the operating system and from the user.", w: "This is why the malware sat undetected for years even on machines running antivirus." },
+    { t: "Code-signing certificate", d: "A digital credential that proves a program came from a particular company and was not altered afterward.", w: "Two were stolen and used here. It is the clearest example in the book of trust being borrowed rather than broken." },
+    { t: "Air gap", d: "The practice of keeping a network physically disconnected from all outside networks, especially the internet.", w: "Natanz had one and it still failed. Understanding exactly why is learning outcome 3." },
+    { t: "Removable media", d: "USB drives, external disks, memory cards — anything a person can carry from one computer to another.", w: "The delivery method here. It is also why USB port policy is a standard audit item in every OT environment today." },
+    { t: "Industrial control system (ICS)", d: "The combined computers, controllers, sensors, and software that run a physical industrial process.", w: "The category of system this book is about. It appears constantly in job descriptions for infrastructure security roles." },
+    { t: "Operational technology (OT)", d: "Technology that monitors or controls physical equipment and processes, as distinct from business computing.", w: "The IT-versus-OT distinction is the single most transferable idea in this module." },
+    { t: "Programmable logic controller (PLC)", d: "A small, rugged, specialized computer that controls industrial equipment — telling a motor how fast to run or a valve when to open.", w: "The actual target. Stuxnet did not damage Windows machines; it used them to reach the PLCs." },
+    { t: "SCADA", d: "Supervisory Control and Data Acquisition: the software layer that lets human operators watch and adjust an industrial process from a control room.", w: "This is the layer that was fed false data. If a term confuses you in the book, it is often this one." },
+    { t: "Human-machine interface (HMI)", d: "The screen an operator actually looks at to see what the process is doing.", w: "The operators' HMIs showed normal readings while the equipment was being damaged. Trust in the display is a design assumption." },
+    { t: "Centrifuge and cascade", d: "A centrifuge spins uranium gas at very high speed to separate isotopes. A cascade is a linked group of them working in sequence.", w: "The physical thing being broken. The IR-1 model Iran used was already fragile, which made sabotage hard to distinguish from normal failure." },
+    { t: "Frequency converter drive", d: "A device that controls the speed of an electric motor by changing the frequency of the power supplied to it.", w: "Stuxnet checked for particular drive models running in a particular speed range. That check is what identified the target." },
+    { t: "Attribution", d: "Determining who is responsible for an attack.", w: "Technically hard, politically loaded, and rarely provable from code alone. Learning outcome 4 is entirely about this." },
+    { t: "Primary source", d: "First-hand, direct material produced at the time of the event — the code itself, a certificate, an inspection log.", w: "You will be asked to distinguish these in the self-check and in your writing." },
+    { t: "Secondary source", d: "Material that analyzes, summarizes, or interprets primary sources after the fact.", w: "This book is one. Excellent, thoroughly sourced, and still secondary. Cite accordingly." },
+    { t: "Evidence versus inference", d: "Evidence is what you can observe. Inference is the conclusion you draw from it.", w: "Mixing these up is the most common error in student writing about Stuxnet, and in professional threat reporting too." },
+    { t: "Stakeholder", d: "Any person or group affected by a decision or an incident.", w: "Discussion question 6 asks you to define success from three stakeholder perspectives. They will not agree — that is the point." },
+    { t: "Critical infrastructure", d: "Systems a society cannot function without: water, power, transport, healthcare, food, communications.", w: "The category that makes this book urgent rather than just interesting." },
+    { t: "Vulnerability disclosure", d: "The decision and process for telling a vendor, or the public, about a flaw you have found.", w: "The stockpiling-versus-disclosing dilemma in learning outcome 5 lives here." },
+    { t: "Segmentation", d: "Dividing a network into zones so a problem in one zone cannot reach another.", w: "The control most often recommended after this incident. Notice how many chain stages it would have interrupted." },
+    { t: "Man-in-the-middle", d: "An attack where something sits between two parties, relaying and altering what passes between them while both believe they are communicating directly.", w: "Usually taught with network traffic. Stuxnet applied the same idea to a physical process and its monitoring system." }
+  ];
+
+  var PEOPLE = [
+    { t: "Kim Zetter", d: "The author. A longtime security reporter for Wired who built this account from extended interviews with the analysts involved.", w: "Her method shapes what the book can and cannot tell you. She reports what sources said; she did not have access to classified decision-making." },
+    { t: "VirusBlokAda", d: "A small antivirus company in Belarus whose researchers first isolated the malware in June 2010 while responding to customer machines in Iran that kept rebooting.", w: "The discovery came from a routine support problem, not from an intelligence agency. Worth remembering when you imagine your own future career." },
+    { t: "Symantec's analysis team", d: "Researchers including Eric Chien, Liam O'Murchu, and Nicolas Falliere, who reverse engineered the code over months and published a public technical dossier in stages.", w: "Their dossier is a primary example of professional analysis: incremental, cited, and openly revised as new findings came in." },
+    { t: "Ralph Langner", d: "A German industrial control systems expert who publicly argued the target was a specific facility tied to Iran's nuclear program before major vendors would say so.", w: "A case study in the professional risk of going public early. He was substantially right, which was not guaranteed." },
+    { t: "Kaspersky Lab researchers", d: "A Russian security firm whose team contributed to the analysis and later to the discovery of related malware including Flame.", w: "Shows that this work crossed national and corporate lines — analysts collaborated across borders that governments did not." },
+    { t: "Iranian officials and the AEOI", d: "The Atomic Energy Organization of Iran and government spokespeople, who eventually confirmed publicly that malware had affected centrifuges.", w: "An adversary's own admission is a strong corroborating source. It is also carefully worded — read it as a political statement as well as a factual one." },
+    { t: "IAEA inspectors", d: "International Atomic Energy Agency staff whose routine monitoring of Natanz produced records of equipment being replaced.", w: "A completely independent evidence stream. Corroboration from an unrelated source is what turns a hypothesis into a case." }
+  ];
+
+  function renderDefs(el, list) {
+    list.forEach(function (item) {
+      var wrap = document.createElement("div");
+      wrap.className = "term";
+      wrap.setAttribute("data-search", (item.t + " " + item.d).toLowerCase());
+      var dt = document.createElement("dt");
+      dt.textContent = item.t;
+      var dd = document.createElement("dd");
+      dd.textContent = item.d;
+      var why = document.createElement("dd");
+      why.className = "why";
+      why.textContent = item.w;
+      wrap.appendChild(dt);
+      wrap.appendChild(dd);
+      wrap.appendChild(why);
+      el.appendChild(wrap);
+    });
+  }
+  renderDefs(document.getElementById("glossary"), GLOSSARY);
+  renderDefs(document.getElementById("people"), PEOPLE);
+
+  var glossStatus = document.getElementById("gloss-status");
+  document.getElementById("gloss-filter").addEventListener("input", function (e) {
+    var q = e.target.value.trim().toLowerCase();
+    var all = document.querySelectorAll("dl.glossary div.term");
+    var shown = 0;
+    Array.prototype.forEach.call(all, function (t) {
+      var hit = !q || t.getAttribute("data-search").indexOf(q) !== -1;
+      t.hidden = !hit;
+      if (hit) { shown += 1; }
+    });
+    glossStatus.textContent = q ? (shown + " of " + all.length + " entries match \u201C" + q + "\u201D.") : "";
+  });
+
+  /* ---------------- quiz ---------------- */
+  var QUIZ = [
+    {
+      stem: "Who first isolated the malware later named Stuxnet, and what prompted them to look?",
+      opts: [
+        { t: "A small antivirus company in Belarus, responding to customer machines in Iran that kept crashing and rebooting.", ok: true,
+          f: "Correct. The discovery came out of an ordinary technical support problem, not a threat hunt or an intelligence operation. Zetter opens the book with this on purpose — most real incidents surface as something that just looks broken." },
+        { t: "The United States National Security Agency, which announced the discovery publicly.", ok: false,
+          f: "Not correct. No government announced this. The reported American role was in building the malware, not in finding it, and no official acknowledgment ever followed." },
+        { t: "International inspectors at Natanz, who found the code on a plant computer during a routine visit.", ok: false,
+          f: "Not correct. Inspection records did contribute evidence — they showed unusual centrifuge replacement — but inspectors did not find the malware. That evidence became useful only after analysts already knew what to look for." },
+        { t: "Symantec researchers, who found it while studying a different piece of industrial malware.", ok: false,
+          f: "Not correct, though close in spirit. Symantec did the deepest early analysis and published the technical dossier, but they began after the Belarusian firm's find was circulated." }
+      ]
+    },
+    {
+      stem: "Natanz was air-gapped. Why did that not protect it?",
+      opts: [
+        { t: "People and portable equipment crossed the boundary constantly — USB drives, contractor laptops, vendor project files.", ok: true,
+          f: "Correct, and this is the core idea in learning outcome 3. An air gap is a statement about network cables. Facilities still need software updates, configuration files, and maintenance work, and all of that arrives in someone's hand." },
+        { t: "The facility actually had a hidden internet connection that engineers used for remote access.", ok: false,
+          f: "Not correct. The book does not describe a secret connection, and the attack did not need one. Assuming a hidden connection lets defenders off the hook for the harder, real problem." },
+        { t: "The attackers used a wireless signal to reach equipment from outside the facility.", ok: false,
+          f: "Not correct. There was no over-the-air attack. The delivery was physical, which is what made targeting suppliers and contractors so effective." },
+        { t: "Air gaps only protect against automated attacks, not against attacks written by people.", ok: false,
+          f: "Not correct — this reverses the situation. Stuxnet spread automatically once inside. What defeated the gap was the human and logistical traffic across it, not the level of automation." }
+      ]
+    },
+    {
+      stem: "What made Stuxnet's payload different from typical malware of its era?",
+      opts: [
+        { t: "It altered the operation of physical equipment while replaying recorded normal readings to the operators' monitoring screens.", ok: true,
+          f: "Correct. Two things at once: physical damage, and deception of the people watching. The second half matters as much as the first — every alarm in the plant depended on data the attacker controlled." },
+        { t: "It encrypted files across the network and demanded payment to unlock them.", ok: false,
+          f: "Not correct — that describes ransomware, which is financially motivated. Stuxnet's extreme selectivity is evidence against a profit motive: it did nothing at all on the vast majority of machines it reached." },
+        { t: "It harvested banking credentials and credit card numbers from infected systems.", ok: false,
+          f: "Not correct. That was the dominant criminal model of the period, and it is precisely what Stuxnet was not doing. Analysts noticed that absence early and found it puzzling." },
+        { t: "It overwhelmed servers with traffic until they became unavailable.", ok: false,
+          f: "Not correct — that describes a denial-of-service attack, which is loud and immediately obvious. Stuxnet's effectiveness came from being quiet enough that damage looked like ordinary equipment failure." }
+      ]
+    },
+    {
+      stem: "You are writing a paper on Stuxnet. Which of these is a primary source?",
+      opts: [
+        { t: "The malware's own binary code and the stolen code-signing certificates used to sign its drivers.", ok: true,
+          f: "Correct. These are the artifacts of the event itself. Anyone with the samples can examine them and reach their own conclusions, which is exactly what makes a source primary." },
+        { t: "Kim Zetter's Countdown to Zero Day.", ok: false,
+          f: "Not correct, and this one catches many students. The book is thoroughly researched and interview-based, and it is still a secondary source — it analyzes and synthesizes material produced by others. Cite it for the narrative, not as the artifact." },
+        { t: "A textbook chapter summarizing the incident for a networking course.", ok: false,
+          f: "Not correct. A summary of other people's analysis is secondary at best, and often tertiary. Useful for orientation, weak as support for a specific claim." },
+        { t: "A documentary interview in which a researcher recalls the investigation years later.", ok: false,
+          f: "Not correct, though this is a genuinely tricky case. A first-hand recollection has primary qualities, but it is produced long after the event, shaped by an interviewer, and edited. Treat it carefully and corroborate it." }
+      ]
+    },
+    {
+      stem: "Stuxnet used four zero-days. What is a zero-day, and why did using four signal something about the attacker?",
+      opts: [
+        { t: "A flaw the vendor does not know about, so no patch exists — and four at once implied a budget and coordination far beyond ordinary criminals.", ok: true,
+          f: "Correct on both halves. Zero-days are scarce and expensive. Spending four on a single operation, when one is usually enough to make money, only makes sense if the goal is not money." },
+        { t: "A flaw that must be exploited within twenty-four hours of discovery before defenses adapt.", ok: false,
+          f: "Not correct. The 'zero' counts the days defenders have had to prepare, not a deadline for the attacker. Many zero-days remain usable for months or years." },
+        { t: "A known vulnerability that a vendor has chosen not to fix because it is low severity.", ok: false,
+          f: "Not correct. If the vendor knows about it, it is not a zero-day. An unpatched known flaw is a different problem — serious, common, and much cheaper to exploit." },
+        { t: "A vulnerability that exists only in industrial control systems rather than in general software.", ok: false,
+          f: "Not correct. Zero-days exist in all software. The four used here were in Windows — the general-purpose operating system that got the malware close enough to reach the controllers." }
+      ]
+    },
+    {
+      stem: "Analysts concluded from the code that a well-resourced state actor was behind Stuxnet, but mostly declined to name a specific government. What best explains that distinction?",
+      opts: [
+        { t: "The code supported conclusions about capability and target, while naming a government required sourcing the code could not provide.", ok: true,
+          f: "Correct — and this is the heart of learning outcome 4. The technical evidence establishes resources, intent, and target. Identity came later, from journalism sourced to officials. Knowing which of your claims rests on which kind of evidence is a professional habit worth building now." },
+        { t: "The code contained a hidden signature identifying its authors, but publishing it would have been illegal.", ok: false,
+          f: "Not correct. There was no signature or confession in the code. That absence is exactly why attribution had to be assembled from indirect signals like cost, precision, and inside knowledge." },
+        { t: "The analysts lacked the technical skill to determine authorship from the code.", ok: false,
+          f: "Not correct, and it inverts the situation. These were highly capable teams. Their restraint reflected a judgment about what the evidence could support, not a gap in ability." },
+        { t: "Attribution is always impossible, so responsible analysts never name anyone.", ok: false,
+          f: "Not correct — too absolute. Attribution is difficult and probabilistic, not impossible, and security firms do name actors when evidence warrants. The question is always what standard of proof a specific claim meets." }
+      ]
+    }
+  ];
+
+  var LETTERS = ["A", "B", "C", "D"];
+
+  function shuffle(array) {
+    var a = array.slice();
+    for (var i = a.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var tmp = a[i]; a[i] = a[j]; a[j] = tmp;
+    }
+    return a;
+  }
+
+  var quizEl = document.getElementById("quiz");
+  var progEl = document.getElementById("q-progress");
+  var progText = document.getElementById("q-progress-text");
+  var scoreEl = document.getElementById("q-score");
+  var firstAttempt = [];
+
+  function updateScore() {
+    var answered = firstAttempt.filter(function (v) { return v !== undefined; }).length;
+    progEl.value = answered;
+    progText.textContent = answered + " of " + QUIZ.length + " answered";
+    if (answered === QUIZ.length) {
+      var right = firstAttempt.filter(function (v) { return v === true; }).length;
+      var msg = "First-attempt score: " + right + " out of " + QUIZ.length + ". ";
+      if (right === QUIZ.length) { msg += "All correct. Move on to the discussion questions — those are where the real work is."; }
+      else if (right >= 4) { msg += "Solid. Read the feedback on the ones you missed, then write your plan below."; }
+      else { msg += "Worth another pass through the timeline and close reading tabs before class. This is a self-check, not a grade."; }
+      scoreEl.textContent = msg;
+    } else {
+      scoreEl.textContent = "First-attempt score will appear here once you have answered all " + QUIZ.length + ".";
+    }
+  }
+
+  function buildQuiz() {
+    quizEl.innerHTML = "";
+    firstAttempt = new Array(QUIZ.length);
+    QUIZ.forEach(function (q, qi) {
+      var card = document.createElement("div");
+      card.className = "q-card";
+
+      var count = document.createElement("span");
+      count.className = "q-count";
+      count.textContent = "Question " + (qi + 1) + " of " + QUIZ.length;
+
+      var stem = document.createElement("p");
+      stem.className = "q-stem";
+      stem.id = "stem-" + qi;
+      stem.textContent = q.stem;
+
+      var group = document.createElement("div");
+      group.setAttribute("role", "group");
+      group.setAttribute("aria-labelledby", "stem-" + qi);
+
+      var fb = document.createElement("p");
+      fb.className = "fb";
+      fb.id = "fb-" + qi;
+      fb.hidden = true;
+      fb.setAttribute("role", "status");
+      fb.setAttribute("aria-live", "polite");
+
+      shuffle(q.opts).forEach(function (opt, oi) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.className = "opt";
+        b.innerHTML = '<span class="mark" aria-hidden="true">' + LETTERS[oi] + ".</span>" + opt.t;
+        b.addEventListener("click", function () {
+          if (firstAttempt[qi] === undefined) { firstAttempt[qi] = !!opt.ok; }
+          Array.prototype.forEach.call(group.querySelectorAll(".opt"), function (o) {
+            o.classList.remove("is-correct", "is-wrong");
+          });
+          b.classList.add(opt.ok ? "is-correct" : "is-wrong");
+          fb.className = "fb " + (opt.ok ? "good" : "bad");
+          fb.innerHTML = '<span class="verdict">' + (opt.ok ? "Correct." : "Not this one.") + "</span>" + opt.f;
+          fb.hidden = false;
+          updateScore();
+        });
+        group.appendChild(b);
+      });
+
+      card.appendChild(count);
+      card.appendChild(stem);
+      card.appendChild(group);
+      card.appendChild(fb);
+      quizEl.appendChild(card);
+    });
+    updateScore();
+  }
+  buildQuiz();
+
+  document.getElementById("quiz-reset").addEventListener("click", function () {
+    buildQuiz();
+    document.getElementById("tab-quiz").focus();
+  });
+})();
+</script>
+</body>
+</html>
