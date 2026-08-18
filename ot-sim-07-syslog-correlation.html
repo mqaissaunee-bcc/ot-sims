@@ -465,6 +465,69 @@ footer.site-foot p { margin: .2rem 0; }
 .gdots i.on { background: var(--loop); }
 .gdots i.done { background: var(--ink-3); border-color: var(--ink-3); }
 
+/* ---- tooltips on the drawings -------------------------------------------
+   Any SVG group carrying data-tip explains itself on hover, on focus and on
+   tap. Focus matters as much as hover: a keyboard user has to be able to ask
+   what a symbol is without a mouse. */
+.otip {
+  position: fixed; z-index: 60; max-width: 290px; pointer-events: none;
+  background: var(--ink); color: var(--panel);
+  border-radius: var(--radius); padding: .45rem .6rem;
+  font-size: .8rem; line-height: 1.45;
+  box-shadow: 0 4px 16px rgba(0,0,0,.28);
+  opacity: 0; transition: opacity .09s linear;
+}
+.otip.on { opacity: 1; }
+.otip b {
+  display: block; font-family: var(--mono); font-size: .68rem;
+  letter-spacing: .08em; margin-bottom: .15rem; color: var(--live);
+}
+[data-tip] { cursor: help; }
+[data-tip]:focus-visible { outline: 2px solid var(--live); outline-offset: 1px; }
+
+/* ---- presenter dock ------------------------------------------------------
+   The controls that matter during a demonstration live at the bottom of a
+   long page, and the drawing they act on lives at the top. On a projector
+   that means scrolling mid-sentence. This pins the fault deck to the foot of
+   the viewport so both are visible at once. Off by default: a student
+   reading top to bottom does not need it. */
+.dock {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 50;
+  background: var(--card); border-top: 2px solid var(--loop);
+  box-shadow: 0 -6px 20px rgba(0,0,0,.14);
+  max-height: 46vh; display: flex; flex-direction: column;
+}
+.dockhead {
+  display: flex; align-items: center; gap: .6rem; flex-wrap: wrap;
+  padding: .4rem .8rem; border-bottom: 1px solid var(--rule-soft);
+  background: var(--panel-deep);
+}
+.dockhead .k {
+  font-family: var(--mono); font-size: .62rem; letter-spacing: .13em;
+  text-transform: uppercase; color: var(--loop); font-weight: 700;
+}
+.dockhead .spacer { margin-left: auto; }
+.dockhead .st { font-family: var(--mono); font-size: .72rem; color: var(--ink-2); }
+.dockbody { overflow: auto; padding: .55rem .8rem .7rem; }
+.dockcols { display: grid; gap: .55rem; }
+@media (min-width: 820px) { .dockcols { grid-template-columns: repeat(3, 1fr); } }
+.dockcol .lbl {
+  font-family: var(--mono); font-size: .58rem; letter-spacing: .12em;
+  text-transform: uppercase; font-weight: 700; margin-bottom: .25rem; display: block;
+}
+.dockcol.mech .lbl { color: var(--amber); }
+.dockcol.conf .lbl { color: var(--loop); }
+.dockcol.advr .lbl { color: var(--violet); }
+.dockcol button {
+  display: block; width: 100%; text-align: left; margin-bottom: .25rem;
+  min-height: 40px; font-size: .78rem; padding: .3rem .5rem; line-height: 1.3;
+}
+.dockcol.mech button[aria-pressed="true"] { background: var(--amber); color: var(--card); border-color: var(--amber); }
+.dockcol.conf button[aria-pressed="true"] { background: var(--loop); color: var(--card); border-color: var(--loop); }
+.dockcol.advr button[aria-pressed="true"] { background: var(--violet); color: var(--card); border-color: var(--violet); }
+.dockact { display: flex; gap: .4rem; flex-wrap: wrap; margin-top: .5rem; }
+.dockact button { min-height: 42px; font-size: .8rem; }
+
 /* ---- SVG styling in CSS rather than presentation attributes -------------- */
 #laneSvg .lanebg    { fill: var(--panel-deep); }
 #laneSvg .lanebg.alt { fill: var(--card); }
@@ -560,6 +623,8 @@ table.ev td.seq.gap { color: var(--fault); font-weight: 700; }
       <button id="fsReset" aria-label="Reset text size to 100 per cent">100%</button>
       <button id="fsUp" aria-label="Increase text size">A+</button>
     </div>
+
+    <button id="presentBtn" class="btn-sm" aria-pressed="false">Presenter</button>
     <button id="themeBtn" class="btn-sm" aria-pressed="false">Dark</button>
   </div>
 </header>
@@ -866,6 +931,231 @@ table.ev td.seq.gap { color: var(--fault); font-weight: 700; }
 </footer>
 
 <script>
+
+/* ============================================================================
+ * TOOLTIPS AND PRESENTER DOCK — shared across every bench
+ * ========================================================================= */
+(function () {
+  'use strict';
+
+  /* ------------------------------- tooltips ------------------------------ */
+  var tip = null, tipFor = null;
+
+  function ensureTip() {
+    if (tip) { return tip; }
+    tip = document.createElement('div');
+    tip.className = 'otip';
+    tip.setAttribute('role', 'tooltip');
+    document.body.appendChild(tip);
+    return tip;
+  }
+
+  function showTip(el) {
+    var raw = el.getAttribute('data-tip');
+    if (!raw) { return; }
+    var t = ensureTip();
+    var parts = raw.split('|');
+    while (t.firstChild) { t.removeChild(t.firstChild); }
+    if (parts.length > 1) {
+      var b = document.createElement('b'); b.textContent = parts[0];
+      t.appendChild(b);
+      t.appendChild(document.createTextNode(parts.slice(1).join('|')));
+    } else {
+      t.appendChild(document.createTextNode(raw));
+    }
+    var r = el.getBoundingClientRect();
+    t.className = 'otip on';
+    var w = t.offsetWidth, h = t.offsetHeight;
+    var x = r.left + r.width / 2 - w / 2;
+    var y = r.top - h - 10;
+    if (y < 6) { y = r.bottom + 10; }
+    if (x < 6) { x = 6; }
+    if (x + w > window.innerWidth - 6) { x = window.innerWidth - w - 6; }
+    t.style.left = Math.round(x) + 'px';
+    t.style.top = Math.round(y) + 'px';
+    tipFor = el;
+  }
+
+  function hideTip() {
+    if (tip) { tip.className = 'otip'; }
+    tipFor = null;
+  }
+
+  function nearestTip(node) {
+    while (node && node !== document.body) {
+      if (node.getAttribute && node.getAttribute('data-tip')) { return node; }
+      node = node.parentNode;
+    }
+    return null;
+  }
+
+  function wireTips() {
+    document.addEventListener('pointerover', function (e) {
+      var el = nearestTip(e.target);
+      if (el) { showTip(el); } else if (tipFor) { hideTip(); }
+    });
+    document.addEventListener('pointerdown', function (e) {
+      var el = nearestTip(e.target);
+      if (el) { showTip(el); } else { hideTip(); }
+    });
+    document.addEventListener('focusin', function (e) {
+      var el = nearestTip(e.target);
+      if (el) { showTip(el); }
+    });
+    document.addEventListener('focusout', hideTip);
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { hideTip(); } });
+    window.addEventListener('scroll', hideTip, true);
+  }
+
+  /* ---------------------------- presenter dock --------------------------- */
+  var dock = null, mirrors = [], on = false;
+  var CATN = { mech: 'Mechanical', conf: 'Configuration', advr: 'Adversarial' };
+
+  function sourceButtons() {
+    return [].slice.call(document.querySelectorAll('.fbtn'));
+  }
+
+  function catOfButton(b) {
+    var n = b.parentNode;
+    while (n && n !== document.body) {
+      if (n.className && typeof n.className === 'string') {
+        if (n.className.indexOf('mech') >= 0) { return 'mech'; }
+        if (n.className.indexOf('conf') >= 0) { return 'conf'; }
+        if (n.className.indexOf('advr') >= 0) { return 'advr'; }
+      }
+      n = n.parentNode;
+    }
+    return 'mech';
+  }
+
+  function build() {
+    var srcs = sourceButtons();
+    if (!srcs.length) { return null; }
+    var d = document.createElement('div');
+    d.className = 'dock';
+    d.setAttribute('role', 'region');
+    d.setAttribute('aria-label', 'Presenter controls');
+
+    var head = document.createElement('div'); head.className = 'dockhead';
+    var k = document.createElement('span'); k.className = 'k'; k.textContent = 'Presenter';
+    var st = document.createElement('span'); st.className = 'st'; st.id = 'dockState';
+    st.textContent = 'No fault active';
+    var sp = document.createElement('span'); sp.className = 'spacer';
+    var top = document.createElement('button'); top.className = 'btn-sm'; top.id = 'dockTop';
+    top.textContent = 'Jump to the drawing';
+    var close = document.createElement('button'); close.className = 'btn-sm'; close.id = 'dockClose';
+    close.textContent = 'Close';
+    head.appendChild(k); head.appendChild(st); head.appendChild(sp);
+    head.appendChild(top); head.appendChild(close);
+
+    var body = document.createElement('div'); body.className = 'dockbody';
+    var cols = document.createElement('div'); cols.className = 'dockcols';
+    var groups = { mech: null, conf: null, advr: null };
+    mirrors = [];
+
+    for (var i = 0; i < srcs.length; i++) {
+      (function (src) {
+        var cat = catOfButton(src);
+        if (!groups[cat]) {
+          var col = document.createElement('div'); col.className = 'dockcol ' + cat;
+          var lbl = document.createElement('span'); lbl.className = 'lbl';
+          lbl.textContent = CATN[cat];
+          col.appendChild(lbl);
+          groups[cat] = col; cols.appendChild(col);
+        }
+        var b = document.createElement('button');
+        b.className = 'btn-sm';
+        b.textContent = src.textContent;
+        b.setAttribute('aria-pressed', src.getAttribute('aria-pressed') || 'false');
+        b.addEventListener('click', function () { src.click(); });
+        groups[cat].appendChild(b);
+        mirrors.push({ src: src, dst: b });
+      }(srcs[i]));
+    }
+    body.appendChild(cols);
+
+    var act = document.createElement('div'); act.className = 'dockact';
+    var pass = ['clearFaults', 'resetBtn', 'exStart'];
+    for (i = 0; i < pass.length; i++) {
+      (function (id) {
+        var src = document.getElementById(id);
+        if (!src) { return; }
+        var b = document.createElement('button');
+        b.className = 'btn-sm';
+        b.textContent = src.textContent;
+        b.addEventListener('click', function () { src.click(); });
+        act.appendChild(b);
+      }(pass[i]));
+    }
+    body.appendChild(act);
+
+    d.appendChild(head); d.appendChild(body);
+    document.body.appendChild(d);
+
+    close.addEventListener('click', function () { setOn(false); });
+    top.addEventListener('click', function () {
+      var target = document.querySelector('.rail-block') || document.getElementById('main');
+      if (target && target.scrollIntoView) { target.scrollIntoView({ block: 'start' }); }
+    });
+    return d;
+  }
+
+  function sync() {
+    if (!on || !dock) { return; }
+    for (var i = 0; i < mirrors.length; i++) {
+      var p = mirrors[i].src.getAttribute('aria-pressed') || 'false';
+      if (mirrors[i].dst.getAttribute('aria-pressed') !== p) {
+        mirrors[i].dst.setAttribute('aria-pressed', p);
+      }
+    }
+    var lbl = document.getElementById('activeFaultLbl');
+    var st = document.getElementById('dockState');
+    if (lbl && st && st.textContent !== lbl.textContent) { st.textContent = lbl.textContent; }
+    var pad = dock.offsetHeight;
+    if (document.body.style.paddingBottom !== pad + 'px') {
+      document.body.style.paddingBottom = pad + 'px';
+    }
+  }
+
+  function setOn(v) {
+    on = v;
+    var btn = document.getElementById('presentBtn');
+    if (v) {
+      if (!dock) { dock = build(); }
+      if (!dock) { on = false; return; }
+      dock.style.display = 'flex';
+      sync();
+    } else if (dock) {
+      dock.style.display = 'none';
+      document.body.style.paddingBottom = '';
+    }
+    if (btn) {
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      btn.textContent = on ? 'Exit presenter' : 'Presenter';
+    }
+  }
+
+  function wireDock() {
+    var btn = document.getElementById('presentBtn');
+    if (!btn) { return; }
+    if (!sourceButtons().length) { btn.style.display = 'none'; return; }
+    btn.addEventListener('click', function () { setOn(!on); });
+    window.setInterval(sync, 220);
+  }
+
+  window.OTSIM_UI = {
+    tipShown: function () { return tipFor; },
+    showTip: showTip, hideTip: hideTip,
+    presenting: function () { return on; },
+    setPresenting: setOn,
+    dock: function () { return dock; },
+    sync: sync
+  };
+
+  function start() { wireTips(); wireDock(); }
+  if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', start); }
+  else { start(); }
+}());
 window.OTSIM_STEPS = [
  {
   "t": "Read the log as given",

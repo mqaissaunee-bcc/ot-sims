@@ -465,6 +465,69 @@ footer.site-foot p { margin: .2rem 0; }
 .gdots i.on { background: var(--loop); }
 .gdots i.done { background: var(--ink-3); border-color: var(--ink-3); }
 
+/* ---- tooltips on the drawings -------------------------------------------
+   Any SVG group carrying data-tip explains itself on hover, on focus and on
+   tap. Focus matters as much as hover: a keyboard user has to be able to ask
+   what a symbol is without a mouse. */
+.otip {
+  position: fixed; z-index: 60; max-width: 290px; pointer-events: none;
+  background: var(--ink); color: var(--panel);
+  border-radius: var(--radius); padding: .45rem .6rem;
+  font-size: .8rem; line-height: 1.45;
+  box-shadow: 0 4px 16px rgba(0,0,0,.28);
+  opacity: 0; transition: opacity .09s linear;
+}
+.otip.on { opacity: 1; }
+.otip b {
+  display: block; font-family: var(--mono); font-size: .68rem;
+  letter-spacing: .08em; margin-bottom: .15rem; color: var(--live);
+}
+[data-tip] { cursor: help; }
+[data-tip]:focus-visible { outline: 2px solid var(--live); outline-offset: 1px; }
+
+/* ---- presenter dock ------------------------------------------------------
+   The controls that matter during a demonstration live at the bottom of a
+   long page, and the drawing they act on lives at the top. On a projector
+   that means scrolling mid-sentence. This pins the fault deck to the foot of
+   the viewport so both are visible at once. Off by default: a student
+   reading top to bottom does not need it. */
+.dock {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 50;
+  background: var(--card); border-top: 2px solid var(--loop);
+  box-shadow: 0 -6px 20px rgba(0,0,0,.14);
+  max-height: 46vh; display: flex; flex-direction: column;
+}
+.dockhead {
+  display: flex; align-items: center; gap: .6rem; flex-wrap: wrap;
+  padding: .4rem .8rem; border-bottom: 1px solid var(--rule-soft);
+  background: var(--panel-deep);
+}
+.dockhead .k {
+  font-family: var(--mono); font-size: .62rem; letter-spacing: .13em;
+  text-transform: uppercase; color: var(--loop); font-weight: 700;
+}
+.dockhead .spacer { margin-left: auto; }
+.dockhead .st { font-family: var(--mono); font-size: .72rem; color: var(--ink-2); }
+.dockbody { overflow: auto; padding: .55rem .8rem .7rem; }
+.dockcols { display: grid; gap: .55rem; }
+@media (min-width: 820px) { .dockcols { grid-template-columns: repeat(3, 1fr); } }
+.dockcol .lbl {
+  font-family: var(--mono); font-size: .58rem; letter-spacing: .12em;
+  text-transform: uppercase; font-weight: 700; margin-bottom: .25rem; display: block;
+}
+.dockcol.mech .lbl { color: var(--amber); }
+.dockcol.conf .lbl { color: var(--loop); }
+.dockcol.advr .lbl { color: var(--violet); }
+.dockcol button {
+  display: block; width: 100%; text-align: left; margin-bottom: .25rem;
+  min-height: 40px; font-size: .78rem; padding: .3rem .5rem; line-height: 1.3;
+}
+.dockcol.mech button[aria-pressed="true"] { background: var(--amber); color: var(--card); border-color: var(--amber); }
+.dockcol.conf button[aria-pressed="true"] { background: var(--loop); color: var(--card); border-color: var(--loop); }
+.dockcol.advr button[aria-pressed="true"] { background: var(--violet); color: var(--card); border-color: var(--violet); }
+.dockact { display: flex; gap: .4rem; flex-wrap: wrap; margin-top: .5rem; }
+.dockact button { min-height: 42px; font-size: .8rem; }
+
 /* ---- SVG styling in CSS rather than presentation attributes -------------- */
 #arcSvg .band      { fill: var(--panel-deep); }
 #arcSvg .band.alt  { fill: var(--card); }
@@ -665,6 +728,11 @@ table.key td.dc { font-family: var(--sans); font-size: .76rem; color: var(--ink-
             <li>Every bench also has a five-step <em>Guided walkthrough</em>, collapsed until asked for. It
               tells a student what to do, what to watch and why it matters, in order. Point anyone who looks
               lost at that button rather than talking them through it.</li>
+            <li><strong>Use presenter mode when you are at the projector.</strong> The button in the header
+              pins the fault controls to the foot of the screen, so you can inject a fault while the drawing
+              is still visible instead of scrolling to the bottom of the page and back.</li>
+            <li>Every symbol on a ladder rung or a control circuit explains itself on hover, on tap and on
+              keyboard focus. Worth mentioning to a room that has never read one.</li>
             <li>Pick a thread below rather than the whole suite. Two benches and a discussion make a good
               session; nine is a week.</li>
             <li>Project the demonstration, say nothing, and let the room reach the wrong conclusion first.
@@ -722,6 +790,10 @@ table.key td.dc { font-family: var(--sans); font-size: .76rem; color: var(--ink-
           <p>Current Chrome, Edge, Safari and Firefox. Dark mode follows the system setting with a manual
             toggle. Diagrams too wide for a phone get their own horizontal scroll rather than shrinking to
             illegibility.</p></div>
+        <div class="fact"><div class="k">Teaching at a projector</div>
+          <p>Presenter mode docks the fault controls to the bottom of the viewport so the drawing and the
+            controls are on screen together. Symbols on the ladder and circuit diagrams describe themselves
+            on hover or focus.</p></div>
         <div class="fact"><div class="k">Accessibility</div>
           <p>Keyboard reachable throughout, tap targets at or above 44 pixels, text contrast at or above
             4.5 to 1 in both themes, and every diagram carries a written description for screen readers.</p></div>
@@ -979,63 +1051,100 @@ table.key td.dc { font-family: var(--sans); font-size: .76rem; color: var(--ink-
   var BENCH = [
     { n: 0, file: 'ot-sim-00-reading-the-drawings.html', layer: 0,
       t: 'Reading the drawings',
-      pay: 'A rung you can click, one element at a time, until ladder logic reads like a sentence. Plus ' +
-           'instrument tags, the symbols the other benches use, and why a ladder diagram is not a wiring ' +
-           'diagram.',
+      pay: 'A rung you can click, one element at a time, until ladder logic reads like a sentence. Six ' +
+           'lessons build from a single contact to the real pump rung used in benches 02 and 03, with a ' +
+           'live truth table beside it. Also covers instrument tags like LIT-101, the symbols the other ' +
+           'benches use, and the distinction experienced people still get wrong: a ladder diagram is a ' +
+           'program, a control circuit is electricity, and only one of them can be changed from a ' +
+           'keyboard.',
       pre: 'The starting point', demo: '10 min', guided: '20 min', full: '30 min',
       threads: ['taster'] },
     { n: 1, file: 'ot-sim-01-current-loop-bench.html', layer: 1,
       t: 'The current loop bench',
-      pay: 'A level transmitter, a controller input, and the reason a 4\u201320 mA loop gives up the bottom ' +
-           'of its range: a dead wire becomes a value no working instrument can produce.',
+      pay: 'A level transmitter on a clearwell, wired to a controller input. Drive the level, then break ' +
+           'the loop four ways — cut wire, short, plugged sensing line, injected freeze — and watch ' +
+           'which failures the input card can name and which it cannot. The argument is live zero: a ' +
+           '4–20 mA loop gives up the bottom of its range so that a dead wire produces a value no ' +
+           'working instrument could send. Switch the same transmitter to 0–10 V and the identical break ' +
+           'becomes a calm, plausible zero.',
       pre: 'No prerequisites', demo: '2 min', guided: '15 min', full: '35 min',
       threads: ['taster', 'wrong'] },
     { n: 2, file: 'ot-sim-02-scan-cycle-io-image.html', layer: 2,
       t: 'The scan cycle and the I/O image',
-      pay: 'A controller never reads the plant, only a snapshot of it taken once a cycle. That explains a ' +
-           'vanishing pushbutton press and exactly where a write can reach.',
+      pay: 'One controller running a pump, with the scan cycle drawn as a timing budget and the input ' +
+           'and output image tables shown side by side against the real field. Step it phase by phase, ' +
+           'change an input while the logic is executing, and watch the program reason about a copy that ' +
+           'is already stale. Then miss a pushbutton press entirely, spend the scan budget on a ' +
+           'monitoring agent, and write into the output image so the pump runs while every rung ' +
+           'correctly says stop.',
       pre: 'Know what a PLC is', demo: '2 min', guided: '20 min', full: '45 min',
       threads: ['wrong'] },
     { n: 3, file: 'ot-sim-03-forcing-keyswitch.html', layer: 2,
       t: 'Forcing and the key switch',
-      pay: 'A force is a lie the controller was told to believe, and it outlives whoever told it. The only ' +
-           'thing physically in the way is a key somebody has to turn.',
+      pay: 'The same pump, seen from the controller faceplate: a mode keyswitch, status lamps, an I/O ' +
+           'terminal strip and a force table. Force the high level input and the clearwell overflows ' +
+           'while rung 1 behaves exactly as commissioned. The lamp shows the terminal and the logic uses ' +
+           'the force, so the two disagree four inches apart on the same equipment. A network attack is ' +
+           'refused outright with the key in RUN, and takes instantly in REMOTE — and the force survives ' +
+           'turning the key back.',
       pre: 'Helps to read a rung', demo: '2 min', guided: '20 min', full: '40 min',
       threads: ['wrong', 'copper'] },
     { n: 4, file: 'ot-sim-04-transport-delay.html', layer: 3,
       t: 'Transport delay and the blind window',
-      pay: 'Chlorine takes minutes to reach the analyser and how many depends on the flow. Detection built ' +
-           'on the outcome always arrives after the water has gone.',
+      pay: 'Chlorine dosing into a contact basin, drawn as parcels of water in flight so you can watch a ' +
+           'dose change travel toward the analyser. A PI loop closes on a measurement that is minutes ' +
+           'old, and the headline number is the blind window: transit plus analyser lag, recalculated ' +
+           'live, stretching past half an hour at low flow. Includes a setpoint walked down two ' +
+           'hundredths at a time, below every alarm threshold, until the plant is out of compliance with ' +
+           'nothing showing.',
       pre: 'No prerequisites', demo: '2 min', guided: '15 min', full: '40 min',
       threads: ['wrong'] },
     { n: 5, file: 'ot-sim-05-safety-system.html', layer: 4,
       t: 'The safety instrumented system',
-      pay: 'Run the same attack twice: once against a full set of protection layers, and once with one of ' +
-           'them quietly moved onto the network.',
+      pay: 'A bulk chemical tank protected by four layers: control loop, operator alarm, an independent ' +
+           'safety function with 2oo3 voting, and a bund. Read only by design — you can injure the ' +
+           'safety system but not edit it, because changing a certified safety function means ' +
+           're-validating it. Run an attack on the control system and the trip catches it; add a ' +
+           'maintenance override and the identical attack puts the tank on the floor. Proof testing ' +
+           'finds the stuck valve that reported healthy all along.',
       pre: 'No prerequisites', demo: '2 min', guided: '20 min', full: '45 min',
       threads: ['copper'] },
     { n: 6, file: 'ot-sim-06-historian-replay.html', layer: 5,
       t: 'The historian and what it threw away',
-      pay: 'Ten days of history and an excursion an operator remembers that the record does not show. ' +
-           'Retention and deadband are incident response decisions made years in advance.',
+      pay: 'Ten days of plant history with a scrub bar, retention tiers and the true process drawn ' +
+           'faintly behind what the archive actually kept. An operator remembers an excursion nine days ' +
+           'ago and the trend is flat. Tighten the deadband and extend retention and it appears, which ' +
+           'is the uncomfortable part: nobody attacked anything, the historian was sized for process ' +
+           'engineering by somebody worried about disk, and the settings were never revisited when the ' +
+           'question changed.',
       pre: 'Read a trend line', demo: '2 min', guided: '20 min', full: '40 min',
       threads: ['after'] },
     { n: 7, file: 'ot-sim-07-syslog-correlation.html', layer: 5,
       t: 'Syslog, NTP and the order of events',
-      pay: 'Nine entries, six devices, six clocks. The order the timestamps give you is coherent, ' +
-           'persuasive and backwards.',
+      pay: 'Nine log entries from six devices, laid out as swimlanes with the causal links drawn between ' +
+           'them. Sorted by timestamp the record says an alarm fired and an engineer then changed a ' +
+           'setpoint — coherent, professional and backwards, because only two of the six clocks are ' +
+           'synchronised. Measure each offset against a known good reference, watch causality snap back, ' +
+           'and find out why reconciling in the wrong dependency order gives a confidently wrong answer.',
       pre: 'No prerequisites', demo: '2 min', guided: '15 min', full: '35 min',
       threads: ['after'] },
     { n: 8, file: 'ot-sim-08-motor-starter.html', layer: 1,
       t: 'The motor starter and the hardwired circuit',
-      pay: 'What a completely compromised controller can and cannot do to a spinning motor. Three of the ' +
-           'five protections are copper.',
+      pay: 'A 40 HP motor starter drawn as two circuits: three-phase power on the left, the 120 V ' +
+           'control circuit on the right, with a dashed boundary around the part the controller cannot ' +
+           'reach. Assert the start command from a compromised controller, then press the physical ' +
+           'emergency stop — the motor stops and the command stays asserted, doing nothing. Route that ' +
+           'stop through the controller to save a pair of wires and the same button does nothing at all.',
       pre: 'Electrical, not logic', demo: '2 min', guided: '15 min', full: '40 min',
       threads: ['taster', 'copper'] },
     { n: 9, file: 'ot-sim-09-scenario-runner.html', layer: 6,
       t: 'The scenario runner',
-      pay: 'Nine incidents, an evidence board and a time budget that will not stretch to everything. Scores ' +
-           'whether you were right and, separately, whether you could have known.',
+      pay: 'Nine incidents drawn from the other benches, presented the way they arrive in a plant: a ' +
+           'paragraph from the previous shift and a list of checks you could make. Every check costs ' +
+           'time from a sixty minute budget, the cheap control room evidence is ambiguous, and the ' +
+           'decisive item is usually a walk to the panel. Scores three outcomes, not two — right and ' +
+           'justified, right but you could not have known, and wrong column — because in a report the ' +
+           'middle one reads exactly like the first.',
       pre: 'Best after the others', demo: '\u2014', guided: '30 min', full: '75 min',
       threads: ['taster', 'after'] }
   ];
