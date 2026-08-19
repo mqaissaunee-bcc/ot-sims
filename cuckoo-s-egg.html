@@ -1,0 +1,1519 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reading Companion: The Cuckoo's Egg — Introduction to Security</title>
+<meta name="description" content="An accessible, self-contained interactive reading module for Cliff Stoll's The Cuckoo's Egg, built for introductory security students reading online or on a phone.">
+<style>
+  :root{
+    /* Palette: institutional blue and gray on a light background */
+    --bg:#f4f6f9;
+    --surface:#ffffff;
+    --surface-2:#e9eef4;
+    --surface-3:#dde5ee;
+    --ink:#101d29;
+    --ink-2:#3c5164;
+    --brand:#12456f;
+    --brand-strong:#0c3253;
+    --brand-tint:#e4edf6;
+    --line:#c3d0dd;
+    --line-strong:#6b8199;
+    --focus:#8a4300;
+    --ok:#125c2e;
+    --ok-bg:#e3f2e8;
+    --warn:#8a2a16;
+    --warn-bg:#fbe8e3;
+    --code-bg:#eef2f7;
+
+    --ff-display:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,"Times New Roman",serif;
+    --ff-body:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    --ff-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+
+    --sp-1:.25rem; --sp-2:.5rem; --sp-3:.75rem; --sp-4:1rem;
+    --sp-5:1.5rem; --sp-6:2rem; --sp-7:3rem;
+    --radius:10px;
+    --shadow:0 1px 2px rgba(16,29,41,.10), 0 4px 14px rgba(16,29,41,.06);
+  }
+
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#0e1620;
+      --surface:#15212d;
+      --surface-2:#1c2a38;
+      --surface-3:#243444;
+      --ink:#e8eff6;
+      --ink-2:#b3c4d4;
+      --brand:#8dbdea;
+      --brand-strong:#b6d6f5;
+      --brand-tint:#1b2c3d;
+      --line:#33475c;
+      --line-strong:#5d768f;
+      --focus:#ffcc66;
+      --ok:#8fe0ac;
+      --ok-bg:#12301f;
+      --warn:#ffb3a1;
+      --warn-bg:#3a1b13;
+      --code-bg:#101c27;
+      --shadow:0 1px 2px rgba(0,0,0,.5), 0 4px 14px rgba(0,0,0,.35);
+    }
+  }
+
+  *{box-sizing:border-box;}
+  html{-webkit-text-size-adjust:100%;}
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--ink);
+    font-family:var(--ff-body);
+    font-size:17px;
+    line-height:1.6;
+    overflow-x:hidden;
+  }
+  .wrap{max-width:52rem;margin:0 auto;padding:0 var(--sp-4) var(--sp-7);}
+
+  .skip-link{
+    position:absolute;left:var(--sp-2);top:-100px;z-index:50;
+    background:var(--surface);color:var(--ink);
+    border:2px solid var(--brand);border-radius:var(--radius);
+    padding:var(--sp-3) var(--sp-4);text-decoration:none;font-weight:600;
+  }
+  .skip-link:focus{top:var(--sp-2);}
+
+  a{color:var(--brand);}
+  a:hover{color:var(--brand-strong);}
+
+  :focus-visible{
+    outline:3px solid var(--focus);
+    outline-offset:2px;
+    border-radius:4px;
+  }
+
+  h1,h2,h3,h4{font-family:var(--ff-display);line-height:1.2;margin:0 0 var(--sp-3);font-weight:600;}
+  h1{font-size:clamp(1.6rem,5.2vw,2.4rem);letter-spacing:-.01em;}
+  h2{font-size:clamp(1.2rem,3.8vw,1.5rem);}
+  h3{font-size:clamp(1.05rem,3.2vw,1.2rem);margin-top:var(--sp-5);}
+  h4{font-size:1rem;font-family:var(--ff-body);font-weight:700;margin-top:var(--sp-4);}
+  p{margin:0 0 var(--sp-4);}
+  ul,ol{margin:0 0 var(--sp-4);padding-left:1.3rem;}
+  li{margin-bottom:var(--sp-2);}
+
+  header.masthead{
+    background:var(--surface);
+    border-bottom:3px solid var(--brand);
+    padding:var(--sp-5) 0 var(--sp-5);
+    margin-bottom:var(--sp-5);
+  }
+  .eyebrow{
+    font-family:var(--ff-mono);
+    font-size:.72rem;
+    letter-spacing:.14em;
+    text-transform:uppercase;
+    color:var(--ink-2);
+    margin:0 0 var(--sp-2);
+  }
+  .lede{font-size:1.05rem;color:var(--ink-2);margin-bottom:var(--sp-4);}
+  .meta{
+    font-size:.85rem;color:var(--ink-2);
+    border-top:1px solid var(--line);padding-top:var(--sp-3);margin:0;
+  }
+
+  .outcomes{
+    background:var(--brand-tint);
+    border:1px solid var(--line);
+    border-left:6px solid var(--brand);
+    border-radius:var(--radius);
+    padding:var(--sp-4);
+    margin-bottom:var(--sp-5);
+  }
+  .outcomes h2{margin-bottom:var(--sp-2);font-size:1.1rem;}
+  .outcomes ol{margin-bottom:0;}
+
+  /* ---- Buttons ---- */
+  button{font-family:inherit;font-size:1rem;}
+  .btn{
+    min-height:44px;min-width:44px;
+    padding:var(--sp-2) var(--sp-4);
+    background:var(--surface);
+    color:var(--brand-strong);
+    border:2px solid var(--line-strong);
+    border-radius:var(--radius);
+    cursor:pointer;
+    font-weight:600;
+    line-height:1.3;
+  }
+  .btn:hover{background:var(--surface-2);border-color:var(--brand);}
+  .btn-primary{background:var(--brand);color:#fff;border-color:var(--brand);}
+  @media (prefers-color-scheme: dark){
+    .btn-primary{background:var(--brand-tint);color:var(--brand-strong);border-color:var(--brand);}
+  }
+  .btn-primary:hover{background:var(--brand-strong);color:#fff;}
+  @media (prefers-color-scheme: dark){
+    .btn-primary:hover{background:var(--surface-3);color:var(--brand-strong);}
+  }
+  .btn-row{display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-bottom:var(--sp-4);}
+
+  /* ---- Accordion sections ---- */
+  .acc{
+    background:var(--surface);
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    margin-bottom:var(--sp-3);
+    box-shadow:var(--shadow);
+    overflow:hidden;
+  }
+  .acc-btn{
+    display:flex;align-items:center;gap:var(--sp-3);
+    width:100%;min-height:56px;
+    padding:var(--sp-3) var(--sp-4);
+    background:var(--surface);
+    border:0;border-left:6px solid var(--brand);
+    color:var(--ink);
+    text-align:left;cursor:pointer;
+    font-family:var(--ff-display);
+    font-size:1.1rem;font-weight:600;
+  }
+  .acc-btn:hover{background:var(--surface-2);}
+  .acc-btn .chev{
+    flex:0 0 auto;width:1.1rem;height:1.1rem;
+    border-right:3px solid var(--brand);
+    border-bottom:3px solid var(--brand);
+    transform:rotate(45deg);
+    transition:transform .18s ease;
+    margin-right:var(--sp-1);
+  }
+  .acc-btn[aria-expanded="true"] .chev{transform:rotate(-135deg);}
+  .acc-btn .num{
+    font-family:var(--ff-mono);font-size:.75rem;
+    color:var(--ink-2);flex:0 0 auto;
+  }
+  .acc-panel{padding:var(--sp-2) var(--sp-4) var(--sp-4);border-top:1px solid var(--line);}
+  .acc-panel[hidden]{display:none;}
+
+  /* ---- Nested reveal items (timeline, passages, hops) ---- */
+  .item{border:1px solid var(--line);border-radius:var(--radius);margin-bottom:var(--sp-2);background:var(--surface-2);}
+  .item-btn{
+    display:block;width:100%;min-height:44px;
+    padding:var(--sp-3);
+    background:transparent;border:0;color:var(--ink);
+    text-align:left;cursor:pointer;font-weight:600;
+  }
+  .item-btn:hover{background:var(--surface-3);}
+  .item-btn .date{
+    display:block;font-family:var(--ff-mono);
+    font-size:.76rem;letter-spacing:.06em;text-transform:uppercase;
+    color:var(--ink-2);margin-bottom:2px;
+  }
+  .item-btn .state{
+    display:inline-block;font-family:var(--ff-mono);font-size:.72rem;
+    color:var(--ink-2);margin-left:var(--sp-2);font-weight:400;
+  }
+  .item-panel{padding:0 var(--sp-3) var(--sp-3);border-top:1px solid var(--line);background:var(--surface);}
+  .item-panel[hidden]{display:none;}
+  .item-panel p:first-child{margin-top:var(--sp-3);}
+  .guide{
+    background:var(--brand-tint);
+    border-left:4px solid var(--brand);
+    padding:var(--sp-3);border-radius:0 var(--radius) var(--radius) 0;
+    margin:0;
+  }
+  .guide strong{display:block;font-size:.78rem;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-2);font-family:var(--ff-mono);}
+
+  /* ---- Callouts ---- */
+  .note{
+    background:var(--surface-2);border:1px solid var(--line);
+    border-radius:var(--radius);padding:var(--sp-4);margin:0 0 var(--sp-4);
+  }
+  .note h4{margin-top:0;}
+  .worked{
+    background:var(--code-bg);border:1px dashed var(--line-strong);
+    border-radius:var(--radius);padding:var(--sp-4);margin:0 0 var(--sp-4);
+  }
+  code,.mono{font-family:var(--ff-mono);font-size:.92em;background:var(--code-bg);padding:1px 4px;border-radius:4px;}
+  .worked code{background:transparent;padding:0;}
+
+  /* ---- The hop chain (signature element) ---- */
+  .chain{list-style:none;margin:0 0 var(--sp-4);padding:0;}
+  .chain li{position:relative;margin:0 0 var(--sp-2);padding-left:1.6rem;}
+  .chain li::before{
+    content:"";position:absolute;left:.42rem;top:0;bottom:0;
+    width:2px;background:var(--line-strong);
+  }
+  .chain li:last-child::before{bottom:auto;height:1.4rem;}
+  .chain li::after{
+    content:"";position:absolute;left:0;top:1.1rem;
+    width:.9rem;height:.9rem;border-radius:50%;
+    background:var(--surface);border:3px solid var(--brand);
+  }
+  .chain .item{margin-bottom:0;}
+  .hop-label{font-family:var(--ff-mono);font-size:.74rem;color:var(--ink-2);display:block;letter-spacing:.06em;text-transform:uppercase;}
+
+  /* ---- Evidence sorter ---- */
+  .sorter{border:1px solid var(--line);border-radius:var(--radius);padding:var(--sp-3);margin-bottom:var(--sp-3);background:var(--surface-2);}
+  .sorter p.stmt{margin:0 0 var(--sp-3);}
+  .sorter .btn-row{margin-bottom:var(--sp-2);}
+  .verdict{margin:0;padding:var(--sp-3);border-radius:var(--radius);font-size:.95rem;}
+  .verdict[hidden]{display:none;}
+  .verdict.good{background:var(--ok-bg);border:1px solid var(--ok);color:var(--ink);}
+  .verdict.bad{background:var(--warn-bg);border:1px solid var(--warn);color:var(--ink);}
+  .tag{font-family:var(--ff-mono);font-size:.78rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;}
+
+  /* ---- Reflection ---- */
+  .prompt{border:1px solid var(--line);border-radius:var(--radius);padding:var(--sp-3);margin-bottom:var(--sp-3);background:var(--surface-2);}
+  .prompt label{display:block;font-weight:600;margin-bottom:var(--sp-2);}
+  .kind{
+    display:inline-block;font-family:var(--ff-mono);font-size:.7rem;
+    letter-spacing:.1em;text-transform:uppercase;color:var(--ink-2);
+    border:1px solid var(--line-strong);border-radius:4px;
+    padding:1px 6px;margin-bottom:var(--sp-2);
+  }
+  textarea{
+    width:100%;min-height:88px;padding:var(--sp-3);
+    font-family:var(--ff-body);font-size:1rem;line-height:1.5;
+    color:var(--ink);background:var(--surface);
+    border:2px solid var(--line-strong);border-radius:var(--radius);
+    resize:vertical;
+  }
+  .saved-note{font-size:.8rem;color:var(--ink-2);margin:var(--sp-1) 0 0;min-height:1.2em;font-family:var(--ff-mono);}
+
+  progress{width:100%;height:14px;}
+
+  /* ---- Discussion ---- */
+  .dq{border-left:4px solid var(--brand);padding:var(--sp-2) 0 var(--sp-2) var(--sp-3);margin-bottom:var(--sp-4);}
+  .dq .labels{font-family:var(--ff-mono);font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-2);display:block;margin-bottom:var(--sp-1);}
+  .dq p{margin:0;}
+
+  /* ---- Glossary ---- */
+  .filter-row{margin-bottom:var(--sp-3);}
+  .filter-row label{display:block;font-weight:600;margin-bottom:var(--sp-2);}
+  input[type="search"],input[type="text"]{
+    width:100%;min-height:44px;padding:var(--sp-2) var(--sp-3);
+    font-family:var(--ff-body);font-size:1rem;
+    color:var(--ink);background:var(--surface);
+    border:2px solid var(--line-strong);border-radius:var(--radius);
+  }
+  .gloss{list-style:none;margin:0;padding:0;}
+  .gloss li{
+    border-bottom:1px solid var(--line);padding:var(--sp-3) 0;margin:0;
+  }
+  .gloss li[hidden]{display:none;}
+  .gloss dfn{font-style:normal;font-weight:700;font-family:var(--ff-display);font-size:1.05rem;}
+  .gloss .order{font-family:var(--ff-mono);font-size:.72rem;color:var(--ink-2);margin-left:var(--sp-2);}
+  .gloss .why{display:block;margin-top:var(--sp-2);font-size:.92rem;color:var(--ink-2);}
+  .gloss .why b{color:var(--ink);}
+
+  /* ---- Quiz ---- */
+  .q{border:1px solid var(--line);border-radius:var(--radius);padding:var(--sp-4);margin-bottom:var(--sp-4);background:var(--surface-2);}
+  .q h3{margin-top:0;}
+  .q .qnum{font-family:var(--ff-mono);font-size:.75rem;color:var(--ink-2);letter-spacing:.08em;text-transform:uppercase;display:block;}
+  .opts{list-style:none;margin:0 0 var(--sp-2);padding:0;}
+  .opts li{margin-bottom:var(--sp-2);}
+  .opt-btn{
+    display:block;width:100%;min-height:44px;
+    padding:var(--sp-3);text-align:left;
+    background:var(--surface);color:var(--ink);
+    border:2px solid var(--line-strong);border-radius:var(--radius);
+    cursor:pointer;line-height:1.4;
+  }
+  .opt-btn:hover{background:var(--brand-tint);border-color:var(--brand);}
+  .opt-btn[data-mark="correct"]{border-color:var(--ok);background:var(--ok-bg);}
+  .opt-btn[data-mark="incorrect"]{border-color:var(--warn);background:var(--warn-bg);}
+  .opt-btn .mark{font-family:var(--ff-mono);font-weight:700;}
+  .fb{margin:0 0 var(--sp-2);padding:var(--sp-3);border-radius:var(--radius);font-size:.95rem;}
+  .fb[hidden]{display:none;}
+  .fb.good{background:var(--ok-bg);border:1px solid var(--ok);}
+  .fb.bad{background:var(--warn-bg);border:1px solid var(--warn);}
+  .score{
+    background:var(--brand-tint);border:1px solid var(--brand);
+    border-radius:var(--radius);padding:var(--sp-4);font-weight:600;
+  }
+
+  footer.site{
+    border-top:1px solid var(--line);
+    margin-top:var(--sp-6);padding-top:var(--sp-4);
+    font-size:.85rem;color:var(--ink-2);
+  }
+  .visually-hidden{
+    position:absolute!important;width:1px;height:1px;
+    padding:0;margin:-1px;overflow:hidden;
+    clip:rect(0 0 0 0);white-space:nowrap;border:0;
+  }
+
+  @media (prefers-reduced-motion: reduce){
+    *{transition:none!important;animation:none!important;scroll-behavior:auto!important;}
+  }
+  @media (min-width:600px){
+    body{font-size:18px;}
+    .wrap{padding:0 var(--sp-5) var(--sp-7);}
+  }
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to main content</a>
+
+<header class="masthead">
+  <div class="wrap">
+    <p class="eyebrow">Reading companion · Introduction to Security</p>
+    <h1>The Cuckoo's Egg</h1>
+    <p class="lede">How a 75-cent bookkeeping error at a physics lab in Berkeley turned into the first well-documented case of computer espionage — and why an intro security course still starts here.</p>
+    <p class="meta">Source: Clifford Stoll, <em>The Cuckoo's Egg: Tracking a Spy Through the Maze of Computer Espionage</em> (Doubleday, 1989). Work through this module alongside the book. Your writing is saved in this browser only.</p>
+  </div>
+</header>
+
+<main id="main" class="wrap">
+
+  <section class="outcomes" aria-labelledby="lo-h">
+    <h2 id="lo-h">What you will be able to do</h2>
+    <ol>
+      <li><strong>Apply</strong> the detection-to-attribution sequence from the book — notice an anomaly, preserve a record, trace the path, connect the hops, decide on a response — to a new intrusion scenario, naming what evidence or control does the work at each step.</li>
+      <li><strong>Analyze and evaluate</strong> claims about this case by separating primary from secondary sources and evidence from inference, and judging which conclusions the available record actually supports.</li>
+    </ol>
+  </section>
+
+  <div class="btn-row">
+    <button type="button" class="btn" id="expand-all-sections">Open all sections</button>
+    <button type="button" class="btn" id="collapse-all-sections">Close all sections</button>
+    <button type="button" class="btn" id="clear-all">Clear my saved work</button>
+  </div>
+  <p class="saved-note" id="global-status" role="status" aria-live="polite"></p>
+
+  <!-- ============ 1. CORE OVERVIEW ============ -->
+  <section class="acc" aria-labelledby="s1-btn">
+    <h2 style="margin:0;">
+      <button type="button" class="acc-btn" id="s1-btn" aria-expanded="true" aria-controls="s1-panel" data-section="s1">
+        <span class="chev" aria-hidden="true"></span>
+        <span><span class="num">01</span> Core overview</span>
+      </button>
+    </h2>
+    <div class="acc-panel" id="s1-panel" role="region" aria-labelledby="s1-btn">
+      <h3>What this book is</h3>
+      <p>In August 1986, Clifford Stoll was a 36-year-old astronomer who had run out of grant money and taken a job running computers at Lawrence Berkeley Laboratory in California. His first assignment was dull: two billing programs disagreed by 75 cents about who had used the lab's computers. Instead of writing the gap off, he chased it. The gap turned out to be an intruder.</p>
+      <p>The book is Stoll's own first-person account of the ten months that followed. It is a memoir, not a textbook, and it reads like a detective story: cheap printers wired to phone lines, a sleeping bag under a desk, and an astronomer arguing with federal agencies who each said the case belonged to someone else. The trail ended in Hannover, West Germany, with a man selling stolen military and research data to the Soviet KGB.</p>
+
+      <h3>Why an intro security course starts here</h3>
+      <p>Almost every idea in a first security course shows up in this story before those ideas had names. There were no security operations centers, no intrusion detection products, no incident response playbooks, and no cybercrime statutes worth much. Stoll had to invent the practice as he went — which means you can watch the reasoning instead of memorizing the vocabulary. When you later meet the word <em>indicator</em> or <em>lateral movement</em> or <em>chain of custody</em> in a certification objective, you will already have a picture attached to it.</p>
+      <p>The technology is genuinely old. Connections ran at 1200 or 2400 bits per second — slow enough that Stoll could read the intruder's typing in real time. Passwords crossed the network in the clear. The military's network, Milnet, had split off from the research Arpanet, but the trust between machines stayed friendly. None of that dates the <em>lessons</em>; it just makes them easier to see.</p>
+
+      <h3>Five ideas to track as you read</h3>
+      <ol>
+        <li><strong>An anomaly is data.</strong> Small unexplained differences are not noise to be smoothed away. The whole case exists because one person refused to round 75 cents to zero.</li>
+        <li><strong>A record beats a memory.</strong> Stoll printed every keystroke of every session. Those printouts let him analyze at leisure, prove claims to skeptical officials, and hand something usable to investigators.</li>
+        <li><strong>Trust is the attack surface.</strong> The intruder rarely broke anything clever. He used unchanged default passwords, reused credentials, and the assumption that a machine on the network was a friend.</li>
+        <li><strong>Attribution is slow, social, and legal.</strong> Following packets was the easy part. Getting phone companies, universities, three-letter agencies, and a foreign government to act took months.</li>
+        <li><strong>Deception is a defensive tool.</strong> The fake "SDInet" files Stoll invented are the first widely documented honeypot. Watching an adversary is sometimes worth more than locking him out.</li>
+      </ol>
+
+      <div class="note">
+        <h4>Reading on a phone? Use this pattern.</h4>
+        <p>The book is about 320 pages and moves in short chapters. Read two or three chapters, then come back and open one timeline entry and one passage. Ten minutes of reading plus five minutes here beats an hour of skimming. Everything you type is saved in this browser as you go, so you can stop mid-sentence.</p>
+      </div>
+
+      <div class="note">
+        <h4>One honest warning about the book</h4>
+        <p>Stoll wrote it two to three years after the events, from his logbook and printouts. The dialogue is reconstructed. He is also a character in his own story, and he tells it with charm and self-deprecation. That does not make the book unreliable — it makes it a <em>source with a point of view</em>, which is exactly the thing section 04 asks you to think about.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 2. TIMELINE ============ -->
+  <section class="acc" aria-labelledby="s2-btn">
+    <h2 style="margin:0;">
+      <button type="button" class="acc-btn" id="s2-btn" aria-expanded="false" aria-controls="s2-panel" data-section="s2">
+        <span class="chev" aria-hidden="true"></span>
+        <span><span class="num">02</span> Interactive timeline</span>
+      </button>
+    </h2>
+    <div class="acc-panel" id="s2-panel" role="region" aria-labelledby="s2-btn" hidden>
+      <p>Twelve moments, in order. Select an entry to read what happened and a question to hold onto. Dates follow the book except where noted; section 04 explains why a few of them are disputed.</p>
+      <div class="btn-row">
+        <button type="button" class="btn" id="tl-open">Open all entries</button>
+        <button type="button" class="btn" id="tl-close">Close all entries</button>
+      </div>
+      <p class="saved-note" id="tl-status" role="status" aria-live="polite"></p>
+      <ol class="chain" id="timeline">
+
+        <li><div class="item">
+          <button type="button" class="item-btn" aria-expanded="false" aria-controls="tl1-p" data-toggle="tl1-p">
+            <span class="date">August 1986 · Berkeley, California</span>
+            A 75-cent gap in the accounting logs<span class="state" data-state>closed</span>
+          </button>
+          <div class="item-panel" id="tl1-p" hidden>
+            <p>Two separate programs tracked who used lab computer time so the lab could bill them. They disagreed by 75 cents. Stoll's job was to make them agree. He found the money belonged to an account, <span class="mono">hunter</span>, with no matching user and no billing address. Someone had created it.</p>
+            <p class="guide"><strong>Hold onto this</strong>Your organization's tools will produce dozens of small discrepancies a week. What would make one of them worth an hour of your time rather than a shrug?</p>
+          </div>
+        </div></li>
+
+        <li><div class="item">
+          <button type="button" class="item-btn" aria-expanded="false" aria-controls="tl2-p" data-toggle="tl2-p">
+            <span class="date">Late August 1986</span>
+            A dormant account wakes up<span class="state" data-state>closed</span>
+          </button>
+          <div class="item-panel" id="tl2-p" hidden>
+            <p>Activity appeared under the account of Joe Sventek, a real lab programmer who was in England and had not logged in for a year. The sessions came in over dial-up lines at odd hours. That combination — a real, trusted, unused account, active from outside — was the first solid indicator that this was an outsider using a stolen identity, not a curious student.</p>
+            <p class="guide"><strong>Hold onto this</strong>What made the Sventek account so attractive to the intruder? Name the property, not the person.</p>
+          </div>
+        </div></li>
+
+        <li><div class="item">
+          <button type="button" class="item-btn" aria-expanded="false" aria-controls="tl3-p" data-toggle="tl3-p">
+            <span class="date">September 1986</span>
+            Fifty printers on fifty lines<span class="state" data-state>closed</span>
+          </button>
+          <div class="item-panel" id="tl3-p" hidden>
+            <p>Rather than lock the intruder out, Stoll borrowed every spare printer and portable terminal he could find and wired one to each incoming line. Every keystroke of every session printed on paper. He slept in the office to be there when the printers started. This was surveillance built out of junk, and it produced the case's most valuable asset: a complete, timestamped, unalterable record.</p>
+            <p class="guide"><strong>Hold onto this</strong>Paper cannot be edited remotely. What modern control plays the same role, and what would an attacker have to do to defeat it?</p>
+          </div>
+        </div></li>
+
+        <li><div class="item">
+          <button type="button" class="item-btn" aria-expanded="false" aria-controls="tl4-p" data-toggle="tl4-p">
+            <span class="date">September–October 1986</span>
+            The cuckoo's egg itself<span class="state" data-state>closed</span>
+          </button>
+          <div class="item-panel" id="tl4-p" hidden>
+            <p>The printouts showed how the intruder became an administrator. A mail-moving helper program shipped with the Gnu-Emacs editor ran with system privileges and would move a file into a protected system directory without checking what the file was. The intruder wrote his own file, had the trusted program carry it into the nest, and the system then ran it as though the system itself had written it. Stoll named it after the cuckoo, a bird that lays its egg in another bird's nest and lets the host raise it.</p>
+            <p class="guide"><strong>Hold onto this</strong>The vulnerable program was doing exactly what it was written to do. Where does the fault actually live?</p>
+          </div>
+        </div></li>
+
+        <li><div class="item">
+          <button type="button" class="item-btn" aria-expanded="false" aria-controls="tl5-p" data-toggle="tl5-p">
+            <span class="date">Autumn 1986</span>
+            Out through Milnet<span class="state" data-state>closed</span>
+          </button>
+          <div class="item-panel" id="tl5-p" hidden>
+            <p>Berkeley was a doorway, not a destination. From the lab the intruder reached defense and research systems across the country — an Army depot in Anniston, Alabama, and computers connected to defense contractors, naval and space research sites, and universities. His method was rarely exotic: try vendor accounts whose default passwords had never been changed, try passwords reused from one machine on another, and use the fact that networked machines trusted each other.</p>
+            <p class="guide"><strong>Hold onto this</strong>Of the roughly 450 systems he probed, only a small fraction let him in. What separated those from the rest, and is that different today?</p>
+          </div>
+        </div></li>
+
+        <li><div class="item">
+          <button type="button" class="item-btn" aria-expanded="false" aria-controls="tl6-p" data-toggle="tl6-p">
+            <span class="date">Autumn–winter 1986</span>
+            Nobody's jurisdiction<span class="state" data-state>closed</span>
+          </button>
+          <div class="item-panel" id="tl6-p" hidden>
+            <p>Stoll called the FBI, the CIA, the NSA, the Air Force, and local police. The FBI wanted a dollar loss large enough to matter. Intelligence agencies collected information abroad and were wary of a domestic case. Each agency was individually reasonable and collectively useless. Meanwhile his own managers wanted him back on his real work.</p>
+            <p class="guide"><strong>Hold onto this</strong>Whose job was this in 1986? Write down who you think it would be today, then check whether you are describing a law, an agency, or a hope.</p>
+          </div>
+        </div></li>
+
+        <li><div class="item">
+          <button type="button" class="item-btn" aria-expanded="false" aria-controls="tl7-p" data-toggle="tl7-p">
+            <span class="date">Winter 1986–87</span>
+            The trace runs out of ocean<span class="state" data-state>closed</span>
+          </button>
+          <div class="item-panel" id="tl7-p" hidden>
+            <p>Tracing meant asking each network operator in turn where a live connection had entered their system. Technicians at the commercial network Tymnet and at a Virginia defense contractor followed it back link by link, and the trail crossed the Atlantic into the West German data network. To go further, German telephone investigators had to trace a live call — and the intruder's sessions were often too brief to finish the trace. Every short session was a dead end.</p>
+            <p class="guide"><strong>Hold onto this</strong>The technical trace depended on strangers volunteering their time. What does that suggest about the skills an investigator needs?</p>
+          </div>
+        </div></li>
+
+        <li><div class="item">
+          <button type="button" class="item-btn" aria-expanded="false" aria-controls="tl8-p" data-toggle="tl8-p">
+            <span class="date">January 1987</span>
+            The SDInet trap<span class="state" data-state>closed</span>
+          </button>
+          <div class="item-panel" id="tl8-p" hidden>
+            <p>To keep the intruder online long enough to complete a trace, Stoll and colleagues invented a fictional office. They filled a directory with plausible, worthless bureaucratic paperwork about a made-up "SDInet" project connected to the era's Strategic Defense Initiative, and included an invitation to write to a fictional secretary for more. The intruder, who had been searching systems for words like SDI, nuclear, and stealth, spent hours downloading it. Stoll credits the idea to conversation at home rather than to any agency.</p>
+            <p class="guide"><strong>Hold onto this</strong>This trap involved lying to an adversary and letting him stay inside a government-funded system. List one argument for and one against doing it.</p>
+          </div>
+        </div></li>
+
+        <li><div class="item">
+          <button type="button" class="item-btn" aria-expanded="false" aria-controls="tl9-p" data-toggle="tl9-p">
+            <span class="date">June 1987 · Hannover</span>
+            The trace completes<span class="state" data-state>closed</span>
+          </button>
+          <div class="item-panel" id="tl9-p" hidden>
+            <p>A long bait-reading session finally gave German investigators the minutes they needed. The connection resolved to an apartment in Hannover and to Markus Hess, a programmer working with a small group that sold what they stole to the Soviet KGB. German authorities searched the apartment and took equipment. Legally, however, the case was far from over.</p>
+            <p class="guide"><strong>Hold onto this</strong>At this point Stoll knew <em>who</em>. What did he still not have, and who had to supply it?</p>
+          </div>
+        </div></li>
+
+        <li><div class="item">
+          <button type="button" class="item-btn" aria-expanded="false" aria-controls="tl10-p" data-toggle="tl10-p">
+            <span class="date">Later in 1987</span>
+            A letter from Pittsburgh<span class="state" data-state>closed</span>
+          </button>
+          <div class="item-panel" id="tl10-p" hidden>
+            <p>A letter arrived at the lab, addressed to the secretary who did not exist, asking for the SDInet documents that did not exist. Only someone who had read the bait could have written it. Independent confirmation had walked in through the mail: the stolen material was not being hoarded by a hobbyist, it was being passed along and checked by someone else. This is the moment the story stops being about a hacker and becomes about espionage.</p>
+            <p class="guide"><strong>Hold onto this</strong>Why was this letter stronger proof of espionage than anything in the printouts?</p>
+          </div>
+        </div></li>
+
+        <li><div class="item">
+          <button type="button" class="item-btn" aria-expanded="false" aria-controls="tl11-p" data-toggle="tl11-p">
+            <span class="date">November 2, 1988</span>
+            The Morris worm<span class="state" data-state>closed</span>
+          </button>
+          <div class="item-panel" id="tl11-p" hidden>
+            <p>While the espionage case ground through the courts, a self-replicating program written by a graduate student spread across the Internet in hours and clogged thousands of machines. Stoll was one of many people working through the night to analyze and stop it. The worm did what years of memos had not: it convinced institutions that network security was an operational problem. Coordinated incident response centers followed.</p>
+            <p class="guide"><strong>Hold onto this</strong>One quiet spy took years to get attention; one noisy worm took days. What does that say about how organizations decide what counts as an emergency?</p>
+          </div>
+        </div></li>
+
+        <li><div class="item">
+          <button type="button" class="item-btn" aria-expanded="false" aria-controls="tl12-p" data-toggle="tl12-p">
+            <span class="date">1989–1990 · West Germany</span>
+            Charges, a death, and a suspended sentence<span class="state" data-state>closed</span>
+          </button>
+          <div class="item-panel" id="tl12-p" hidden>
+            <p>In March 1989 West German police detained members of the group; press reports at the time say Hess was released for lack of evidence and indicted months later. In May 1989 Karl Koch, a young member of the ring, was found dead in a forest near Celle; authorities called it suicide and the finding is still argued over. On February 15, 1990, Hess and two others were convicted of espionage and given suspended sentences of roughly two years. Stoll travelled to Germany to testify.</p>
+            <p class="guide"><strong>Hold onto this</strong>Ten months of one person's work produced suspended sentences. Was the investigation a success? Decide what you are measuring before you answer.</p>
+          </div>
+        </div></li>
+
+      </ol>
+    </div>
+  </section>
+
+  <!-- ============ 3. CLOSE READING ============ -->
+  <section class="acc" aria-labelledby="s3-btn">
+    <h2 style="margin:0;">
+      <button type="button" class="acc-btn" id="s3-btn" aria-expanded="false" aria-controls="s3-panel" data-section="s3">
+        <span class="chev" aria-hidden="true"></span>
+        <span><span class="num">03</span> Close reading and analysis</span>
+      </button>
+    </h2>
+    <div class="acc-panel" id="s3-panel" role="region" aria-labelledby="s3-btn" hidden>
+
+      <h3>Concept 1 — Privilege escalation, in plain language</h3>
+      <p>Computers separate ordinary users from administrators. An ordinary account can read its own mail and edit its own files. An administrator account — on Unix systems it is called <em>root</em> — can do anything, including reading everyone's files and erasing the evidence that it did.</p>
+      <p><strong>Privilege escalation</strong> means turning the first kind of access into the second kind. It is the hinge of most intrusions. Getting in as somebody unimportant is common; becoming root is what makes the intrusion serious.</p>
+
+      <div class="worked">
+        <h4>Worked example: how the egg got into the nest</h4>
+        <p>Some programs must do things that ordinary users may not. To allow this, Unix lets a program be marked so it runs with the <em>owner's</em> privileges instead of the caller's. The mail-moving helper shipped with the Gnu-Emacs editor was marked that way, so it ran as root.</p>
+        <p>Step by step, as it appears in the printouts:</p>
+        <ol>
+          <li>The intruder logs in as an ordinary user using a stolen password. He can write files in his own directory only.</li>
+          <li>He writes a small file of his own containing instructions the system will later obey.</li>
+          <li>He asks the mail helper to move that file into a protected system directory. The helper is root, so the move succeeds.</li>
+          <li>The helper never asks <em>what</em> it is moving or <em>who</em> asked. It only checks that it can do the move.</li>
+          <li>The system runs the contents of that directory on a schedule, as root. The intruder's instructions execute with full privileges.</li>
+          <li>He now has an administrator account he created himself. The stolen password is no longer needed.</li>
+        </ol>
+        <p><strong>The point:</strong> nothing was broken. The trusted program did its documented job. The flaw was in the <em>design</em> — a privileged program taking instructions from an unprivileged one without verifying them. That pattern has a modern name for every layer of the stack: it is why we talk about least privilege, input validation, and not trusting the caller.</p>
+      </div>
+
+      <h3>Concept 2 — The path is evidence</h3>
+      <p>An intrusion is not a point, it is a chain. Each link is owned by a different organization, keeps different records, and answers to different rules. Select each hop below to see what evidence existed there in 1987 and what would exist today.</p>
+
+      <ol class="chain" id="hops">
+        <li><div class="item">
+          <button type="button" class="item-btn" aria-expanded="false" aria-controls="h1-p" data-toggle="h1-p">
+            <span class="hop-label">Hop 1 · origin</span>
+            An apartment in Hannover, West Germany<span class="state" data-state>closed</span>
+          </button>
+          <div class="item-panel" id="h1-p" hidden>
+            <p><strong>Then:</strong> a home computer and a modem dialing the German public data network. The only record was the telephone company's, and reaching it required a live trace and a German court's cooperation.</p>
+            <p><strong>Now:</strong> the equivalent is a residential address behind a service provider. Subscriber records exist, but so do rented servers and anonymizing services, and the legal path across borders is still the slow part.</p>
+          </div>
+        </div></li>
+
+        <li><div class="item">
+          <button type="button" class="item-btn" aria-expanded="false" aria-controls="h2-p" data-toggle="h2-p">
+            <span class="hop-label">Hop 2 · public data network</span>
+            The German Datex network, then a transatlantic carrier<span class="state" data-state>closed</span>
+          </button>
+          <div class="item-panel" id="h2-p" hidden>
+            <p><strong>Then:</strong> a packet-switching service that let a user in one country connect to a computer in another for a fee. It logged connections for billing, which is exactly why billing records keep mattering in this story.</p>
+            <p><strong>Now:</strong> the same function is invisible and free at the point of use. Records live with carriers and cloud providers and are requested, not observed.</p>
+          </div>
+        </div></li>
+
+        <li><div class="item">
+          <button type="button" class="item-btn" aria-expanded="false" aria-controls="h3-p" data-toggle="h3-p">
+            <span class="hop-label">Hop 3 · commercial relay</span>
+            Tymnet, and a defense contractor's system in Virginia<span class="state" data-state>closed</span>
+          </button>
+          <div class="item-panel" id="h3-p" hidden>
+            <p><strong>Then:</strong> the intruder passed through a contractor's dial-out service, which made his connection look domestic when it arrived at Berkeley. This is the point of pivoting: launder your origin through a system nobody suspects.</p>
+            <p><strong>Now:</strong> identical logic, different name. Compromised third parties and supply-chain access are the modern version, and the contractor is often unaware it is being used as a relay.</p>
+          </div>
+        </div></li>
+
+        <li><div class="item">
+          <button type="button" class="item-btn" aria-expanded="false" aria-controls="h4-p" data-toggle="h4-p">
+            <span class="hop-label">Hop 4 · the victim you know about</span>
+            Lawrence Berkeley Laboratory<span class="state" data-state>closed</span>
+          </button>
+          <div class="item-panel" id="h4-p" hidden>
+            <p><strong>Then:</strong> the only place with a complete record, because one person chose to build one. The lab was not the target; it was a comfortable chair with a good view of the network.</p>
+            <p><strong>Now:</strong> this is where your job as a defender sits. You will usually be the middle of someone else's chain, and your logs will be the best evidence anyone has.</p>
+          </div>
+        </div></li>
+
+        <li><div class="item">
+          <button type="button" class="item-btn" aria-expanded="false" aria-controls="h5-p" data-toggle="h5-p">
+            <span class="hop-label">Hop 5 · onward targets</span>
+            Milnet hosts: depots, contractors, research labs<span class="state" data-state>closed</span>
+          </button>
+          <div class="item-panel" id="h5-p" hidden>
+            <p><strong>Then:</strong> hundreds of systems probed, a few dozen entered, mostly through default and reused passwords. Almost none of them noticed. The ones that did had no way to tell each other.</p>
+            <p><strong>Now:</strong> the sharing problem is what coordination centers, advisories, and threat intelligence feeds were built to solve. The password problem is what multi-factor authentication was built to solve. Both problems predate both solutions by decades.</p>
+          </div>
+        </div></li>
+      </ol>
+
+      <h3>Concept 3 — Detection versus response</h3>
+      <p>The hardest decision in the book is made in the first week and repeated for ten months: <em>do not lock him out yet</em>. Closing the hole would have taken an afternoon and ended the case. Watching cost Stoll his evenings, exposed the lab to continuing risk, and produced the only thing that ever led anywhere.</p>
+      <p>That trade-off has a name now — <strong>contain immediately</strong> versus <strong>observe to attribute</strong> — and organizations answer it differently depending on what is at stake, who is watching, and what the law requires. There is no universally right answer. There is only a defensible one, made deliberately, by someone with the authority to make it.</p>
+
+      <div class="note">
+        <h4>Applied task: run the sequence on a new case</h4>
+        <p>A campus help desk notices that a retired professor's account, unused for two years, has downloaded 40 GB from the library's research file server between 2 a.m. and 5 a.m. on three nights. The account also appears in the VPN logs from two countries.</p>
+        <p>Write out the five steps — notice, preserve, trace, connect, decide — and for each one name the specific evidence you would collect or the specific control you would rely on. Then say which step you would expect to be hardest and why. Save your answer in the reflection section, prompt 3.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 4. EVIDENCE AND SOURCES ============ -->
+  <section class="acc" aria-labelledby="s4-btn">
+    <h2 style="margin:0;">
+      <button type="button" class="acc-btn" id="s4-btn" aria-expanded="false" aria-controls="s4-panel" data-section="s4">
+        <span class="chev" aria-hidden="true"></span>
+        <span><span class="num">04</span> Evidence and sources</span>
+      </button>
+    </h2>
+    <div class="acc-panel" id="s4-panel" role="region" aria-labelledby="s4-btn" hidden>
+
+      <h3>Primary and secondary sources</h3>
+      <p>A <strong>primary source</strong> was created by someone with direct access to the events, usually at or near the time. A <strong>secondary source</strong> describes, summarizes, or interprets primary sources after the fact. Neither is automatically more trustworthy. A primary source can be mistaken or self-serving; a good secondary source can correct the record by comparing several primaries.</p>
+
+      <h4>Primary sources for this case</h4>
+      <ul>
+        <li>The printed session logs and Stoll's handwritten logbook — created as events happened, by the person watching them.</li>
+        <li>Stoll's 1988 technical paper in <em>Communications of the ACM</em>, "Stalking the Wily Hacker" — written by the investigator, for peers, with the technical detail intact.</li>
+        <li>The letter mailed to the fictional SDInet secretary — an artifact produced by the other side.</li>
+        <li>West German court records and indictments; contemporaneous newspaper reporting from 1989 and 1990.</li>
+        <li>The book itself, and the 1990 <em>NOVA</em> television episode — first-person, but reconstructed later and shaped for an audience.</li>
+      </ul>
+
+      <h4>Secondary sources</h4>
+      <ul>
+        <li>Textbook chapters and course slides that use the case as an example.</li>
+        <li>Blog posts, podcasts, encyclopedia entries, and "history of hacking" timelines.</li>
+        <li>Scholarly articles analyzing the case's role in the development of cyber policy.</li>
+      </ul>
+
+      <div class="note">
+        <h4>A real disagreement you can test</h4>
+        <p>Popular secondary sources often state flatly that Markus Hess was arrested on June 29, 1987. Newspaper reporting from March 1989 describes West German police detaining the group then, and Hess being released for lack of evidence before being indicted that August. Both statements circulate widely. They cannot both be a complete description of the same event.</p>
+        <p>Possible explanations: a 1987 search and brief detention is being reported as an "arrest"; or a later date is being treated as the only arrest; or the sources are using the word differently in two legal systems. <strong>Your task:</strong> decide what document would settle it, and rank the sources above by how close each one sits to that document. This is what source evaluation actually feels like — not choosing a "good" website, but noticing a conflict and knowing what would resolve it.</p>
+      </div>
+
+      <h3>Evidence and inference</h3>
+      <p><strong>Evidence</strong> is what the record shows: a line in a log, a printed keystroke, a letter in an envelope. <strong>Inference</strong> is what you conclude from evidence: intent, identity, motive, employer. Investigations fail when inference gets written down as evidence and then quoted by someone else as fact.</p>
+      <p>Sort each statement below. Feedback appears immediately and explains the reasoning either way.</p>
+
+      <div id="sorter-wrap"></div>
+    </div>
+  </section>
+
+  <!-- ============ 5. PASSAGE EXPLORER ============ -->
+  <section class="acc" aria-labelledby="s5-btn">
+    <h2 style="margin:0;">
+      <button type="button" class="acc-btn" id="s5-btn" aria-expanded="false" aria-controls="s5-panel" data-section="s5">
+        <span class="chev" aria-hidden="true"></span>
+        <span><span class="num">05</span> Passage explorer</span>
+      </button>
+    </h2>
+    <div class="acc-panel" id="s5-panel" role="region" aria-labelledby="s5-btn" hidden>
+      <p>Six moments worth slowing down for. Each is described rather than quoted, so read the corresponding pages in your own copy and then open the commentary here.</p>
+      <div class="btn-row">
+        <button type="button" class="btn" id="px-open">Open all passages</button>
+        <button type="button" class="btn" id="px-close">Close all passages</button>
+      </div>
+      <p class="saved-note" id="px-status" role="status" aria-live="polite"></p>
+
+      <div class="item">
+        <button type="button" class="item-btn" aria-expanded="false" aria-controls="px1-p" data-toggle="px1-p">
+          <span class="date">Opening chapters</span>
+          The astronomer is handed the accounting books<span class="state" data-state>closed</span>
+        </button>
+        <div class="item-panel" id="px1-p" hidden>
+          <p><strong>Commentary.</strong> Stoll frames himself as an outsider — a scientist parked in a computing job, unqualified and unbothered by protocol. That framing does real work. It explains why he chased something a career administrator would have written off, and it lets the reader learn alongside him. Notice that his qualification for the case is temperament, not credentials.</p>
+          <p class="guide"><strong>Analyze</strong>What does Stoll gain, as a narrator, by presenting himself as an amateur? What might that framing hide about the help he received?</p>
+        </div>
+      </div>
+
+      <div class="item">
+        <button type="button" class="item-btn" aria-expanded="false" aria-controls="px2-p" data-toggle="px2-p">
+          <span class="date">The printer chapters</span>
+          Sleeping under the desk while the printers run<span class="state" data-state>closed</span>
+        </button>
+        <div class="item-panel" id="px2-p" hidden>
+          <p><strong>Commentary.</strong> This is the book's most quoted image and its most practical lesson. Monitoring in 1986 meant physical presence and consumable paper. The cost was borne by one person's nights and weekends, which is why the case nearly died several times. Every automated alerting system you will ever configure exists to move that cost off a human being.</p>
+          <p class="guide"><strong>Apply</strong>List three things Stoll did by hand that a modern system does automatically. For each, name what new problem the automation created.</p>
+        </div>
+      </div>
+
+      <div class="item">
+        <button type="button" class="item-btn" aria-expanded="false" aria-controls="px3-p" data-toggle="px3-p">
+          <span class="date">The Milnet chapters</span>
+          Watching an intruder walk into military computers<span class="state" data-state>closed</span>
+        </button>
+        <div class="item-panel" id="px3-p" hidden>
+          <p><strong>Commentary.</strong> The uncomfortable stretch of the book: Stoll can see systems being entered and often cannot get anyone at those systems to believe him, or is told not to warn them. He is watching real harm accumulate in order to keep the trace alive. The book does not resolve this cleanly, and you should not let it.</p>
+          <p class="guide"><strong>Evaluate</strong>Was Stoll right to keep watching instead of warning every site immediately? Argue the side you disagree with first.</p>
+          <p class="guide"><strong>Analyze</strong>Who had the authority to make this decision, and who actually made it?</p>
+        </div>
+      </div>
+
+      <div class="item">
+        <button type="button" class="item-btn" aria-expanded="false" aria-controls="px4-p" data-toggle="px4-p">
+          <span class="date">The agency chapters</span>
+          Phone calls that go nowhere<span class="state" data-state>closed</span>
+        </button>
+        <div class="item-panel" id="px4-p" hidden>
+          <p><strong>Commentary.</strong> Read these pages as an organizational case study rather than comedy. Each refusal has a rationale: thresholds for opening a case, statutory limits on domestic activity, classification rules that prevent telling a civilian why they are being ignored. The gap is structural. Structural gaps are filled by policy, not by persistence — but persistence is what filled this one.</p>
+          <p class="guide"><strong>Evaluate</strong>Pick one agency's refusal and judge it on its own terms. Was it defensible in 1986? Would it be defensible now?</p>
+        </div>
+      </div>
+
+      <div class="item">
+        <button type="button" class="item-btn" aria-expanded="false" aria-controls="px5-p" data-toggle="px5-p">
+          <span class="date">The SDInet chapters</span>
+          Inventing an office that does not exist<span class="state" data-state>closed</span>
+        </button>
+        <div class="item-panel" id="px5-p" hidden>
+          <p><strong>Commentary.</strong> The bait had to be boring enough to be believed and long enough to read slowly. That is the whole design principle of a honeypot: it must be worth the adversary's time and worthless to lose. Note also who suggested it — not an agency, not a security team, but a conversation at home. Good ideas in this story keep arriving from outside the institution.</p>
+          <p class="guide"><strong>Apply</strong>Design a one-paragraph bait file for your own campus or workplace. What would make it credible, and what would make it safe to lose?</p>
+        </div>
+      </div>
+
+      <div class="item">
+        <button type="button" class="item-btn" aria-expanded="false" aria-controls="px6-p" data-toggle="px6-p">
+          <span class="date">Closing chapters</span>
+          The verdict, and what Stoll makes of it<span class="state" data-state>closed</span>
+        </button>
+        <div class="item-panel" id="px6-p" hidden>
+          <p><strong>Commentary.</strong> The ending is deliberately unsatisfying. Suspended sentences, a network that has not been fixed, and a community that Stoll now trusts less than he did in chapter one. His final argument is about the fragility of a network built on good faith between strangers — written in 1989, before anyone reading it had an email address.</p>
+          <p class="guide"><strong>Evaluate</strong>Was Stoll's pessimism about networked trust justified? Use one example from the last thirty years to support your answer.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 6. REFLECTION ============ -->
+  <section class="acc" aria-labelledby="s6-btn">
+    <h2 style="margin:0;">
+      <button type="button" class="acc-btn" id="s6-btn" aria-expanded="false" aria-controls="s6-panel" data-section="s6">
+        <span class="chev" aria-hidden="true"></span>
+        <span><span class="num">06</span> Reflection prompts</span>
+      </button>
+    </h2>
+    <div class="acc-panel" id="s6-panel" role="region" aria-labelledby="s6-btn" hidden>
+      <p>Eight prompts. Type as much or as little as you want — everything saves to this browser automatically. Nothing is sent anywhere, and clearing your browser data will erase it, so copy anything you plan to submit.</p>
+      <label for="refl-progress" style="display:block;font-weight:600;margin-bottom:var(--sp-2);">Prompts you have started</label>
+      <progress id="refl-progress" max="8" value="0"></progress>
+      <p class="saved-note" id="refl-progress-text" role="status" aria-live="polite">0 of 8 started</p>
+      <div id="reflections"></div>
+    </div>
+  </section>
+
+  <!-- ============ 7. DISCUSSION ============ -->
+  <section class="acc" aria-labelledby="s7-btn">
+    <h2 style="margin:0;">
+      <button type="button" class="acc-btn" id="s7-btn" aria-expanded="false" aria-controls="s7-panel" data-section="s7">
+        <span class="chev" aria-hidden="true"></span>
+        <span><span class="num">07</span> Discussion questions</span>
+      </button>
+    </h2>
+    <div class="acc-panel" id="s7-panel" role="region" aria-labelledby="s7-btn" hidden>
+      <p>Sequenced from concrete comprehension to open-ended creation. Each is labeled with its cognitive level and the learning outcome it serves, so you can see what kind of thinking is being asked for.</p>
+
+      <div class="dq">
+        <span class="labels">Q1 · Understand · Outcome 1</span>
+        <p>In your own words, describe the chain of events from the 75-cent discrepancy to the discovery that the Sventek account was being used from outside. What was the first fact that could not be explained innocently?</p>
+      </div>
+      <div class="dq">
+        <span class="labels">Q2 · Understand · Outcome 1</span>
+        <p>Explain the cuckoo's egg technique to someone who has never used a command line. Use an everyday analogy, then say exactly where your analogy breaks down.</p>
+      </div>
+      <div class="dq">
+        <span class="labels">Q3 · Apply · Outcome 1</span>
+        <p>Take the campus help-desk scenario from section 03. Walk through notice, preserve, trace, connect, and decide, naming the specific log or control you would use at each step.</p>
+      </div>
+      <div class="dq">
+        <span class="labels">Q4 · Apply · Outcome 1</span>
+        <p>Choose one system you personally use — a phone, a game account, a school portal. Identify the equivalent of a default password, a trusted connection to another system, and a record that would show misuse. Which of the three is weakest?</p>
+      </div>
+      <div class="dq">
+        <span class="labels">Q5 · Analyze · Outcome 2</span>
+        <p>Take three claims commonly made about this case: that Stoll caught a KGB spy, that the intrusion was highly sophisticated, and that the arrest happened in 1987. For each, separate what is evidence from what is inference, and identify what source would be needed to support it.</p>
+      </div>
+      <div class="dq">
+        <span class="labels">Q6 · Analyze · Outcome 2</span>
+        <p>Compare the book with any secondary summary of the case you can find. What does the summary compress, and what does the compression cost a reader who only sees the summary?</p>
+      </div>
+      <div class="dq">
+        <span class="labels">Q7 · Evaluate · Outcomes 1 and 2</span>
+        <p>Stoll observed for ten months instead of containing immediately. Judge that decision against a standard you state explicitly — harm reduction, evidentiary value, legal exposure, or something else. Then say what would change your judgment.</p>
+      </div>
+      <div class="dq">
+        <span class="labels">Q8 · Create · Outcomes 1 and 2</span>
+        <p>Write a one-page monitoring and evidence plan a small organization could actually follow in the first 48 hours of a suspected intrusion. Include what gets preserved, who is told, when containment happens, and how you would defend each choice to someone who disagrees.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 8. GLOSSARY ============ -->
+  <section class="acc" aria-labelledby="s8-btn">
+    <h2 style="margin:0;">
+      <button type="button" class="acc-btn" id="s8-btn" aria-expanded="false" aria-controls="s8-panel" data-section="s8">
+        <span class="chev" aria-hidden="true"></span>
+        <span><span class="num">08</span> Glossary</span>
+      </button>
+    </h2>
+    <div class="acc-panel" id="s8-panel" role="region" aria-labelledby="s8-btn" hidden>
+      <p>Twenty terms in the order you will meet them, not alphabetical order. Each one includes a note on why it matters in this course.</p>
+      <div class="filter-row">
+        <label for="gloss-filter">Filter terms</label>
+        <input type="search" id="gloss-filter" placeholder="Type a word, for example: root" autocomplete="off">
+        <p class="saved-note" id="gloss-count" role="status" aria-live="polite">Showing all 20 terms</p>
+      </div>
+      <ul class="gloss" id="gloss-list"></ul>
+    </div>
+  </section>
+
+  <!-- ============ 9. QUIZ ============ -->
+  <section class="acc" aria-labelledby="s9-btn">
+    <h2 style="margin:0;">
+      <button type="button" class="acc-btn" id="s9-btn" aria-expanded="false" aria-controls="s9-panel" data-section="s9">
+        <span class="chev" aria-hidden="true"></span>
+        <span><span class="num">09</span> Self-check quiz</span>
+      </button>
+    </h2>
+    <div class="acc-panel" id="s9-panel" role="region" aria-labelledby="s9-btn" hidden>
+      <div class="note">
+        <h4>How this quiz works</h4>
+        <p>Six questions, four options each. <strong>Only your first selection on each question is scored.</strong> After that you can keep selecting the other options to read why each one is right or wrong — exploring costs you nothing. Answer options appear in a different order each time you load the page. Your first answers are saved in this browser.</p>
+      </div>
+      <div id="quiz"></div>
+      <p class="score" id="quiz-score" role="status" aria-live="polite">Not started. Score will appear here.</p>
+      <div class="btn-row">
+        <button type="button" class="btn" id="quiz-reset">Reset the quiz</button>
+      </div>
+    </div>
+  </section>
+
+  <footer class="site">
+    <p>Built for <span class="program">Introduction to Security</span> · Brookdale Community College · <span class="year">2026</span></p>
+    <p>Source discussed: Clifford Stoll, <em>The Cuckoo's Egg: Tracking a Spy Through the Maze of Computer Espionage</em>, Doubleday, 1989. Passages are described and paraphrased, not reproduced. This module works offline and stores your writing only in this browser.</p>
+  </footer>
+</main>
+
+<script>
+(function(){
+  "use strict";
+
+  var STORAGE_KEY = "cuckoos-egg-module-v1";
+
+  function loadState(){
+    try{
+      var raw = localStorage.getItem(STORAGE_KEY);
+      var parsed = raw ? JSON.parse(raw) : null;
+      if(parsed && typeof parsed === "object") return parsed;
+      return {};
+    }catch(e){ return {}; }
+  }
+  function saveState(){
+    try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+    catch(e){ /* storage unavailable; module still works */ }
+  }
+
+  var state = loadState();
+  if(!state.sections) state.sections = {};
+  if(!state.reflect)  state.reflect  = {};
+  if(!state.quiz)     state.quiz     = {};
+  if(!state.sorter)   state.sorter   = {};
+
+  function shuffle(array){
+    var a = array.slice();
+    for(var i = a.length - 1; i > 0; i--){
+      var j = Math.floor(Math.random() * (i + 1));
+      var t = a[i]; a[i] = a[j]; a[j] = t;
+    }
+    return a;
+  }
+  function announce(el, msg){ if(el) el.textContent = msg; }
+
+  /* ---------- Top-level accordion sections ---------- */
+  var sectionButtons = Array.prototype.slice.call(document.querySelectorAll(".acc-btn"));
+  function setSection(btn, open){
+    var panel = document.getElementById(btn.getAttribute("aria-controls"));
+    if(!panel) return;
+    btn.setAttribute("aria-expanded", open ? "true" : "false");
+    panel.hidden = !open;
+    state.sections[btn.getAttribute("data-section")] = open;
+    saveState();
+  }
+  sectionButtons.forEach(function(btn){
+    var key = btn.getAttribute("data-section");
+    if(Object.prototype.hasOwnProperty.call(state.sections, key)){
+      setSection(btn, !!state.sections[key]);
+    }
+    btn.addEventListener("click", function(){
+      setSection(btn, btn.getAttribute("aria-expanded") !== "true");
+    });
+  });
+  var globalStatus = document.getElementById("global-status");
+  document.getElementById("expand-all-sections").addEventListener("click", function(){
+    sectionButtons.forEach(function(b){ setSection(b, true); });
+    announce(globalStatus, "All nine sections opened.");
+  });
+  document.getElementById("collapse-all-sections").addEventListener("click", function(){
+    sectionButtons.forEach(function(b){ setSection(b, false); });
+    announce(globalStatus, "All nine sections closed.");
+  });
+
+  /* ---------- Generic reveal items (timeline, hops, passages) ---------- */
+  function bindToggles(root){
+    var btns = Array.prototype.slice.call(root.querySelectorAll("[data-toggle]"));
+    btns.forEach(function(btn){
+      btn.addEventListener("click", function(){
+        var panel = document.getElementById(btn.getAttribute("data-toggle"));
+        if(!panel) return;
+        var open = btn.getAttribute("aria-expanded") !== "true";
+        btn.setAttribute("aria-expanded", open ? "true" : "false");
+        panel.hidden = !open;
+        var st = btn.querySelector("[data-state]");
+        if(st) st.textContent = open ? "open" : "closed";
+      });
+    });
+    return btns;
+  }
+  function setAll(btns, open, statusEl, label){
+    btns.forEach(function(btn){
+      var panel = document.getElementById(btn.getAttribute("data-toggle"));
+      if(!panel) return;
+      btn.setAttribute("aria-expanded", open ? "true" : "false");
+      panel.hidden = !open;
+      var st = btn.querySelector("[data-state]");
+      if(st) st.textContent = open ? "open" : "closed";
+    });
+    announce(statusEl, (open ? "Opened all " : "Closed all ") + btns.length + " " + label + ".");
+  }
+
+  var timelineBtns = bindToggles(document.getElementById("timeline"));
+  var tlStatus = document.getElementById("tl-status");
+  document.getElementById("tl-open").addEventListener("click", function(){ setAll(timelineBtns, true, tlStatus, "timeline entries"); });
+  document.getElementById("tl-close").addEventListener("click", function(){ setAll(timelineBtns, false, tlStatus, "timeline entries"); });
+
+  bindToggles(document.getElementById("hops"));
+
+  var passagePanel = document.getElementById("s5-panel");
+  var passageBtns = bindToggles(passagePanel);
+  var pxStatus = document.getElementById("px-status");
+  document.getElementById("px-open").addEventListener("click", function(){ setAll(passageBtns, true, pxStatus, "passages"); });
+  document.getElementById("px-close").addEventListener("click", function(){ setAll(passageBtns, false, pxStatus, "passages"); });
+
+  /* ---------- Evidence vs inference sorter ---------- */
+  var sorterItems = [
+    { id:"e1", answer:"evidence",
+      stmt:"Sessions under Joe Sventek's account appeared at hours when Sventek himself was in England and had not logged in for a year.",
+      whyEvidence:"This is a record: login times from the accounting logs, plus a verifiable fact about where a person was. Anyone can check it without agreeing with your conclusions.",
+      whyNotInference:"It feels like proof of an intruder, and it is strong support for that conclusion — but the conclusion is the inference. The logins themselves are the evidence." },
+    { id:"e2", answer:"inference",
+      stmt:"The intruder was working for a foreign intelligence service.",
+      whyInference:"This is a conclusion about employment and motive, drawn from behavior. It later gained strong support from the letter and from court proceedings, but no log line says it.",
+      whyNotEvidence:"Nothing in the printouts states an employer. Treating this as evidence is how early guesses become quoted facts." },
+    { id:"e3", answer:"evidence",
+      stmt:"The intruder ran searches for words including SDI, nuclear, and stealth.",
+      whyEvidence:"The keystrokes were captured on paper as they were typed. The commands themselves are the record.",
+      whyNotInference:"What those searches mean — targeted espionage, idle curiosity, a shopping list for a buyer — is the inference. The commands are not." },
+    { id:"e4", answer:"inference",
+      stmt:"The intruder knew Unix well but was unfamiliar with this particular lab's systems.",
+      whyInference:"This is a skill assessment built from watching typing speed, command choices, and wrong turns. Reasonable, useful, and still a judgment.",
+      whyNotEvidence:"The evidence is the session transcript. 'Knew Unix well' is your reading of it, and another analyst could read it differently." },
+    { id:"e5", answer:"evidence",
+      stmt:"A letter arrived at the lab requesting documents about the SDInet project, which did not exist.",
+      whyEvidence:"A physical artifact with a postmark, held by the lab. It exists whether or not anyone believes the espionage theory.",
+      whyNotInference:"That the letter proves an intelligence service was checking Hess's material is the inference — a strong one, but distinct from the envelope." },
+    { id:"e6", answer:"inference",
+      stmt:"Locking the intruder out in September 1986 would have prevented the theft of military data.",
+      whyInference:"This is a claim about a world that did not happen. Counterfactuals cannot be evidenced, only argued.",
+      whyNotEvidence:"No record can show what an alternative decision would have produced. Notice how natural it feels to state it as fact." }
+  ];
+
+  var sorterWrap = document.getElementById("sorter-wrap");
+  sorterItems.forEach(function(item, idx){
+    var box = document.createElement("div");
+    box.className = "sorter";
+
+    var p = document.createElement("p");
+    p.className = "stmt";
+    p.id = "stmt-" + item.id;
+    p.appendChild(document.createTextNode((idx + 1) + ". " + item.stmt));
+    box.appendChild(p);
+
+    var row = document.createElement("div");
+    row.className = "btn-row";
+    var verdict = document.createElement("p");
+    verdict.className = "verdict";
+    verdict.id = "verdict-" + item.id;
+    verdict.setAttribute("role", "status");
+    verdict.setAttribute("aria-live", "polite");
+    verdict.hidden = true;
+
+    function renderVerdict(choice){
+      var correct = (choice === item.answer);
+      var lead = document.createElement("span");
+      lead.className = "tag";
+      lead.textContent = correct ? "\u2713 Correct \u2014 " : "\u2717 Not quite \u2014 ";
+      var body;
+      if(item.answer === "evidence"){
+        body = correct ? item.whyEvidence : item.whyNotInference;
+      }else{
+        body = correct ? item.whyInference : item.whyNotEvidence;
+      }
+      verdict.textContent = "";
+      verdict.appendChild(lead);
+      verdict.appendChild(document.createTextNode(
+        (correct ? "" : "This one is " + (item.answer === "evidence" ? "an item of evidence. " : "an inference. ")) + body
+      ));
+      verdict.className = "verdict " + (correct ? "good" : "bad");
+      verdict.hidden = false;
+    }
+
+    ["evidence","inference"].forEach(function(choice){
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "btn";
+      b.textContent = choice === "evidence" ? "Evidence" : "Inference";
+      b.setAttribute("aria-describedby", p.id);
+      b.addEventListener("click", function(){
+        renderVerdict(choice);
+        state.sorter[item.id] = choice;
+        saveState();
+      });
+      row.appendChild(b);
+    });
+
+    box.appendChild(row);
+    box.appendChild(verdict);
+    sorterWrap.appendChild(box);
+
+    if(state.sorter[item.id]) renderVerdict(state.sorter[item.id]);
+  });
+
+  /* ---------- Reflection prompts ---------- */
+  var prompts = [
+    { id:"r1", kind:"Quick-write", text:"Before you read further: describe a time you noticed something small that did not add up — in a job, a class, a bank statement, a game. What did you do, and what made you decide it was or was not worth chasing?" },
+    { id:"r2", kind:"Quick-write", text:"Stoll's advantage was not skill; it was that he refused to write off 75 cents. Name one habit of attention you already have that could transfer into security work. Be specific rather than modest." },
+    { id:"r3", kind:"Applied task", text:"The campus help-desk scenario from section 03: write out notice, preserve, trace, connect, decide. For each step name the specific evidence or control. Then say which step you expect to be hardest and why." },
+    { id:"r4", kind:"Metacognitive", text:"How are you actually reading this book — paper, phone, audio, skimming, in ten-minute pieces on a bus? Describe your real pattern honestly, and name one thing about it that is helping and one that is costing you." },
+    { id:"r5", kind:"Metacognitive", text:"Pick one idea from this module you could explain out loud right now without looking, and one you could not. What will you do differently for the second one — reread, take notes, draw it, teach it to someone? Commit to one action and a time." },
+    { id:"r6", kind:"Analysis", text:"Where in this story does something happen that you believe could not happen today, and where does something happen that you believe happens constantly? Give one example of each and defend the difference." },
+    { id:"r7", kind:"Connect to your community", text:"Think about a place you belong to — a workplace, a club, a family, a campus office. Who there is currently playing the Stoll role of noticing the small thing? If nobody is, what would it take, realistically, for someone to start?" },
+    { id:"r8", kind:"Connect to your goals", text:"This case demanded technical work, note-taking, persuasion, and patience with bureaucracy. Rank those four by how strong you are today. Then name one concrete step this semester that strengthens your weakest one, and how you will know it worked." }
+  ];
+
+  var reflWrap = document.getElementById("reflections");
+  var reflProgress = document.getElementById("refl-progress");
+  var reflProgressText = document.getElementById("refl-progress-text");
+
+  function updateReflProgress(){
+    var n = 0;
+    prompts.forEach(function(p){
+      var v = state.reflect[p.id];
+      if(v && v.trim().length > 0) n++;
+    });
+    reflProgress.value = n;
+    reflProgressText.textContent = n + " of 8 started";
+  }
+
+  prompts.forEach(function(p, idx){
+    var box = document.createElement("div");
+    box.className = "prompt";
+
+    var kind = document.createElement("span");
+    kind.className = "kind";
+    kind.textContent = p.kind;
+    box.appendChild(kind);
+
+    var label = document.createElement("label");
+    label.setAttribute("for", "ta-" + p.id);
+    label.textContent = (idx + 1) + ". " + p.text;
+    box.appendChild(label);
+
+    var ta = document.createElement("textarea");
+    ta.id = "ta-" + p.id;
+    ta.value = state.reflect[p.id] || "";
+
+    var note = document.createElement("p");
+    note.className = "saved-note";
+    note.id = "note-" + p.id;
+    note.setAttribute("role", "status");
+    note.setAttribute("aria-live", "polite");
+    note.textContent = ta.value ? "Saved" : "";
+
+    var timer = null;
+    ta.addEventListener("input", function(){
+      state.reflect[p.id] = ta.value;
+      note.textContent = "Saving\u2026";
+      if(timer) clearTimeout(timer);
+      timer = setTimeout(function(){
+        saveState();
+        note.textContent = ta.value.trim() ? "Saved" : "";
+        updateReflProgress();
+      }, 600);
+    });
+    ta.addEventListener("blur", function(){
+      state.reflect[p.id] = ta.value;
+      saveState();
+      note.textContent = ta.value.trim() ? "Saved" : "";
+      updateReflProgress();
+    });
+
+    box.appendChild(ta);
+    box.appendChild(note);
+    reflWrap.appendChild(box);
+  });
+  updateReflProgress();
+
+  /* ---------- Glossary ---------- */
+  var glossary = [
+    ["Anomaly","Something in a record that does not match what you expect, with no explanation yet.","This is where nearly every investigation begins. Learning to tell a boring anomaly from an interesting one is a core analyst skill."],
+    ["Accounting log","A record kept so an organization can charge users for the resources they consume.","It was never meant to be a security tool, and it broke this case open. Data collected for one purpose is often your best evidence for another."],
+    ["Account","A named identity a computer recognizes, with its own permissions and files.","Attackers do not usually break in as themselves. They arrive wearing an account that belongs to someone the system already trusts."],
+    ["Credential","The secret that proves you own an account — in 1986, almost always a password.","Stolen credentials remain the most common way intrusions start. Multi-factor authentication exists because passwords alone failed for forty years."],
+    ["Default password","A password set by the manufacturer, identical on every copy of the product, meant to be changed on installation.","Hess walked into dozens of military systems using published defaults. The same failure still appears in routers, cameras, and industrial equipment today."],
+    ["Unix","The operating system family running most of the machines in this story, and the ancestor of Linux and macOS.","Its permission model — ordinary users versus root — is the mental model you will use in almost every security course that follows."],
+    ["Root","The all-powerful administrator account on a Unix system.","Root can read anything, change anything, and erase the record that it did. Protecting root access is the whole game."],
+    ["Privilege escalation","Turning limited access into administrative access.","This is the hinge of an intrusion. Getting in is common; becoming root is what turns an incident into a breach."],
+    ["Setuid program","A program marked to run with its owner's privileges rather than the caller's.","The mail helper that carried the cuckoo's egg was setuid root. Any privileged program that accepts unchecked input from an unprivileged one is a candidate for the same trick."],
+    ["Cuckoo's egg","The book's metaphor: placing your own instructions where a trusted program will pick them up and run them for you.","It names a pattern, not a product. When you later study code injection or supply-chain attacks, this is the same shape at a different scale."],
+    ["Backdoor","A hidden way back into a system that does not depend on the original way in.","Once the intruder created his own privileged accounts, changing the stolen password did nothing. Eviction is harder than it sounds."],
+    ["Indicator","An observable detail that suggests a particular actor or activity — an account name, a time of day, a command sequence.","Indicators let one defender describe an intrusion so another defender can look for it. In 1986 there was almost no way to share them."],
+    ["Chain of custody","A documented, unbroken account of who held a piece of evidence and when.","Stoll's dated printouts and logbook made his findings usable by investigators. Sloppy handling turns real evidence into an unusable story."],
+    ["Milnet","The military portion of the early Internet, split off from the research network in 1983.","Separating a network is a control, not a guarantee. Milnet was still reachable through trusted relays — which is what Hess used."],
+    ["Pivot","Using one compromised system as a launch point to reach others.","Berkeley was not the target; it was a way station that made a German connection look American. Expect to be someone else's stepping stone."],
+    ["Lateral movement","Spreading from the first machine you compromise to others inside or across networks.","Most of the damage in modern breaches happens after the first foothold. Detecting movement matters more than perimeter defense alone."],
+    ["Trace","Following a live connection back through each network operator to its origin.","It required cooperation, court orders, and a session long enough to complete. Attribution is legal and social work as much as technical work."],
+    ["Honeypot","A deliberately attractive but worthless target set up to attract, delay, and observe an intruder.","The SDInet files are the first widely documented example. The design rule: valuable enough to be worth the adversary's time, worthless enough to lose."],
+    ["Attribution","Determining who is responsible for an intrusion — the machine, the person, and the sponsor.","These are three separate claims with three different evidence standards. Confusing them is the most common error in reporting on cyber incidents."],
+    ["Inference","A conclusion drawn from evidence rather than something the record directly shows.","Motive, identity, and employer are almost always inferences. Label them as such, or someone downstream will quote your guess as a fact."]
+  ];
+
+  var glossList = document.getElementById("gloss-list");
+  glossary.forEach(function(g, i){
+    var li = document.createElement("li");
+    var term = document.createElement("dfn");
+    term.textContent = g[0];
+    li.appendChild(term);
+    var ord = document.createElement("span");
+    ord.className = "order";
+    ord.textContent = "term " + (i + 1) + " of 20";
+    li.appendChild(ord);
+    var def = document.createElement("p");
+    def.style.margin = "6px 0 0";
+    def.textContent = g[1];
+    li.appendChild(def);
+    var why = document.createElement("span");
+    why.className = "why";
+    var b = document.createElement("b");
+    b.textContent = "Why this matters in this course: ";
+    why.appendChild(b);
+    why.appendChild(document.createTextNode(g[2]));
+    li.appendChild(why);
+    li.setAttribute("data-search", (g[0] + " " + g[1] + " " + g[2]).toLowerCase());
+    glossList.appendChild(li);
+  });
+
+  var glossFilter = document.getElementById("gloss-filter");
+  var glossCount = document.getElementById("gloss-count");
+  glossFilter.addEventListener("input", function(){
+    var q = glossFilter.value.trim().toLowerCase();
+    var shown = 0;
+    Array.prototype.forEach.call(glossList.children, function(li){
+      var match = !q || li.getAttribute("data-search").indexOf(q) !== -1;
+      li.hidden = !match;
+      if(match) shown++;
+    });
+    glossCount.textContent = q
+      ? (shown === 0 ? "No terms match \u201C" + glossFilter.value + "\u201D" : "Showing " + shown + " of 20 terms")
+      : "Showing all 20 terms";
+  });
+
+  /* ---------- Quiz ---------- */
+  var questions = [
+    {
+      id:"q1",
+      prompt:"Stoll spent days on a 75-cent difference between two accounting programs. What made that difference worth investigating?",
+      opts:[
+        { id:"a", correct:true,
+          text:"The two records disagreed about computer time that no billed user could account for, so some usage had no owner.",
+          fb:"The issue was never the money — it was an unexplained gap in a record that was supposed to balance. Following the gap led to an account with no legitimate user behind it." },
+        { id:"b", correct:false,
+          text:"It showed that one researcher had gone over their allotted computing budget.",
+          fb:"This treats the problem as ordinary overspending. Nobody was over budget; the time belonged to nobody at all. That is the difference between a billing dispute and an intrusion indicator — see the first timeline entry." },
+        { id:"c", correct:false,
+          text:"It proved that money had been stolen from the laboratory's bank accounts.",
+          fb:"No money left the lab. The accounting system was tracking machine time, not cash, and treating it as theft skips the actual reasoning — an unowned resource, not a missing dollar." },
+        { id:"d", correct:false,
+          text:"It was a known bug in the accounting software that Stoll had been assigned to patch.",
+          fb:"A software bug was the expected explanation, and it is why most people would have stopped. Stoll's contribution was declining to assume the boring answer before checking it." }
+      ]
+    },
+    {
+      id:"q2",
+      prompt:"In technical terms, what was the \u201Ccuckoo's egg\u201D?",
+      opts:[
+        { id:"a", correct:true,
+          text:"A file the intruder wrote and then had a trusted, privileged program carry into a protected directory, where the system later ran it with administrator rights.",
+          fb:"The privileged mail helper moved the file without checking what it was, so the system ran the intruder's instructions as root — a stranger's egg raised by the host. See Concept 1 in section 03." },
+        { id:"b", correct:false,
+          text:"A self-copying program that spread from machine to machine across the network.",
+          fb:"that describes a worm, and there is one in this story: the Morris worm of November 1988. The cuckoo's egg did not replicate. It was a one-time privilege trick on a single system." },
+        { id:"c", correct:false,
+          text:"A hidden administrator account the intruder created and named after a bird.",
+          fb:"He did create hidden accounts, and that is a real backdoor — but the accounts were the result, not the technique. The egg is how he obtained the privileges to make them." },
+        { id:"d", correct:false,
+          text:"A list of common passwords the intruder used to guess his way into military systems.",
+          fb:"Password guessing and unchanged defaults were how he entered many Milnet systems, which the timeline covers. That is a separate technique from the privilege escalation at Berkeley." }
+      ]
+    },
+    {
+      id:"q3",
+      prompt:"How did the intruder get into most of the military and contractor systems he reached beyond Berkeley?",
+      opts:[
+        { id:"a", correct:true,
+          text:"He used vendor default passwords that had never been changed, credentials reused across systems, and the trust those systems placed in one another.",
+          fb:"Of roughly 450 systems he probed, the ones that let him in were mostly running unchanged defaults or shared credentials. Low sophistication, high success rate — which is still the pattern today." },
+        { id:"b", correct:false,
+          text:"He broke the encryption protecting military network traffic.",
+          fb:"There was almost nothing to break — passwords and traffic generally crossed those networks unencrypted. Assuming an attacker must defeat cryptography is a common way to overestimate intrusions." },
+        { id:"c", correct:false,
+          text:"He exploited an unknown flaw in the modems used by defense contractors.",
+          fb:"This imagines an exotic zero-day. His toolkit was ordinary and public, which is precisely what made the case unsettling to the officials Stoll briefed." },
+        { id:"d", correct:false,
+          text:"He gained physical access to terminals on military bases.",
+          fb:"He never left Hannover. Everything travelled over public data networks, which is why the trace had to be done by phone companies rather than by guards." }
+      ]
+    },
+    {
+      id:"q4",
+      prompt:"Why did wiring printers to the incoming lines matter so much to the investigation?",
+      opts:[
+        { id:"a", correct:true,
+          text:"It produced a complete, timestamped record that could be re-read later, analyzed carefully, and shown to skeptical officials.",
+          fb:"The printouts turned fleeting sessions into durable evidence — reviewable, shareable, and hard to dispute. That is the same reason logging and retention are basic controls today." },
+        { id:"b", correct:false,
+          text:"It let Stoll cut off the intruder's connection the moment he appeared.",
+          fb:"Monitoring is not blocking. Stoll deliberately did the opposite of cutting him off — the whole case depended on letting the sessions continue while they were recorded." },
+        { id:"c", correct:false,
+          text:"It sped up the international trace by showing where the connection originated.",
+          fb:"The printouts showed what the intruder did, not where he called from. Origin required live traces by network operators and phone companies, hop by hop — see Concept 2." },
+        { id:"d", correct:false,
+          text:"Federal rules required a paper record before an agency would open a case.",
+          fb:"No such requirement drove it; agencies were largely uninterested regardless. The printouts were Stoll's own idea, and their value was evidentiary, not procedural." }
+      ]
+    },
+    {
+      id:"q5",
+      prompt:"What was the main purpose of the fake SDInet files?",
+      opts:[
+        { id:"a", correct:true,
+          text:"To hold the intruder online long enough for investigators to finish tracing the connection, while revealing what he was hunting for.",
+          fb:"Traces needed minutes the short sessions never provided, so the bait had to be dull, plentiful, and slow to download. This is the first widely documented honeypot — see the January 1987 timeline entry." },
+        { id:"b", correct:false,
+          text:"To damage the intruder's computer once he downloaded them.",
+          fb:"That describes striking back, which Stoll did not do and which raises serious legal problems. The bait was inert paperwork; its only weapon was being time-consuming to read." },
+        { id:"c", correct:false,
+          text:"To give the FBI a large enough dollar loss to justify opening a case.",
+          fb:"Loss thresholds were a real obstacle in this story, but inventing worthless files does not create a loss. The bait solved a timing problem, not a jurisdictional one." },
+        { id:"d", correct:false,
+          text:"To feed the intruder false technical information so the Soviets would build faulty systems.",
+          fb:"This imagines a disinformation operation run by an intelligence agency. The files were bureaucratic filler with no technical content — Stoll's goal was minutes on the line, not deception about weapons." }
+      ]
+    },
+    {
+      id:"q6",
+      prompt:"Which of these is a primary source for this case?",
+      opts:[
+        { id:"a", correct:true,
+          text:"Stoll's 1988 paper in Communications of the ACM, written by the investigator himself about the intrusion he tracked.",
+          fb:"It was written by a direct participant, close to the events, for a technical audience. The session printouts, the SDInet letter, and the court records are primary sources too — see section 04." },
+        { id:"b", correct:false,
+          text:"A 2017 blog post summarizing the case for security professionals.",
+          fb:"Recent and well-informed still means secondary: it describes events the author did not witness. Useful for orientation, and exactly the kind of source that repeats the disputed arrest date." },
+        { id:"c", correct:false,
+          text:"A textbook chapter that uses the case to introduce intrusion detection.",
+          fb:"Textbooks interpret and compress primary material for teaching. A textbook is authoritative about the concepts and secondary about the events." },
+        { id:"d", correct:false,
+          text:"A podcast episode retelling the story with dramatic narration.",
+          fb:"Retellings are secondary no matter how vivid, and dramatization tends to sharpen details the record leaves fuzzy — which is why section 04 asks you to notice conflicts between accounts." }
+      ]
+    }
+  ];
+
+  var quizWrap = document.getElementById("quiz");
+  var quizScore = document.getElementById("quiz-score");
+
+  function updateScore(){
+    var answered = 0, right = 0;
+    questions.forEach(function(q){
+      var rec = state.quiz[q.id];
+      if(rec){ answered++; if(rec.correct) right++; }
+    });
+    if(answered === 0){
+      quizScore.textContent = "Not started. Score will appear here.";
+    }else{
+      quizScore.textContent = "First-attempt score: " + right + " correct out of " + answered +
+        " answered, of 6 questions. " + (answered < 6 ? "Keep going." : "All six answered — you can still explore the other options.");
+    }
+  }
+
+  questions.forEach(function(q, qi){
+    var box = document.createElement("div");
+    box.className = "q";
+
+    var h = document.createElement("h3");
+    var num = document.createElement("span");
+    num.className = "qnum";
+    num.textContent = "Question " + (qi + 1) + " of 6";
+    h.appendChild(num);
+    h.appendChild(document.createTextNode(q.prompt));
+    h.id = "qh-" + q.id;
+    box.appendChild(h);
+
+    var fb = document.createElement("p");
+    fb.className = "fb";
+    fb.id = "fb-" + q.id;
+    fb.setAttribute("role", "status");
+    fb.setAttribute("aria-live", "polite");
+    fb.hidden = true;
+
+    var ul = document.createElement("ul");
+    ul.className = "opts";
+    ul.setAttribute("aria-labelledby", h.id);
+
+    var optMap = {};
+
+    shuffle(q.opts).forEach(function(opt){
+      var li = document.createElement("li");
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "opt-btn";
+      b.setAttribute("data-opt", opt.id);
+      var mark = document.createElement("span");
+      mark.className = "mark";
+      mark.textContent = "\u25CB ";
+      mark.setAttribute("aria-hidden", "true");
+      b.appendChild(mark);
+      b.appendChild(document.createTextNode(opt.text));
+
+      b.addEventListener("click", function(){
+        var firstTry = !state.quiz[q.id];
+        if(firstTry){
+          state.quiz[q.id] = { chosen: opt.id, correct: !!opt.correct };
+          saveState();
+          updateScore();
+        }
+        // mark this option
+        b.setAttribute("data-mark", opt.correct ? "correct" : "incorrect");
+        mark.textContent = opt.correct ? "\u2713 " : "\u2717 ";
+        var lead = document.createElement("span");
+        lead.className = "tag";
+        lead.textContent = opt.correct ? "\u2713 Correct \u00B7 " : "\u2717 Incorrect \u00B7 ";
+        fb.textContent = "";
+        fb.appendChild(lead);
+        fb.appendChild(document.createTextNode(
+          opt.fb + (firstTry ? "" : " (Exploring — your first answer is the one that was scored.)")
+        ));
+        fb.className = "fb " + (opt.correct ? "good" : "bad");
+        fb.hidden = false;
+      });
+
+      optMap[opt.id] = { btn: b, mark: mark, opt: opt };
+      li.appendChild(b);
+      ul.appendChild(li);
+    });
+
+    box.appendChild(ul);
+    box.appendChild(fb);
+    quizWrap.appendChild(box);
+
+    // Restore a previously scored first attempt
+    var saved = state.quiz[q.id];
+    if(saved && optMap[saved.chosen]){
+      var entry = optMap[saved.chosen];
+      entry.btn.setAttribute("data-mark", entry.opt.correct ? "correct" : "incorrect");
+      entry.mark.textContent = entry.opt.correct ? "\u2713 " : "\u2717 ";
+      var lead2 = document.createElement("span");
+      lead2.className = "tag";
+      lead2.textContent = entry.opt.correct ? "\u2713 Correct \u00B7 " : "\u2717 Incorrect \u00B7 ";
+      fb.textContent = "";
+      fb.appendChild(lead2);
+      fb.appendChild(document.createTextNode(entry.opt.fb + " (Your saved first answer.)"));
+      fb.className = "fb " + (entry.opt.correct ? "good" : "bad");
+      fb.hidden = false;
+    }
+  });
+  updateScore();
+
+  document.getElementById("quiz-reset").addEventListener("click", function(){
+    state.quiz = {};
+    saveState();
+    Array.prototype.forEach.call(quizWrap.querySelectorAll(".opt-btn"), function(b){
+      b.removeAttribute("data-mark");
+      var m = b.querySelector(".mark");
+      if(m) m.textContent = "\u25CB ";
+    });
+    Array.prototype.forEach.call(quizWrap.querySelectorAll(".fb"), function(f){
+      f.hidden = true; f.textContent = "";
+    });
+    updateScore();
+    quizScore.textContent = "Quiz reset. Not started \u2014 score will appear here.";
+  });
+
+  /* ---------- Clear all saved work (two-step, no blocking dialog) ---------- */
+  var clearBtn = document.getElementById("clear-all");
+  var clearArmed = false, clearTimer = null;
+  clearBtn.addEventListener("click", function(){
+    if(!clearArmed){
+      clearArmed = true;
+      clearBtn.textContent = "Confirm: erase everything";
+      announce(globalStatus, "This will erase your saved writing and quiz answers. Select the button again to confirm, or wait ten seconds to cancel.");
+      clearTimer = setTimeout(function(){
+        clearArmed = false;
+        clearBtn.textContent = "Clear my saved work";
+        announce(globalStatus, "Clearing cancelled. Nothing was erased.");
+      }, 10000);
+      return;
+    }
+    if(clearTimer) clearTimeout(clearTimer);
+    clearArmed = false;
+    clearBtn.textContent = "Clear my saved work";
+    try{ localStorage.removeItem(STORAGE_KEY); }catch(e){}
+    state = { sections:{}, reflect:{}, quiz:{}, sorter:{} };
+    prompts.forEach(function(p){
+      var ta = document.getElementById("ta-" + p.id);
+      if(ta) ta.value = "";
+      var n = document.getElementById("note-" + p.id);
+      if(n) n.textContent = "";
+    });
+    Array.prototype.forEach.call(document.querySelectorAll(".verdict"), function(v){
+      v.hidden = true; v.textContent = "";
+    });
+    Array.prototype.forEach.call(quizWrap.querySelectorAll(".opt-btn"), function(b){
+      b.removeAttribute("data-mark");
+      var m = b.querySelector(".mark");
+      if(m) m.textContent = "\u25CB ";
+    });
+    Array.prototype.forEach.call(quizWrap.querySelectorAll(".fb"), function(f){
+      f.hidden = true; f.textContent = "";
+    });
+    updateReflProgress();
+    updateScore();
+    announce(globalStatus, "All saved work erased from this browser.");
+  });
+
+})();
+</script>
+</body>
+</html>
